@@ -654,6 +654,112 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Stop_WhenTheWorkBlocksAfterAwaitingIt_StillResumesTheCaller()
+    {
+        Supervisor supervisor = null!;
+        var waiting = NewSignal();
+        var blocked = NewSignal();
+        supervisor = Track(new Supervisor(
+            async (_, _) =>
+            {
+                var blocker = BlockAfterAsync(supervisor.StopAsync(), blocked);
+                waiting.SetResult();
+                await blocker;
+            },
+            new SupervisorOptions(),
+            _time));
+        var (other, otherWork, _) = Create();
+        other.Start();
+        await otherWork.NextAsync();
+        supervisor.Start();
+        await Soon(waiting.Task);
+
+        // 程式結束時同時停掉好幾個，是在工作後面才開始等的
+        var exit = Task.WhenAll(supervisor.DisposeAsync().AsTask(), other.DisposeAsync().AsTask());
+        _ = Task.Run(() => _time.Advance(StopTimeout), TestToken);
+
+        await Soon(blocked.Task);
+        await Soon(exit);
+    }
+
+    [Fact]
+    public async Task Stop_WhenOneCallerBlocksAfterwards_StillResumesTheOthers()
+    {
+        var (supervisor, work, _) = Create(ignoresCancellation: true);
+        supervisor.Start();
+        var attempt = await work.NextAsync();
+        var blocked = NewSignal();
+
+        _ = BlockAfterAsync(Task.WhenAll(supervisor.StopAsync(), Task.CompletedTask), blocked);
+        var other = AwaitAsync(supervisor.StopAsync());
+        attempt.Return();
+
+        await Soon(blocked.Task);
+        await Soon(other);
+
+        static async Task AwaitAsync(Task task) => await task;
+    }
+
+    [Fact]
+    public async Task Start_WhenTheOldWorkBlocksAfterItsOwnStop_StillStartsTheNewWork()
+    {
+        Supervisor supervisor = null!;
+        var runs = 0;
+        var waiting = NewSignal();
+        var blocked = NewSignal();
+        var secondRun = NewSignal();
+        supervisor = Track(new Supervisor(
+            async (_, token) =>
+            {
+                if (Interlocked.Increment(ref runs) == 1)
+                {
+                    var blocker = BlockAfterAsync(Task.WhenAll(supervisor.StopAsync(), Task.CompletedTask), blocked);
+                    waiting.SetResult();
+                    await blocker;
+                    return;
+                }
+
+                secondRun.SetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            },
+            new SupervisorOptions(),
+            _time));
+        supervisor.Start();
+        await Soon(waiting.Task);
+
+        supervisor.Start();
+        _ = Task.Run(() => _time.Advance(StopTimeout), TestToken);
+
+        await Soon(blocked.Task);
+        await Soon(secondRun.Task);
+    }
+
+    [Fact]
+    public async Task Stop_WhenTheTimerCannotBeDisposed_EndsForEveryone_AndTheNextStartWorks()
+    {
+        var error = new MarkedException("broken timer");
+        var (supervisor, work, states) = Create(ignoresCancellation: true);
+        supervisor.Start();
+        var attempt = await work.NextAsync();
+        var stops = new[] { supervisor.StopAsync(), supervisor.StopAsync() };
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Stopped);
+
+        _time.NextDisposeError = error;
+        attempt.Return();
+
+        foreach (var stop in stops)
+        {
+            var thrown = await Assert.ThrowsAsync<AggregateException>(() => Soon(stop));
+            Assert.Same(error, Assert.Single(thrown.Flatten().InnerExceptions));
+        }
+
+        supervisor.Start();
+        await work.NextAsync();
+        await states.NextAsync(WorkCondition.Starting);
+    }
+
+    [Fact]
     public async Task Stop_BlockedOnInAHandler_EndsAfterTheTimeout()
     {
         var stopping = NewSignal<Task>();
@@ -1509,6 +1615,13 @@ public sealed class SupervisorTests : IAsyncDisposable
         if (!task.Wait(Patience, TestToken)) _blockedTooLong = true;
     }
 
+    private async Task BlockAfterAsync(Task task, TaskCompletionSource blocked)
+    {
+        await task;
+        blocked.SetResult();
+        BlockOn(_release.Task);
+    }
+
     private static void InterlockedMax(ref int target, int value)
     {
         int seen;
@@ -1613,6 +1726,9 @@ public sealed class SupervisorTests : IAsyncDisposable
         // 在下一個 timer 建立之後執行一次，用來排出特定的先後順序
         public Action? AfterNextTimer { get; set; }
 
+        // 下一個釋放的 timer 丟這個例外
+        public Exception? NextDisposeError { get; set; }
+
         public int LiveTimers
         {
             get
@@ -1637,7 +1753,13 @@ public sealed class SupervisorTests : IAsyncDisposable
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             Add(1);
-            var timer = new CountedTimer(base.CreateTimer(callback, state, dueTime, period), () => Add(-1));
+            var timer = new CountedTimer(base.CreateTimer(callback, state, dueTime, period), () =>
+            {
+                Add(-1);
+                if (NextDisposeError is not { } error) return;
+                NextDisposeError = null;
+                throw error;
+            });
             var then = AfterNextTimer;
             AfterNextTimer = null;
             then?.Invoke();

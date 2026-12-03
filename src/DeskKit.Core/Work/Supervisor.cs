@@ -150,7 +150,8 @@ public sealed class Supervisor : IAsyncDisposable
 
     /// <summary>
     /// 停止工作。完成的時候，工作已經結束，或等滿 <see cref="SupervisorOptions.StopTimeout"/> 而被放棄，
-    /// 而且不會再開始呼叫任何 <see cref="StateChanged"/> 的 handler。不管從哪裡呼叫都一樣。不會丟例外。
+    /// 而且不會再開始呼叫任何 <see cref="StateChanged"/> 的 handler。不管從哪裡呼叫都一樣。
+    /// 工作和 handler 丟的例外不會從這裡丟出來。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -188,7 +189,13 @@ public sealed class Supervisor : IAsyncDisposable
                 _session?.Cancel();
                 _session = null;
                 var stopped = SetState(new WorkState(WorkCondition.Stopped));
-                return _lastStop = FinishStopAsync(workEnded, stopped, timeout, endTimeout);
+                // 等停止的人各自在 thread pool 上繼續，其中一個卡住才不會拖住其他人
+                _lastStop = FinishStopAsync(workEnded, stopped, timeout, endTimeout).ContinueWith(
+                    static finished => finished.GetAwaiter().GetResult(),
+                    CancellationToken.None,
+                    TaskContinuationOptions.RunContinuationsAsynchronously,
+                    TaskScheduler.Default);
+                return _lastStop;
             }
 
             lastStop = _lastStop;
@@ -213,16 +220,17 @@ public sealed class Supervisor : IAsyncDisposable
     private async Task FinishStopAsync(Task workEnded, Change stopped, Task timeout, CancellationTokenSource endTimeout)
     {
         await Task.WhenAny(Task.WhenAll(workEnded, stopped.Raised.Task), timeout).ConfigureAwait(false);
-        endTimeout.Cancel();
 
         // 計時在搶到鎖之前就開始，所以後面的停止可能比前面的先完成，這個編號不能倒退
         lock (_gate) _silencedThrough = Math.Max(_silencedThrough, stopped.Number);
+        endTimeout.Cancel();
     }
 
     // 從 Start 到停止、放棄為止的整個過程。失敗次數是區域變數，所以每次 Start 都從零開始
     private async Task KeepAliveAsync(Session session, Task lastStop)
     {
-        await lastStop.ConfigureAwait(false);
+        // 上一次停止失敗的話，例外已經交給呼叫 StopAsync 的人，不能讓新的工作因此開始不了
+        await lastStop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var nextDelay = 0;
         var crashes = 0;
 
