@@ -1,0 +1,132 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:look="using:DeskKit.UI.Look"
+        x:Class="DeskKit.UI.Tests.GalleryWindow"
+        x:ClassModifier="internal"
+        Title="外觀總覽" Width="1000" Height="760">
+
+  <Window.Resources>
+    <StreamGeometry x:Key="ChatIcon">M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z</StreamGeometry>
+    <StreamGeometry x:Key="MailIcon">M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M3.5 7l8.5 6.5l8.5-6.5</StreamGeometry>
+  </Window.Resources>
+
+  <DockPanel>
+    <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="190" Padding="14,18" Background="{DynamicResource DeskKitPanelBrush}">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="title" Text="側邊欄" />
+        <Button x:Name="FlatOnPanel" Classes="flat" Content="側邊欄的按鈕" />
+        <RadioButton x:Name="ChipOnPanel" Classes="chip" GroupName="panel" Content="側邊欄的選項" />
+        <RadioButton Classes="chip" GroupName="panel" Content="已選的選項" IsChecked="True" />
+        <TextBlock Classes="preview" Text="側邊欄的內容，太長的話結尾要有省略符號" />
+        <TextBlock Classes="caption" Text="側邊欄的小字" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+            <Ellipse.Fill>
+              <SolidColorBrush Color="{x:Static look:Palette.Ok}" />
+            </Ellipse.Fill>
+          </Ellipse>
+          <TextBlock Classes="caption" Text="狀態正常" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <StackPanel Margin="24,16" Spacing="10">
+      <DockPanel>
+        <SelectableTextBlock x:Name="Selectable" DockPanel.Dock="Right" Focusable="False" VerticalAlignment="Center" Text="可以選取的文字" />
+        <TextBlock x:Name="Heading" Classes="heading" Text="外觀總覽 Gallery" />
+      </DockPanel>
+
+      <WrapPanel ItemSpacing="8" LineSpacing="6">
+        <Button x:Name="Primary" Classes="primary" Content="儲存設定" />
+        <Button x:Name="Flat" Classes="flat" Content="載入清單" />
+        <Button x:Name="DisabledPrimary" Classes="primary" Content="不能按" IsEnabled="False" />
+        <Button x:Name="DisabledFlat" Classes="flat" Content="不能按" IsEnabled="False" />
+        <RadioButton x:Name="CheckedChip" Classes="chip" GroupName="main" Content="已選的選項" IsChecked="True" />
+        <RadioButton x:Name="Chip" Classes="chip" GroupName="main" Content="沒選的選項" />
+        <RadioButton x:Name="DisabledChip" Classes="chip" GroupName="main" Content="不能選" IsEnabled="False" />
+      </WrapPanel>
+
+      <StackPanel x:Name="Items">
+        <Button x:Name="Item" Classes="item">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
+            <Border x:Name="Tile" Classes="tile">
+              <Viewbox MaxWidth="20" MaxHeight="20"><Canvas Width="24" Height="24"><Path x:Name="TileIcon" Data="{StaticResource ChatIcon}" /></Canvas></Viewbox>
+            </Border>
+            <DockPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="小明" />
+              <TextBlock Classes="preview" Text="測試環境好了，可以看了 gjpqy" />
+            </DockPanel>
+            <TextBlock Classes="caption" Grid.Column="2" Text="2 分鐘前" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+        <Button x:Name="LongItem" Classes="item">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
+            <Border Classes="tile">
+              <Viewbox MaxWidth="20" MaxHeight="20"><Canvas Width="24" Height="24"><Path Data="{StaticResource MailIcon}" /></Canvas></Viewbox>
+            </Border>
+            <DockPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="標題普通" />
+              <TextBlock x:Name="LongPreview" Classes="preview" Text="內容很長，長到一行放不下：這版的驗收清單麻煩看一下，有問題直接在這裡回我就好，我下午都在，晚一點也可以打電話，或是明天早上再說也沒關係，不急" />
+            </DockPanel>
+            <TextBlock Classes="caption" Grid.Column="2" Text="1 小時前" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+        <Button x:Name="LongTitleItem" Classes="item">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
+            <Border Classes="tile">
+              <Viewbox MaxWidth="20" MaxHeight="20"><TextBlock Text="A" /></Viewbox>
+            </Border>
+            <DockPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="LongTitle" Classes="title" Text="標題很長，長到一行放不下：這版的驗收清單麻煩看一下，有問題直接在這裡回我就好，我下午都在，晚一點也可以打電話，或是明天早上再說也沒關係，不急" />
+              <TextBlock Classes="preview" Text="內容普通" />
+            </DockPanel>
+            <TextBlock Classes="caption" Grid.Column="2" Text="昨天" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+      </StackPanel>
+
+      <Border x:Name="Form" Background="{DynamicResource DeskKitCardBrush}" BorderBrush="{DynamicResource DeskKitLineBrush}"
+              BorderThickness="1" CornerRadius="12" Padding="16">
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="20">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="title" Text="文字" />
+            <TextBox x:Name="Input" Classes="clearButton" Text="已經填好 gjpqy" />
+            <TextBox x:Name="EmptyInput" PlaceholderText="還沒填的提示文字" />
+            <TextBox x:Name="Password" Classes="revealPasswordButton" PasswordChar="●" Text="not a secret" />
+            <TextBox x:Name="EmptyPassword" PasswordChar="●" PlaceholderText="已儲存，要換才需要輸入" />
+            <TextBox x:Name="DisabledInput" Text="不能改" IsEnabled="False" />
+            <TextBox x:Name="ManyLines" AcceptsReturn="True" Height="67" TextWrapping="Wrap"
+                     ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.AllowAutoHide="False"
+                     Text="很多行的文字，所以右邊有捲軸。第二句。第三句。第四句。第五句。第六句。第七句。第八句。第九句。第十句。" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="8">
+            <TextBlock Classes="title" Text="勾選和開關" />
+            <CheckBox x:Name="Unchecked" Content="沒勾" />
+            <CheckBox x:Name="Checked" Content="有勾" IsChecked="True" />
+            <CheckBox x:Name="Indeterminate" Content="只勾一部分" IsThreeState="True" IsChecked="{x:Null}" />
+            <CheckBox x:Name="DisabledCheck" Content="不能勾" IsChecked="True" IsEnabled="False" />
+            <ToggleSwitch x:Name="Off" OnContent="開" OffContent="關" />
+            <ToggleSwitch x:Name="On" OnContent="開" OffContent="關" IsChecked="True" />
+            <ToggleSwitch x:Name="DisabledSwitch" OnContent="開" OffContent="關" IsChecked="True" IsEnabled="False" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="8">
+            <TextBlock Classes="title" Text="下拉選單" />
+            <ComboBox x:Name="EmptyChoice" HorizontalAlignment="Stretch" PlaceholderText="請選擇">
+              <ComboBoxItem Content="第一個" />
+            </ComboBox>
+            <ComboBox x:Name="DisabledChoice" HorizontalAlignment="Stretch" SelectedIndex="0" IsEnabled="False">
+              <ComboBoxItem Content="不能選" />
+            </ComboBox>
+            <ComboBox x:Name="Choice" HorizontalAlignment="Stretch" SelectedIndex="1" MaxDropDownHeight="126">
+              <ComboBoxItem Content="早上八點" />
+              <ComboBoxItem Content="中午十二點" />
+              <ComboBoxItem Content="下午三點" />
+              <ComboBoxItem Content="下午六點" />
+              <ComboBoxItem Content="晚上九點" />
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </DockPanel>
+</Window>

@@ -1,0 +1,287 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:look="using:DeskKit.UI.Look">
+
+  <!-- 彩色平滑會讓小字帶一點橘色或藍色。下拉選單在 Windows 上是另一個視窗，不會跟著主視窗，所以要另外寫 -->
+  <Style Selector=":is(Window).deskkit, :is(Window).deskkit PopupRoot">
+    <Setter Property="look:GrayText.IsOn" Value="True" />
+  </Style>
+
+  <!-- 選取的文字底色是主題色，原本的文字顏色放在上面看不清楚。兩種控制項共用同一個底色資源，所以都要改 -->
+  <Style Selector=":is(Window).deskkit TextBox">
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource DeskKitBackgroundBrush}" />
+  </Style>
+  <Style Selector=":is(Window).deskkit SelectableTextBlock">
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource DeskKitBackgroundBrush}" />
+  </Style>
+  <!-- Fluent 的焦點外框畫在控制項裡面，會蓋到勾選框和字，所以移到外面。不關掉 ClipToBounds 的話，外面的會被切掉 -->
+  <Style Selector=":is(Window).deskkit CheckBox, :is(Window).deskkit ToggleSwitch">
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border Margin="-4" BorderThickness="2" CornerRadius="6" BorderBrush="{DynamicResource DeskKitAccentBrush}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <!-- 焦點外框和 TextBox 一樣粗 -->
+  <Style Selector=":is(Window).deskkit ComboBox:focus-visible /template/ Border#HighlightBackground">
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.preview">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+  </Style>
+
+  <Style Selector="Button.flat">
+    <Setter Property="Theme">
+      <ControlTheme TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+              <ContentPresenter x:Name="PART_ContentPresenter" RecognizesAccessKey="True"
+                                Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+        </Style>
+        <Style Selector="^:pressed">
+          <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+        </Style>
+        <Style Selector="^:focus-visible">
+          <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
+        </Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Opacity" Value="0.5" />
+        </Style>
+      </ControlTheme>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Theme">
+      <ControlTheme TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource DeskKitAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DeskKitBackgroundBrush}" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="14,9" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel>
+              <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                <ContentPresenter x:Name="PART_ContentPresenter" RecognizesAccessKey="True"
+                                  Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+              <!-- 按鈕本身就是主題色，同樣顏色的外框貼在邊緣會看不出來，所以畫在裡面，用和文字一樣的顏色 -->
+              <Border x:Name="FocusRing" IsHitTestVisible="False" IsVisible="False" Margin="2" BorderThickness="2"
+                      BorderBrush="{TemplateBinding Foreground}" CornerRadius="7" />
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Background" Value="{DynamicResource DeskKitAccentHoverBrush}" />
+        </Style>
+        <Style Selector="^:pressed">
+          <Setter Property="Background" Value="{DynamicResource DeskKitAccentPressedBrush}" />
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#FocusRing">
+          <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Opacity" Value="0.5" />
+        </Style>
+      </ControlTheme>
+    </Setter>
+  </Style>
+
+  <Style Selector="RadioButton.chip">
+    <Setter Property="Theme">
+      <ControlTheme TargetType="RadioButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+              <ContentPresenter x:Name="PART_ContentPresenter" RecognizesAccessKey="True"
+                                Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+        </Style>
+        <Style Selector="^:pressed">
+          <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+        </Style>
+        <Style Selector="^:checked">
+          <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+        </Style>
+        <Style Selector="^:focus-visible">
+          <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
+        </Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Opacity" Value="0.5" />
+        </Style>
+      </ControlTheme>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.item">
+    <Setter Property="Theme">
+      <ControlTheme TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel>
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                <ContentPresenter x:Name="PART_ContentPresenter"
+                                  Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+              <!-- 三種風格的邊框粗細不一樣，有的只有下面一條線，所以焦點外框另外畫一圈 -->
+              <Border x:Name="FocusRing" IsHitTestVisible="False" IsVisible="False" BorderThickness="2"
+                      BorderBrush="{DynamicResource DeskKitAccentBrush}" CornerRadius="{TemplateBinding CornerRadius}" />
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:focus-visible /template/ Border#FocusRing">
+          <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Opacity" Value="0.5" />
+        </Style>
+      </ControlTheme>
+    </Setter>
+  </Style>
+  <Style Selector="Button.item TextBlock.title">
+    <Setter Property="DockPanel.Dock" Value="Top" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+  </Style>
+
+  <Style Selector="Border.tile">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+  </Style>
+  <Style Selector="Border.tile Path">
+    <Setter Property="Stroke" Value="{DynamicResource DeskKitSubtleBrush}" />
+    <Setter Property="StrokeThickness" Value="1.7" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
+
+  <Style Selector=":is(Window).cards Button.item">
+    <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,12" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector=":is(Window).cards Border.tile">
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="38" />
+    <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+  </Style>
+  <Style Selector=":is(Window).cards Border.tile Path">
+    <Setter Property="Stroke" Value="{DynamicResource DeskKitAccentBrush}" />
+  </Style>
+
+  <Style Selector=":is(Window).lines Button.item">
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="4,12" />
+  </Style>
+  <Style Selector=":is(Window).lines Border.tile">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+
+  <Style Selector=":is(Window).compact Button.item">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="4,3" />
+  </Style>
+  <Style Selector=":is(Window).compact Border.tile">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+  </Style>
+  <Style Selector=":is(Window).compact Button.item TextBlock.title">
+    <Setter Property="DockPanel.Dock" Value="Left" />
+    <Setter Property="Margin" Value="0,0,10,0" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <!-- 放在三種風格後面，滑鼠和焦點的效果才不會被蓋掉 -->
+  <Style Selector=":is(Window).deskkit Button.item:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitSubtleBrush}" />
+  </Style>
+  <Style Selector=":is(Window).deskkit Button.item:pressed, :is(Window).deskkit Button.item:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+  </Style>
+</Styles>

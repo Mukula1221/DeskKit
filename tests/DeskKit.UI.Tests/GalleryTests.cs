@@ -1,0 +1,339 @@
+using System.Numerics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using DeskKit.Core.Look;
+using DeskKit.UI.Look;
+
+namespace DeskKit.UI.Tests;
+
+public sealed class GalleryTests
+{
+    public static MatrixTheoryData<LookStyle, ColorMode, AccentColor> AllLooks =>
+        new(Enum.GetValues<LookStyle>(), [ColorMode.Light, ColorMode.Dark], Enum.GetValues<AccentColor>());
+
+    [Fact]
+    public Task Gallery_IsDrawn_InEveryLook() => HeadlessApp.OnGallery(gallery =>
+    {
+        var drawn = new List<byte[]>();
+        foreach (var look in Looks.All.Where(l => l.Accent == AccentColor.Teal))
+        {
+            gallery.Look.Apply(look);
+            gallery.UpdateLayout();
+            gallery.Choice.IsDropDownOpen = true;
+            var picture = Picture.Of(gallery, $"kit-{look.Style}-{look.Mode}.png".ToLowerInvariant());
+            gallery.Choice.IsDropDownOpen = false;
+
+            Assert.All(drawn, other => Assert.False(picture.Pixels.SequenceEqual(other), $"{look} 和前面的外觀一模一樣。"));
+            drawn.Add(picture.Pixels.ToArray());
+
+            // 主題色是綠色，畫面上有藍色就是 Fluent 原本的顏色跑出來了
+            var blue = picture.Points(new Rect(gallery.Bounds.Size)).Where(p => picture[p.X, p.Y] is var c && c.B > c.G + 30 && c.B > c.R + 30);
+            Assert.Empty(blue);
+        }
+    });
+
+    [Theory]
+    [MemberData(nameof(AllLooks))]
+    public Task EveryState_IsReadable_AndUsesThePalette(LookStyle style, ColorMode mode, AccentColor accent) => HeadlessApp.OnGallery(gallery =>
+    {
+        gallery.Look.Apply(new Appearance(style, mode, accent));
+        Check(gallery, "平常", gallery);
+
+        foreach (var control in InteractiveControls(gallery))
+        {
+            CheckWithMouse(gallery, control);
+
+            control.Focus(NavigationMethod.Tab);
+            Check(gallery, "有焦點", control);
+
+            if (control is TextBox text)
+            {
+                // 清除、顯示密碼的小按鈕，有焦點才看得到。捲軸也是在這裡檢查
+                foreach (var part in text.GetVisualDescendants().OfType<Control>().Where(c => c is Button or Thumb && c.IsEffectivelyEnabled && Shown.IsOnScreen(c)).ToList())
+                    CheckWithMouse(gallery, part);
+            }
+
+            gallery.FocusManager!.Focus(null);
+        }
+    });
+
+    [Theory]
+    [MemberData(nameof(AllLooks))]
+    public Task DropDown_IsReadable_AndUsesThePalette(LookStyle style, ColorMode mode, AccentColor accent) => HeadlessApp.OnGallery(gallery =>
+    {
+        gallery.Look.Apply(new Appearance(style, mode, accent));
+        gallery.UpdateLayout();
+        gallery.Choice.IsDropDownOpen = true;
+
+        var items = gallery.Choice.GetRealizedContainers().ToList();
+        Check(gallery, "打開選單", items[0].FindAncestorOfType<ScrollViewer>()!);
+        Assert.Contains(items, i => i.Classes.Contains(":selected"));
+        foreach (var item in items.Take(3))
+        {
+            CheckWithMouse(gallery, item);
+            Assert.True(gallery.Choice.IsDropDownOpen);
+        }
+    });
+
+    [Fact]
+    public Task FocusedControls_ShowAnOutline_InEveryStyle() => HeadlessApp.OnGallery(gallery =>
+    {
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            gallery.FocusManager!.Focus(null);
+            var before = Picture.Of(gallery);
+
+            var missing = InteractiveControls(gallery).ToHashSet();
+            for (var presses = 0; missing.Count > 0 && presses < 60; presses++)
+            {
+                Press(gallery, PhysicalKey.Tab);
+                if (gallery.FocusManager.GetFocusedElement() is Control control && missing.Remove(control))
+                    Outline.Expect(before, Picture.Of(gallery), Shown.Area(control), $"{look}，{control.Name}");
+            }
+
+            Assert.True(missing.Count == 0, $"{look}：用 Tab 走不到 {string.Join("、", missing.Select(c => c.Name))}");
+        }
+    });
+
+    [Fact]
+    public Task OutlineOutsideTheControl_DoesNotCoverIt() => HeadlessApp.OnGallery(gallery =>
+    {
+        var before = Picture.Of(gallery);
+        foreach (var control in new Control[] { gallery.Unchecked, gallery.Checked, gallery.Off, gallery.On })
+        {
+            control.Focus(NavigationMethod.Tab);
+            var after = Picture.Of(gallery);
+
+            var area = Shown.Area(control);
+            var empty = before.MostCommon(area);
+            var covered = after.Points(area).Where(p => before[p.X, p.Y] != empty && before[p.X, p.Y] != after[p.X, p.Y]);
+            Assert.True(!covered.Any(), $"{control.Name} 的焦點外框蓋到文字或圖案了。");
+        }
+    });
+
+    [Fact]
+    public Task FocusedItem_InADropDown_ShowsAnOutline() => HeadlessApp.OnGallery(gallery =>
+    {
+        // 全部都看得到就不會捲動。捲動的話整個選單都會變，分不出哪裡是外框
+        gallery.Choice.MaxDropDownHeight = 400;
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            gallery.UpdateLayout();
+            gallery.Choice.Focus(NavigationMethod.Tab);
+            Press(gallery, PhysicalKey.F4);
+            Assert.True(gallery.Choice.IsDropDownOpen);
+            var before = Picture.Of(gallery);
+
+            // 往下兩格，才不會和原本有焦點的那一項相鄰
+            Press(gallery, PhysicalKey.ArrowDown);
+            Press(gallery, PhysicalKey.ArrowDown);
+
+            var item = Assert.IsType<ComboBoxItem>(gallery.FocusManager!.GetFocusedElement());
+            Assert.Equal(3, gallery.Choice.IndexFromContainer(item));
+            Outline.Expect(before, Picture.Of(gallery), Shown.Area(item), $"{look}，{item.Content}");
+            Check(gallery, "有焦點", item);
+            gallery.Choice.IsDropDownOpen = false;
+        }
+    });
+
+    [Fact]
+    public Task InputControls_HaveAVisibleEdge() => HeadlessApp.OnGallery(gallery =>
+    {
+        Control[] inputs =
+        [
+            gallery.Input, gallery.EmptyInput, gallery.Password, gallery.ManyLines, gallery.Choice, gallery.EmptyChoice,
+            gallery.Unchecked, gallery.Checked, gallery.Indeterminate, gallery.Off, gallery.On,
+        ];
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            var picture = Picture.Of(gallery);
+            foreach (var input in inputs)
+            {
+                var area = Shown.Area(input);
+                var (left, middle) = ((int)Math.Round(area.Left), (int)area.Center.Y);
+                var best = Enumerable.Range(left, 3).Max(x => Palette.Contrast(picture[x, middle], picture[left - 3, middle]));
+                Assert.True(best >= 3, $"{look}：{input.Name} 的邊緣和底色的對比只有 {best:0.0}，看不出在哪裡。");
+            }
+        }
+    });
+
+    // Avalonia 沒有跟著 Windows 的「文字大小」設定，只跟著螢幕的縮放比例。文字放大 1.5 倍是留給程式自己設大字
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 1.25)]
+    [InlineData(1, 1.5)]
+    [InlineData(1, 1.75)]
+    [InlineData(1.5, 1)]
+    [InlineData(1.5, 1.25)]
+    public Task Text_IsNotCutOff(double textSize, double screenScaling) => HeadlessApp.Run(() =>
+    {
+        foreach (var look in Looks.All.Where(l => l.Accent == AccentColor.Teal))
+        {
+            using var gallery = new GalleryWindow();
+            gallery.Look.Apply(look);
+            gallery.Show();
+            gallery.SetRenderScaling(screenScaling);
+
+            var texts = Shown.Texts(gallery).Select(t => t.Control).ToList();
+            foreach (var (text, size) in texts.Select(t => (t, TextElement.GetFontSize(t))).ToList())
+                TextElement.SetFontSize(text, size * textSize);
+            gallery.UpdateLayout();
+
+            foreach (var text in texts.Where(t => t.FindAncestorOfType<TextBox>() != gallery.ManyLines))
+            {
+                var where = $"{look}，{Shown.Describe(text)}";
+                var needed = text is TextBlock block ? block.TextLayout.Height : ((TextPresenter)text).TextLayout.Height;
+                Assert.True(text.Bounds.Height >= needed - 0.5, $"{where} 需要高度 {needed}，只有 {text.Bounds.Height}。");
+                Assert.True(Shown.Area(text).Height >= Shown.WholeArea(text).Height - 0.5, $"{where} 的上面或下面被切掉了。");
+            }
+        }
+    });
+
+    [Fact]
+    public Task LongTitlesAndPreviews_EndWithAnEllipsis() => HeadlessApp.OnGallery(gallery =>
+    {
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            gallery.UpdateLayout();
+
+            foreach (var text in new[] { gallery.LongTitle, gallery.LongPreview })
+            {
+                var line = Assert.Single(text.TextLayout.TextLines);
+                Assert.True(line.HasCollapsed, $"{look}：{text.Name} 太長，但是結尾沒有省略符號。");
+                Assert.True(line.Width <= text.Bounds.Width, $"{look}：{text.Name} 超出範圍。");
+            }
+        }
+    });
+
+    [Fact]
+    public Task SelectedText_IsReadable() => HeadlessApp.OnGallery(gallery =>
+    {
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+
+            // 選取的底色是主題色，文字要換成放在上面看得清楚的顏色
+            gallery.Selectable.SelectAll();
+            ExpectReadable(gallery.Selectable, gallery.Selectable.SelectionBrush, gallery.Selectable.SelectionForegroundBrush);
+
+            gallery.Input.Focus();
+            gallery.Input.SelectAll();
+            var presenter = gallery.Input.GetVisualDescendants().OfType<TextPresenter>().Single();
+            ExpectReadable(presenter, presenter.SelectionBrush, presenter.SelectionForegroundBrush);
+            gallery.Input.ClearSelection();
+        }
+
+        void ExpectReadable(Control text, IBrush? background, IBrush? foreground)
+        {
+            var color = Shown.On(default, background, 1);
+            Assert.InRange(Palette.Contrast(Shown.On(default, foreground, 1), color), 4.5, 21);
+
+            var picture = Picture.Of(gallery);
+            Assert.Contains(picture.Points(Shown.Area(text)), p => picture[p.X, p.Y] == color);
+        }
+    });
+
+    [Fact]
+    public Task Text_IsSmoothedInGray() => HeadlessApp.OnGallery(gallery =>
+    {
+        gallery.Look.Apply(new Appearance(LookStyle.Cards, ColorMode.Light, AccentColor.Teal));
+        var picture = Picture.Of(gallery);
+
+        // 黑字白底用灰階平滑，每個點的紅綠藍都差不多。彩色平滑的話，筆畫邊緣會差很多
+        var colored = picture.Points(Shown.Area(gallery.Heading)).Where(p => picture[p.X, p.Y] is var c && Math.Abs(c.R - c.B) > 8);
+        Assert.Empty(colored);
+    });
+
+    private static List<Control> InteractiveControls(GalleryWindow gallery) => gallery.GetVisualDescendants().OfType<Control>()
+        .Where(c => c.Focusable && c.TemplatedParent is null && c.IsEffectivelyEnabled).ToList();
+
+    private static void Press(GalleryWindow gallery, PhysicalKey key)
+    {
+        gallery.KeyPressQwerty(key, RawInputModifiers.None);
+        gallery.KeyReleaseQwerty(key, RawInputModifiers.None);
+    }
+
+    private static void CheckWithMouse(GalleryWindow gallery, Control control)
+    {
+        var center = Shown.Area(control).Center;
+        gallery.MouseMove(center);
+        Assert.True(control.IsPointerOver, $"滑鼠移不到 {Shown.Describe(control)}。");
+        Check(gallery, "滑鼠移過去", control);
+
+        gallery.MouseDown(center, MouseButton.Left);
+        Assert.True(control is TextBox || control.Classes.Contains(":pressed"), $"按不到 {Shown.Describe(control)}。");
+        Check(gallery, "滑鼠按著", control);
+
+        // 到外面才放開，就不會真的按下去。只有 ComboBox 還是會打開
+        gallery.MouseMove(new Point(1, 1));
+        gallery.MouseUp(new Point(1, 1), MouseButton.Left);
+        if (control is ComboBox combo)
+            combo.IsDropDownOpen = false;
+    }
+
+    // area 裡的文字和圖案要看得清楚，而且整個視窗只能用到配色表的顏色
+    private static void Check(GalleryWindow gallery, string state, Visual area)
+    {
+        var picture = Picture.Of(gallery);
+        var problems = new List<string>();
+
+        foreach (var (text, brush) in Shown.Texts(area))
+        {
+            var background = picture.MostCommon(Shown.Area(text));
+            AddIfBelow(4.5, "文字", text, Shown.On(background, brush, Shown.Opacity(text)), background);
+        }
+
+        foreach (var (glyph, brush) in Shown.Glyphs(area))
+        {
+            var color = Shown.On(default, brush, 1);
+            AddIfBelow(3, "圖案", glyph, color, picture.MostCommon(Shown.Area(glyph).Inflate(2), except: color));
+        }
+
+        foreach (var (visual, use, brush) in Shown.Brushes(gallery))
+        {
+            if (brush is null or ISolidColorBrush { Color.A: 0 } or ISolidColorBrush { Opacity: 0 })
+                continue;
+            if (!(brush is ISolidColorBrush { Opacity: 1 } solid && IsFromThePalette(gallery.Look.Colors, solid.Color)) && Shown.IsOnScreen(visual))
+                problems.Add($"{Shown.Describe(visual)} 的 {use} 是 {brush}，不是配色表的顏色。");
+        }
+
+        var name = area is Control { Name: { } n } ? n : area.GetType().Name;
+        Assert.True(problems.Count == 0, $"{name}，{state}：{Environment.NewLine}{string.Join(Environment.NewLine, problems.Distinct())}");
+
+        void AddIfBelow(double limit, string kind, Visual visual, Color color, Color background)
+        {
+            var contrast = Palette.Contrast(color, background);
+            if (contrast < limit)
+                problems.Add($"{kind} {Shown.Describe(visual)} 是 {color}，底色是 {background}，對比只有 {contrast:0.0}。");
+        }
+    }
+
+    // 有幾個顏色是配色表的兩個顏色混出來的，例如滑鼠移到主要按鈕上
+    private static bool IsFromThePalette(PaletteColors colors, Color color) =>
+        new[]
+        {
+            colors.Background, colors.Panel, colors.Card, colors.Text, colors.Subtle, colors.Line, colors.Accent,
+            colors.AccentBackground, Palette.Ok,
+        }.Contains(color)
+        || IsBetween(colors.Accent, colors.Text, color)
+        || IsBetween(colors.Line, colors.Text, color);
+
+    private static bool IsBetween(Color from, Color to, Color color)
+    {
+        var whole = new Vector3(to.R - from.R, to.G - from.G, to.B - from.B);
+        var part = new Vector3(color.R - from.R, color.G - from.G, color.B - from.B);
+        var amount = Vector3.Dot(part, whole) / whole.LengthSquared();
+        return color.A == 255 && amount is > 0 and < 1 && (part - (whole * amount)).Length() <= 1;
+    }
+}

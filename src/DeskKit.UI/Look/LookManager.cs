@@ -1,0 +1,124 @@
+using Avalonia.Controls;
+using Avalonia.Styling;
+using DeskKit.Core.Look;
+
+namespace DeskKit.UI.Look;
+
+/// <summary>
+/// 管理一個視窗的風格、明暗和主題色，使用者換外觀時不用重新打開視窗。
+/// 一個視窗用一個 <see cref="LookManager"/>，有兩個視窗就建立兩個。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 程式要先把 DeskKit 的樣式加進 <c>Application.Styles</c>，放在 <c>FluentTheme</c> 後面。漏掉的話顏色會變，但是
+/// <c>Button.primary</c> 這些樣式不會有作用，也不會有錯誤訊息：
+/// </para>
+/// <code>
+/// &lt;Application.Styles&gt;
+///   &lt;FluentTheme /&gt;
+///   &lt;StyleInclude Source="avares://DeskKit.UI/Look/Styles.axaml" /&gt;
+/// &lt;/Application.Styles&gt;
+/// </code>
+/// <para>
+/// 顏色放在視窗的資源裡，畫面可以直接用，會跟著外觀變，例如 <c>Background="{DynamicResource DeskKitPanelBrush}"</c>。
+/// 名稱是 <c>DeskKit</c> 加上 <see cref="PaletteColors"/> 的屬性名稱，再加上 <c>Brush</c>。
+/// </para>
+/// <para>
+/// 風格用 class 表示：視窗會有 <c>deskkit</c>，加上 <c>cards</c>、<c>lines</c>、<c>compact</c> 其中一個。
+/// 程式自己的樣式也可以用，例如 <c>Window.compact Border.mine</c>。
+/// </para>
+/// <para>
+/// 只能在畫面執行緒（UI thread）上使用，視窗裡的顏色資源也一樣。從別的執行緒建立、呼叫 <see cref="Apply"/> 或讀取那些資源的顏色，
+/// 會丟 <see cref="InvalidOperationException"/>，視窗不會有任何改變。要從別的執行緒換外觀，用 <c>Dispatcher.UIThread.Post</c>。
+/// 只有 <see cref="Colors"/> 可以從別的執行緒讀，讀到的可能是換之前的顏色。
+/// </para>
+/// <para>視窗關閉後就不再管理，也不會讓關閉的視窗留在記憶體裡，所以可以留著 <see cref="LookManager"/> 不處理。</para>
+/// </remarks>
+public sealed class LookManager
+{
+    private Window? _window;
+    private Appearance _appearance = Appearance.Default;
+
+    /// <summary>開始管理視窗的外觀，馬上套用 <see cref="Appearance.Default"/>。在視窗顯示之前或之後建立都可以。</summary>
+    /// <param name="window">要管理的視窗。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="window"/> 是 null。</exception>
+    /// <exception cref="InvalidOperationException">不是在畫面執行緒上呼叫。</exception>
+    public LookManager(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        // 先套用再訂閱：在別的執行緒上會在這裡丟例外，失敗的 LookManager 才不會留在視窗的事件裡
+        _window = window;
+        Apply(Appearance.Default);
+        window.ActualThemeVariantChanged += OnThemeVariantChanged;
+        window.Closed += OnClosed;
+    }
+
+    /// <summary>視窗現在用的顏色。視窗關閉後是關閉前的顏色。</summary>
+    public PaletteColors Colors { get; private set; } = Palette.Get(dark: false, Appearance.Default.Accent);
+
+    /// <summary>
+    /// 換成指定的外觀，返回時視窗已經是新的顏色。<see cref="ColorMode.System"/> 會一直跟著程式的明暗，
+    /// 程式沒有設定 <c>Application.RequestedThemeVariant</c> 的話就是跟著作業系統，視窗開著時系統改變也會馬上跟著變。
+    /// 視窗關閉後呼叫不會做任何事。
+    /// </summary>
+    /// <param name="appearance">要套用的外觀。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="appearance"/> 是 null。</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="appearance"/> 裡面有列舉沒定義的值。視窗維持原樣。</exception>
+    /// <exception cref="InvalidOperationException">不是在畫面執行緒上呼叫。視窗維持原樣。</exception>
+    public void Apply(Appearance appearance)
+    {
+        ArgumentNullException.ThrowIfNull(appearance);
+        if (!Enum.IsDefined(appearance.Style) || !Enum.IsDefined(appearance.Mode) || !Enum.IsDefined(appearance.Accent))
+            throw new ArgumentOutOfRangeException(nameof(appearance), appearance, "沒有這種外觀。");
+
+        if (_window is not { } window)
+            return;
+        window.VerifyAccess();
+
+        _appearance = appearance;
+        window.Classes.Add("deskkit");
+        foreach (var style in Enum.GetValues<LookStyle>())
+            window.Classes.Set(style.ToString().ToLowerInvariant(), style == appearance.Style);
+
+        window.RequestedThemeVariant = appearance.Mode switch
+        {
+            ColorMode.Light => ThemeVariant.Light,
+            ColorMode.Dark => ThemeVariant.Dark,
+            _ => ThemeVariant.Default,
+        };
+        ShowColors(window);
+    }
+
+    private static bool IsDark(ThemeVariant? variant) =>
+        variant is not null && (variant == ThemeVariant.Dark || IsDark(variant.InheritVariant));
+
+    private void ShowColors(Window window)
+    {
+        Colors = Palette.Get(IsDark(window.ActualThemeVariant), _appearance.Accent);
+
+        // 先加新的再拿掉舊的，中間才不會閃過 Fluent 原本的顏色。
+        // 舊的從視窗裡找，不記在欄位：程式可能在建立 LookManager 之後才載入 XAML，把整個 Resources 換掉
+        var dictionaries = window.Resources.MergedDictionaries;
+        var old = dictionaries.OfType<LookResources>().FirstOrDefault();
+        dictionaries.Add(new LookResources(Colors));
+        if (old is not null)
+            dictionaries.Remove(old);
+    }
+
+    private void OnThemeVariantChanged(object? sender, EventArgs e)
+    {
+        if (_window is { } window)
+            ShowColors(window);
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        if (_window is { } window)
+        {
+            window.ActualThemeVariantChanged -= OnThemeVariantChanged;
+            window.Closed -= OnClosed;
+            _window = null;
+        }
+    }
+}

@@ -3,12 +3,14 @@
     <Project Path="src/DeskKit.Core/DeskKit.Core.csproj" />
     <Project Path="src/DeskKit.Forms/DeskKit.Forms.csproj" />
     <Project Path="src/DeskKit.Platform/DeskKit.Platform.csproj" />
+    <Project Path="src/DeskKit.UI/DeskKit.UI.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/DeskKit.Core.Tests/DeskKit.Core.Tests.csproj" />
     <Project Path="tests/DeskKit.Forms.Tests/DeskKit.Forms.Tests.csproj" />
     <Project Path="tests/DeskKit.Platform.Tests/DeskKit.Platform.Tests.csproj" />
+    <Project Path="tests/DeskKit.UI.Tests/DeskKit.UI.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/TestPlugins/">
     <Project Path="tests/TestPlugins/Contract/Contract.csproj" />
