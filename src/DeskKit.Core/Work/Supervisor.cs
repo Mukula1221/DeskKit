@@ -17,7 +17,10 @@ public interface IWorkSignal
 /// 讓一件長時間執行的工作一直活著：失敗了等一下再試，越等越久。再試也沒用就停下來。要求停止時，一定在時限內停下來。
 /// </summary>
 /// <remarks>
-/// <para>所有成員都可以從多個執行緒呼叫，也可以在工作裡面或 <see cref="StateChanged"/> 的 handler 裡面呼叫。</para>
+/// <para>
+/// 所有成員都可以從多個執行緒呼叫。在工作裡面或 <see cref="StateChanged"/> 的 handler 裡面也可以，
+/// 但是在那裡等 <see cref="StopAsync"/> 或 <see cref="DisposeAsync"/> 會等到時限，看 <see cref="StopAsync"/> 的說明。
+/// </para>
 /// <para>
 /// 同一時間只會有一次執行算數。唯一的例外是工作不理會停止的要求：<see cref="SupervisorOptions.StopTimeout"/> 到了就放棄那一次執行，
 /// 之後呼叫 <see cref="Start"/> 會開始新的執行，這時舊的可能還在背景跑。程式沒辦法強制結束它，只能不理會它回報的任何事。
@@ -34,18 +37,18 @@ public sealed class Supervisor : IAsyncDisposable
     private readonly TimeSpan[] _retryDelays;
     private readonly TimeProvider _time;
 
-    // 用來認出「從工作裡面呼叫 StopAsync」，工作開的 task 也認得出來
-    private readonly AsyncLocal<Session?> _insideWork = new();
-
     // 鎖裡面不能執行外面的程式，也不能建立 timer：時間到的 timer 可能當場執行別人的 callback
     private readonly object _gate = new();
     private readonly Queue<Change> _changes = new();
     private WorkState _state = new(WorkCondition.Stopped);
     private Session? _session;
-    private Stopping? _lastStop;
+    private Task _lastStop = Task.CompletedTask;
+    private long _lastChange;
     private bool _raising;
-    private int? _handlerThread;
     private bool _disposed;
+
+    // 編號到這裡為止的變更不再通知
+    private long _silencedThrough;
 
     /// <summary>準備好照顧一件工作，但還不會開始，要呼叫 <see cref="Start"/>。</summary>
     /// <param name="work">
@@ -100,15 +103,22 @@ public sealed class Supervisor : IAsyncDisposable
     /// 要更新畫面的話，自己切換到 UI 執行緒，而且不要同步等它做完：UI 執行緒可能正在等 <see cref="StopAsync"/>，會互等到時限才放開。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// handler 丟的例外會交給 <see cref="SupervisorOptions.HandlerFailed"/>，不影響其他 handler，也不影響工作。
     /// handler 卡住會讓後面的通知一起等，但不會擋住工作和重試。
+    /// </para>
+    /// <para>
+    /// 不要在 handler 裡同步等 <see cref="StopAsync"/> 或 <see cref="DisposeAsync"/>（例如 <c>Wait()</c>）。
+    /// 停止要等 handler 處理完，handler 又在等停止，要到 <see cref="SupervisorOptions.StopTimeout"/> 才會放開。
+    /// 在 handler 裡呼叫但不等，就沒有問題。
+    /// </para>
     /// </remarks>
     public event Action<WorkState>? StateChanged;
 
     /// <summary>
     /// 開始工作，馬上就會返回。已經開始、還沒停下來時不做任何事。
     /// <see cref="WorkCondition.GaveUp"/> 和 <see cref="WorkCondition.Crashed"/> 之後可以再呼叫，失敗次數重新算。
-    /// 上一次的 <see cref="StopAsync"/> 還沒完成時也可以呼叫，會等舊的工作結束或被放棄才開始新的。
+    /// 上一次的 <see cref="StopAsync"/> 還沒完成時也可以呼叫，會等它完成才開始新的工作。
     /// </summary>
     /// <exception cref="ObjectDisposedException">已經呼叫過 <see cref="DisposeAsync"/>。</exception>
     public void Start()
@@ -119,10 +129,10 @@ public sealed class Supervisor : IAsyncDisposable
             if (_session is not null) return;
 
             var session = new Session();
-            var oldWorkLeft = _lastStop?.WorkLeft ?? Task.CompletedTask;
+            var lastStop = _lastStop;
             _session = session;
             SetState(new WorkState(WorkCondition.Starting));
-            session.Loop = Task.Run(() => KeepAliveAsync(session, oldWorkLeft));
+            session.Loop = Task.Run(() => KeepAliveAsync(session, lastStop));
         }
     }
 
@@ -139,18 +149,27 @@ public sealed class Supervisor : IAsyncDisposable
     }
 
     /// <summary>
-    /// 停止工作，等工作結束，最多等 <see cref="SupervisorOptions.StopTimeout"/>，時間到就放棄那一次執行。
-    /// 可以重複呼叫、同時呼叫，也可以在 <see cref="Start"/> 之前呼叫。不會丟例外。
+    /// 停止工作。完成的時候，工作已經結束，或等滿 <see cref="SupervisorOptions.StopTimeout"/> 而被放棄，
+    /// 而且不會再開始呼叫任何 <see cref="StateChanged"/> 的 handler。不管從哪裡呼叫都一樣。不會丟例外。
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 完成之後，被停掉的工作不會再改變 <see cref="State"/>，也不會再觸發 <see cref="StateChanged"/>。
-    /// 除非又呼叫了 <see cref="Start"/>，不然 <see cref="State"/> 會一直是 <see cref="WorkCondition.Stopped"/>。
-    /// 時限內也會等已經發生的狀態都通知完。時間到了 handler 還沒處理完，就跳過還沒通知的舊狀態。
+    /// 可以重複呼叫、同時呼叫，也可以在 <see cref="Start"/> 之前呼叫。停止中再呼叫，會和前一次一起完成，時限不會重新算。
+    /// 在 <see cref="WorkCondition.GaveUp"/> 或 <see cref="WorkCondition.Crashed"/> 呼叫，會變成 <see cref="WorkCondition.Stopped"/>，
+    /// <see cref="WorkState.Error"/> 也會清成 null。
     /// </para>
     /// <para>
-    /// 從工作裡面呼叫（包含工作自己開的 task）時，不會等工作結束，因為工作正在等這個方法。
-    /// 從 <see cref="StateChanged"/> 的 handler 裡面呼叫時，不會等通知完，理由一樣。
+    /// 等工作和等通知送完，共用同一個時限。時間到了 handler 還沒處理完，還沒送出的通知就不再送，
+    /// 包含 <see cref="WorkCondition.Stopped"/>。已經開始執行的 handler 沒辦法收回，會自己執行完。
+    /// </para>
+    /// <para>
+    /// 完成之後又呼叫 <see cref="Start"/>，或停止中就呼叫了 <see cref="Start"/>，新的工作會照常改變狀態和通知。
+    /// </para>
+    /// <para>
+    /// 不要在工作裡面 await 這個方法：工作會等自己，等滿 <see cref="SupervisorOptions.StopTimeout"/> 之後被放棄。
+    /// 要從工作裡面停下來，有兩種做法。一種是丟一個 <see cref="SupervisorOptions.Classify"/> 會判斷成
+    /// <see cref="FailureKind.GiveUp"/> 的例外。另一種是呼叫這個方法但不等，收到 token 取消就結束。
+    /// 在 <see cref="StateChanged"/> 的 handler 裡也不要同步等，一樣會拖到時限。
     /// </para>
     /// </remarks>
     /// <returns>停止完成時完成的 task。</returns>
@@ -159,27 +178,31 @@ public sealed class Supervisor : IAsyncDisposable
         // 在改狀態之前開始計時，別人看到 Stopped 時時限一定已經在算了
         var endTimeout = new CancellationTokenSource();
         var timeout = Task.Delay(_options.StopTimeout, _time, endTimeout.Token);
-        Stopping? stop;
-        bool fromHandler;
+        Task lastStop;
 
         lock (_gate)
         {
-            if (_state.Condition != WorkCondition.Stopped) _lastStop = BeginStop(timeout);
-            stop = _lastStop;
-            fromHandler = _handlerThread == Environment.CurrentManagedThreadId;
+            if (_state.Condition != WorkCondition.Stopped)
+            {
+                var workEnded = _session?.Loop ?? Task.CompletedTask;
+                _session?.Cancel();
+                _session = null;
+                var stopped = SetState(new WorkState(WorkCondition.Stopped));
+                return _lastStop = FinishStopAsync(workEnded, stopped, timeout, endTimeout);
+            }
+
+            lastStop = _lastStop;
         }
 
-        if (stop is null || stop.Timeout != timeout)
-            endTimeout.Cancel();
-        else
-            _ = Task.WhenAll(stop.WorkLeft, stop.Raised).ContinueWith(_ => endTimeout.Cancel(), TaskScheduler.Default);
-
-        if (stop is null) return Task.CompletedTask;
-        var fromWork = stop.Session is not null && stop.Session == _insideWork.Value;
-        return WaitForStopAsync(stop, fromWork, fromHandler);
+        endTimeout.Cancel();
+        return lastStop;
     }
 
-    /// <summary>和 <see cref="StopAsync"/> 一樣，之後不能再呼叫 <see cref="Start"/>。可以重複呼叫。</summary>
+    /// <summary>
+    /// 和 <see cref="StopAsync"/> 一樣，之後不能再呼叫 <see cref="Start"/>。可以重複呼叫。
+    /// 在工作裡面 await，或在 <see cref="StateChanged"/> 的 handler 裡同步等，也一樣會拖到
+    /// <see cref="SupervisorOptions.StopTimeout"/>。
+    /// </summary>
     /// <returns>停止完成時完成的 task。</returns>
     public ValueTask DisposeAsync()
     {
@@ -187,17 +210,26 @@ public sealed class Supervisor : IAsyncDisposable
         return new ValueTask(StopAsync());
     }
 
-    // 從 Start 到停止、放棄為止的整個過程。失敗次數是區域變數，所以每次 Start 都從零開始
-    private async Task KeepAliveAsync(Session session, Task oldWorkLeft)
+    private async Task FinishStopAsync(Task workEnded, Change stopped, Task timeout, CancellationTokenSource endTimeout)
     {
-        await oldWorkLeft.ConfigureAwait(false);
+        await Task.WhenAny(Task.WhenAll(workEnded, stopped.Raised.Task), timeout).ConfigureAwait(false);
+        endTimeout.Cancel();
+
+        // 計時在搶到鎖之前就開始，所以後面的停止可能比前面的先完成，這個編號不能倒退
+        lock (_gate) _silencedThrough = Math.Max(_silencedThrough, stopped.Number);
+    }
+
+    // 從 Start 到停止、放棄為止的整個過程。失敗次數是區域變數，所以每次 Start 都從零開始
+    private async Task KeepAliveAsync(Session session, Task lastStop)
+    {
+        await lastStop.ConfigureAwait(false);
         var nextDelay = 0;
         var crashes = 0;
 
-        while (BeginAttempt(session) is { } attempt)
+        while (true)
         {
             // 重試時這裡可能是 timer 的執行緒，工作不能在上面跑
-            var failure = await Task.Run(() => RunAsync(session, attempt)).ConfigureAwait(false);
+            var failure = await Task.Run(() => RunAsync(session)).ConfigureAwait(false);
             if (failure is null) return;
 
             if (failure.RanFor is { } ranFor)
@@ -233,10 +265,11 @@ public sealed class Supervisor : IAsyncDisposable
         }
     }
 
-    // 回傳 null 代表這一次執行已經被停掉，結果不算數
-    private async Task<Failure?> RunAsync(Session session, Attempt attempt)
+    // 回傳 null 代表已經被停掉，還沒呼叫工作就不呼叫，呼叫過的結果不算數
+    private async Task<Failure?> RunAsync(Session session)
     {
-        _insideWork.Value = session;
+        if (BeginAttempt(session) is not { } attempt) return null;
+
         Exception? error = null;
         try
         {
@@ -279,7 +312,6 @@ public sealed class Supervisor : IAsyncDisposable
             if (_session != session) return null;
 
             var attempt = new Attempt(this);
-            session.HasWorked = true;
             session.Attempt = attempt;
             // 第一次執行時，Start 已經改成 Starting 了
             if (_state.Condition != WorkCondition.Starting) SetState(new WorkState(WorkCondition.Starting));
@@ -331,44 +363,16 @@ public sealed class Supervisor : IAsyncDisposable
         }
     }
 
-    private Stopping BeginStop(Task timeout)
-    {
-        var session = _session;
-        _session = null;
-        session?.Attempt?.Cancel();
-        session?.EndWait();
-        var change = SetState(new WorkState(WorkCondition.Stopped));
-        var raised = Task.WhenAny(change.Raised.Task, timeout);
-
-        // 還在排隊、沒執行過工作的不用等，真正要等的是更早停掉、還在收尾的那一個
-        return session is { HasWorked: false }
-            ? new Stopping(_lastStop?.Session, _lastStop?.WorkLeft ?? Task.CompletedTask, change, raised, timeout)
-            : new Stopping(session, session is null ? Task.CompletedTask : Task.WhenAny(session.Loop, timeout), change, raised, timeout);
-    }
-
-    private async Task WaitForStopAsync(Stopping stop, bool fromWork, bool fromHandler)
-    {
-        if (!fromWork) await stop.WorkLeft.ConfigureAwait(false);
-        if (!fromHandler) await stop.Raised.ConfigureAwait(false);
-
-        lock (_gate)
-        {
-            // 通常早就通知完了。handler 卡住，或從 handler 裡面呼叫時，才會有剩下的舊狀態
-            if (!_changes.Contains(stop.Change)) return;
-            while (_changes.Peek() != stop.Change) _changes.Dequeue().Raised.TrySetResult();
-        }
-    }
-
     // 只能在鎖裡面呼叫
     private Change SetState(WorkState state)
     {
         _state = state;
-        var change = new Change(state);
+        var change = new Change(++_lastChange, state);
         _changes.Enqueue(change);
         if (!_raising)
         {
             _raising = true;
-            // 不用 Task.Run：handler 不能帶著工作的 AsyncLocal，不然會被當成從工作裡面呼叫
+            // 不用 Task.Run：handler 不該帶著剛好引發這次通知的那一方的 AsyncLocal
             ThreadPool.UnsafeQueueUserWorkItem(static supervisor => supervisor.RaiseChanges(), this, preferLocal: false);
         }
 
@@ -387,13 +391,17 @@ public sealed class Supervisor : IAsyncDisposable
                     _raising = false;
                     return;
                 }
-
-                _handlerThread = Environment.CurrentManagedThreadId;
             }
 
             // 分開呼叫，一個 handler 壞掉時其他的還是收得到
             foreach (var handler in Delegate.EnumerateInvocationList(StateChanged))
             {
+                // 前一個 handler 執行的時候，停止可能已經完成了
+                lock (_gate)
+                {
+                    if (change.Number <= _silencedThrough) break;
+                }
+
                 try
                 {
                     handler(change.State);
@@ -404,7 +412,6 @@ public sealed class Supervisor : IAsyncDisposable
                 }
             }
 
-            lock (_gate) _handlerThread = null;
             change.Raised.TrySetResult();
         }
     }
@@ -439,15 +446,14 @@ public sealed class Supervisor : IAsyncDisposable
     private sealed record Failure(FailureKind Kind, Exception Error, TimeSpan? RanFor);
 
     // Raised 在所有 handler 都處理完之後完成
-    private sealed class Change(WorkState state)
+    private sealed class Change(long number, WorkState state)
     {
+        public long Number => number;
+
         public WorkState State => state;
 
         public TaskCompletionSource Raised { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
-
-    // WorkLeft 在工作結束或放棄時完成，Raised 在通知完或放棄等通知時完成
-    private sealed record Stopping(Session? Session, Task WorkLeft, Change Change, Task Raised, Task Timeout);
 
     // 從一次 Start 開始，到停止、GaveUp 或 Crashed 為止，中間可能執行很多次工作
     private sealed class Session
@@ -458,9 +464,13 @@ public sealed class Supervisor : IAsyncDisposable
 
         public CancellationTokenSource? Wait { get; set; }
 
-        public bool HasWorked { get; set; }
-
         public void EndWait() => _ = Wait?.CancelAsync();
+
+        public void Cancel()
+        {
+            Attempt?.Cancel();
+            EndWait();
+        }
     }
 
     // 執行一次工作。CancellationTokenSource 不 Dispose：被放棄的工作可能還在用 token，而且裡面沒有 timer，GC 就收得掉

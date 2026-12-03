@@ -18,7 +18,7 @@ public sealed class SupervisorTests : IAsyncDisposable
     private static readonly SupervisorOptions RetryEverything = new() { Classify = _ => FailureKind.Retry };
     private static readonly SupervisorOptions GiveUpOnEverything = new() { Classify = _ => FailureKind.GiveUp };
 
-    private readonly FakeTimeProvider _time = new();
+    private readonly CountingTimeProvider _time = new();
     private readonly List<FakeWork> _works = [];
     private readonly List<Supervisor> _supervisors = [];
 
@@ -34,6 +34,7 @@ public sealed class SupervisorTests : IAsyncDisposable
         _release.TrySetResult();
         foreach (var work in _works) work.ReleaseAll();
         foreach (var supervisor in _supervisors) await Soon(supervisor.DisposeAsync().AsTask());
+        await _time.WhenLiveAsync(0);
         Assert.False(_blockedTooLong, "有執行緒一直卡到逾時才放開");
     }
 
@@ -65,14 +66,7 @@ public sealed class SupervisorTests : IAsyncDisposable
 
         foreach (var seconds in new[] { 5, 15, 30, 60, 120, 300, 300 })
         {
-            (await work.NextAsync()).Fail(new IOException("offline"));
-            await states.NextAsync(WorkCondition.Waiting);
-
-            _time.Advance(TimeSpan.FromSeconds(seconds) - Tick);
-            Assert.Equal(WorkCondition.Waiting, supervisor.State.Condition);
-
-            _time.Advance(Tick);
-            await states.NextAsync(WorkCondition.Starting);
+            await FailAndWaitAsync(work, states, seconds);
         }
 
         (await work.NextAsync()).Fail(new IOException("offline"));
@@ -194,7 +188,7 @@ public sealed class SupervisorTests : IAsyncDisposable
         // 停止完成後不會再有任何背景動作，這時數次數才準
         await Soon(supervisor.StopAsync());
         Assert.Equal(1, work.Runs);
-        await states.NextAsync(WorkCondition.Stopped);
+        Assert.Equal(new WorkState(WorkCondition.Stopped), await states.NextAsync(WorkCondition.Stopped));
         states.ExpectNothingMore();
     }
 
@@ -253,6 +247,7 @@ public sealed class SupervisorTests : IAsyncDisposable
         Assert.Equal(new WorkState(WorkCondition.Crashed, last), supervisor.State);
         await Soon(supervisor.StopAsync());
         Assert.Equal(5, work.Runs);
+        Assert.Equal(new WorkState(WorkCondition.Stopped), supervisor.State);
     }
 
     [Fact]
@@ -505,35 +500,115 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Stop_FromInsideTheWork_DoesNotWaitForItself()
+    public async Task Stop_AwaitedInsideTheWork_WaitsForItselfUntilTheTimeout()
     {
         Supervisor supervisor = null!;
-        var stoppedInside = NewSignal();
+        var stopping = NewSignal<Task>();
+        var returned = NewSignal();
+        supervisor = Track(new Supervisor(
+            async (_, _) =>
+            {
+                var stop = supervisor.StopAsync();
+                stopping.SetResult(stop);
+                await stop;
+                returned.SetResult();
+            },
+            new SupervisorOptions(),
+            _time));
+        var states = new StateLog(supervisor);
+        supervisor.Start();
+
+        var stop = await Soon(stopping.Task);
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Stopped);
+        _time.Advance(StopTimeout - Tick);
+        Assert.False(stop.IsCompleted);
+
+        _time.Advance(Tick);
+        await Soon(stop);
+        await Soon(returned.Task);
+        Assert.Equal(WorkCondition.Stopped, supervisor.State.Condition);
+    }
+
+    [Fact]
+    public async Task Stop_CalledInsideTheWorkWithoutAwaiting_LetsTheWorkEnd()
+    {
+        Supervisor supervisor = null!;
+        var stopping = NewSignal<Task>();
+        supervisor = Track(new Supervisor(
+            async (_, token) =>
+            {
+                stopping.SetResult(supervisor.StopAsync());
+                await Task.Delay(Timeout.Infinite, token);
+            },
+            new SupervisorOptions(),
+            _time));
+        supervisor.Start();
+
+        // 沒有人轉動時間，所以不是等到逾時才完成
+        await Soon(await Soon(stopping.Task));
+        Assert.Equal(WorkCondition.Stopped, supervisor.State.Condition);
+    }
+
+    [Fact]
+    public async Task Dispose_FromATaskTheWorkStarted_StillWaitsForTheWork()
+    {
+        Supervisor supervisor = null!;
+        var stopping = NewSignal<Task>();
         var finish = NewSignal();
         supervisor = Track(new Supervisor(
-            async (signal, _) =>
+            async (_, _) =>
             {
-                signal.ReportRunning();
-                await supervisor.StopAsync();
-                stoppedInside.SetResult();
+                // 工作開的視窗、Progress<T> 之類的 callback 也帶著工作的 ExecutionContext，但不是工作的一部分
+                _ = Task.Run(() => stopping.SetResult(supervisor.DisposeAsync().AsTask()));
                 await finish.Task;
             },
             new SupervisorOptions(),
             _time));
         var states = new StateLog(supervisor);
-
         supervisor.Start();
 
-        // 沒有人轉動時間，所以不是等到逾時才回來
-        await Soon(stoppedInside.Task);
-        Assert.Equal(WorkCondition.Stopped, supervisor.State.Condition);
-        states.ExpectExactly(WorkCondition.Starting, WorkCondition.Running, WorkCondition.Stopped);
+        var stop = await Soon(stopping.Task);
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Stopped);
+        Assert.False(stop.IsCompleted);
 
-        // 從外面呼叫的還是會等工作真的結束
-        var outside = supervisor.StopAsync();
-        Assert.False(outside.IsCompleted);
         finish.SetResult();
-        await Soon(outside);
+        await Soon(stop);
+    }
+
+    [Fact]
+    public async Task Stop_FromTheWorkAndFromAHandlerAtTheSameTime_TakesOneTimeout()
+    {
+        Supervisor supervisor = null!;
+        var fromWork = NewSignal<Task>();
+        var fromHandler = NewSignal<Task>();
+        supervisor = Track(new Supervisor(
+            async (signal, _) =>
+            {
+                signal.ReportRunning();
+                await fromHandler.Task;
+                var stop = supervisor.StopAsync();
+                fromWork.SetResult(stop);
+                await stop;
+            },
+            new SupervisorOptions(),
+            _time));
+        supervisor.StateChanged += state =>
+        {
+            if (state.Condition != WorkCondition.Running) return;
+            var stop = supervisor.StopAsync();
+            fromHandler.SetResult(stop);
+            BlockOn(stop);
+        };
+        supervisor.Start();
+
+        var stops = new[] { await Soon(fromHandler.Task), await Soon(fromWork.Task) };
+        _time.Advance(StopTimeout - Tick);
+        Assert.All(stops, stop => Assert.False(stop.IsCompleted));
+
+        _time.Advance(Tick);
+        await Soon(Task.WhenAll(stops));
     }
 
     [Fact]
@@ -545,17 +620,16 @@ public sealed class SupervisorTests : IAsyncDisposable
         var most = 0;
         var secondRun = NewSignal();
         supervisor = Track(new Supervisor(
-            async (_, token) =>
+            async (signal, token) =>
             {
                 most = Math.Max(most, Interlocked.Increment(ref active));
                 try
                 {
                     if (Interlocked.Increment(ref runs) == 1)
                     {
-                        await supervisor.StopAsync();
+                        _ = supervisor.StopAsync();
                         supervisor.Start();
-                        // 第二次的 Start 還在排隊，這時停掉也不能等自己
-                        await supervisor.StopAsync();
+                        _ = supervisor.StopAsync();
                         supervisor.Start();
                         return;
                     }
@@ -580,30 +654,40 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Stop_FromAStateChangedHandler_DoesNotDeadlock()
+    public async Task Stop_BlockedOnInAHandler_EndsAfterTheTimeout()
     {
-        var (supervisor, work, states) = Create();
+        var stopping = NewSignal<Task>();
+        var (supervisor, work, before) = Create();
         supervisor.StateChanged += state =>
         {
-            if (state.Condition == WorkCondition.Running) BlockOn(supervisor.StopAsync());
+            if (state.Condition != WorkCondition.Running) return;
+            var stop = supervisor.StopAsync();
+            stopping.TrySetResult(stop);
+            BlockOn(stop);
         };
+        var after = new StateLog(supervisor);
         supervisor.Start();
-        await states.NextAsync(WorkCondition.Starting);
-        var attempt = await work.NextAsync();
+        (await work.NextAsync()).Signal.ReportRunning();
 
-        attempt.Signal.ReportRunning();
+        var stop = await Soon(stopping.Task);
+        _time.Advance(StopTimeout - Tick);
+        Assert.False(stop.IsCompleted);
+        _time.Advance(Tick);
+        await Soon(stop);
 
-        // 沒有人轉動時間，所以不是等到逾時才回來
-        await states.NextAsync(WorkCondition.Running);
-        await states.NextAsync(WorkCondition.Stopped);
-        Assert.True(attempt.Token.IsCancellationRequested);
-        states.ExpectNothingMore();
+        // 停止完成後不再通知任何人，連 Stopped 也是
+        supervisor.Start();
+        await before.NextAsync(WorkCondition.Starting);
+        await before.NextAsync(WorkCondition.Running);
+        await before.NextAsync(WorkCondition.Starting);
+        await after.NextAsync(WorkCondition.Starting);
+        await after.NextAsync(WorkCondition.Starting);
     }
 
     [Fact]
     public async Task Stop_FromAHandlerThatTheWorkTriggered_StillWaitsForTheWork()
     {
-        var stopping = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopping = NewSignal<Task>();
         var finish = NewSignal();
         var supervisor = Track(new Supervisor(
             async (signal, _) =>
@@ -617,10 +701,13 @@ public sealed class SupervisorTests : IAsyncDisposable
         {
             if (state.Condition == WorkCondition.Running) stopping.SetResult(supervisor.StopAsync());
         };
+        var states = new StateLog(supervisor);
         supervisor.Start();
 
-        // 通知是工作引發的，但 handler 不是工作的一部分
         var stop = await Soon(stopping.Task);
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Running);
+        await states.NextAsync(WorkCondition.Stopped);
         Assert.False(stop.IsCompleted);
 
         finish.SetResult();
@@ -647,12 +734,14 @@ public sealed class SupervisorTests : IAsyncDisposable
         await Soon(classifying.Task);
 
         var stop = supervisor.StopAsync();
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Stopped);
         Assert.False(stop.IsCompleted);
         _release.SetResult();
         await Soon(stop);
 
         Assert.Equal(new WorkState(WorkCondition.Stopped), supervisor.State);
-        states.ExpectExactly(WorkCondition.Starting, WorkCondition.Stopped);
+        states.ExpectNothingMore();
     }
 
     [Fact]
@@ -780,7 +869,11 @@ public sealed class SupervisorTests : IAsyncDisposable
 
         supervisor.Start();
         Assert.Equal(WorkCondition.Starting, supervisor.State.Condition);
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Stopped);
+        await states.NextAsync(WorkCondition.Starting);
         Assert.False(stop.IsCompleted);
+        Assert.Equal(1, work.Runs);
         first.Return();
         await Soon(stop);
 
@@ -788,29 +881,132 @@ public sealed class SupervisorTests : IAsyncDisposable
         Assert.False(second.Token.IsCancellationRequested);
         Assert.Equal(2, work.Runs);
         Assert.Equal(1, work.MostAtOnce);
-        await states.NextAsync(WorkCondition.Starting);
-        await states.NextAsync(WorkCondition.Stopped);
-        await states.NextAsync(WorkCondition.Starting);
         states.ExpectNothingMore();
     }
 
     [Fact]
     public async Task Stop_OfAStartThatIsStillQueued_WaitsForTheOldAttemptAndNeverStarts()
     {
-        var (supervisor, work, _) = Create(ignoresCancellation: true);
+        var (supervisor, work, states) = Create(ignoresCancellation: true);
         supervisor.Start();
         var first = await work.NextAsync();
-        var stop = supervisor.StopAsync();
-        supervisor.Start();
+        var stops = new List<Task> { supervisor.StopAsync() };
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Stopped);
 
-        var stopAgain = supervisor.StopAsync();
-        Assert.False(stopAgain.IsCompleted);
+        // 排好幾次：前面幾次如果沒有等工作，到最後檢查時早就完成了
+        for (var i = 0; i < 5; i++)
+        {
+            supervisor.Start();
+            stops.Add(supervisor.StopAsync());
+            await states.NextAsync(WorkCondition.Starting);
+            await states.NextAsync(WorkCondition.Stopped);
+        }
+
+        Assert.All(stops, stop => Assert.False(stop.IsCompleted));
         first.Return();
-        await Soon(stop);
-        await Soon(stopAgain);
+        await Soon(Task.WhenAll(stops));
 
         Assert.Equal(WorkCondition.Stopped, supervisor.State.Condition);
         Assert.Equal(1, work.Runs);
+    }
+
+    [Fact]
+    public async Task Stop_BeforeTheWorkIsCalled_NeverCallsIt()
+    {
+        var arrivals = 0;
+        var arrived = NewSignal();
+        // ExecutionContext 換到 thread pool 執行緒上的那一刻會呼叫這裡，那時背景動作的程式一行都還沒執行。
+        // 第一次是 Start 開的背景迴圈，第二次是要呼叫工作的那一個，停在第二次
+        var context = new AsyncLocal<string?>(change =>
+        {
+            if (!change.ThreadContextChanged || change.CurrentValue is null) return;
+            if (Interlocked.Increment(ref arrivals) != 2) return;
+            arrived.SetResult();
+            BlockOn(_release.Task);
+        });
+        var (supervisor, work, _) = Create();
+        await Task.Run(() =>
+        {
+            context.Value = "from Start";
+            supervisor.Start();
+        }, TestToken);
+        await Soon(arrived.Task);
+
+        var stop = supervisor.StopAsync();
+        _release.SetResult();
+        await Soon(stop);
+
+        Assert.Equal(0, work.Runs);
+    }
+
+    [Fact]
+    public async Task Timers_AreGoneAfterRetryNow()
+    {
+        var (supervisor, work, states) = Create(RetryEverything);
+        supervisor.Start();
+        (await work.NextAsync()).Fail(new IOException("offline"));
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Waiting);
+        Assert.Equal(1, _time.LiveTimers);
+
+        supervisor.RetryNow();
+
+        await work.NextAsync();
+        await _time.WhenLiveAsync(0);
+    }
+
+    [Fact]
+    public async Task Timers_AreGoneAfterAStopDuringWaiting()
+    {
+        var (supervisor, work, states) = Create(RetryEverything);
+        supervisor.Start();
+        (await work.NextAsync()).Fail(new IOException("offline"));
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Waiting);
+        Assert.Equal(1, _time.LiveTimers);
+
+        await Soon(supervisor.StopAsync());
+
+        await _time.WhenLiveAsync(0);
+    }
+
+    [Fact]
+    public async Task Timers_AreGoneAfterAStopThatEndedBeforeItsTimeout()
+    {
+        var (supervisor, work, _) = Create(ignoresCancellation: true);
+        supervisor.Start();
+        var attempt = await work.NextAsync();
+        var stop = supervisor.StopAsync();
+        Assert.Equal(1, _time.LiveTimers);
+
+        attempt.Return();
+        await Soon(stop);
+        await _time.WhenLiveAsync(0);
+
+        // 已經停了還一直呼叫，也不能留下 timer
+        for (var i = 0; i < 10; i++) await Soon(supervisor.StopAsync());
+        await _time.WhenLiveAsync(0);
+    }
+
+    [Fact]
+    public async Task Timers_DoNotPileUpOverManyRetries()
+    {
+        var (supervisor, work, states) = Create(RetryEverything with { RetryDelays = [FirstDelay] });
+        supervisor.Start();
+        await states.NextAsync(WorkCondition.Starting);
+
+        for (var i = 0; i < 100; i++)
+        {
+            (await work.NextAsync()).Fail(new IOException("offline"));
+            await states.NextAsync(WorkCondition.Waiting);
+            if (i % 2 == 0) supervisor.RetryNow();
+            else _time.Advance(FirstDelay);
+            await states.NextAsync(WorkCondition.Starting);
+        }
+
+        await work.NextAsync();
+        await _time.WhenLiveAsync(0);
     }
 
     [Fact]
@@ -898,6 +1094,19 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Handlers_DoNotInheritTheContextOfTheCaller()
+    {
+        var context = new AsyncLocal<string?> { Value = "from the caller" };
+        var seen = NewSignal<string?>();
+        var (supervisor, _, _) = Create();
+        supervisor.StateChanged += _ => seen.TrySetResult(context.Value);
+
+        supervisor.Start();
+
+        Assert.Null(await Soon(seen.Task));
+    }
+
+    [Fact]
     public async Task StateChanged_IsRaisedOutsideLocks()
     {
         var entered = NewSignal();
@@ -926,19 +1135,24 @@ public sealed class SupervisorTests : IAsyncDisposable
         await states.NextAsync(WorkCondition.Running);
     }
 
-    [Fact]
-    public async Task Stop_WithAStuckHandler_ReturnsWithinTheTimeout_AndSkipsTheOldStates()
+    [Theory]
+    [InlineData(WorkCondition.Starting)]
+    [InlineData(WorkCondition.Running)]
+    public async Task Stop_WithAStuckHandlerAndStuckWork_TakesOneTimeout_AndNotifiesNoOneAfterwards(WorkCondition stuckIn)
     {
         var entered = NewSignal();
-        var (supervisor, work, states) = Create();
-        supervisor.StateChanged += _ =>
+        var (supervisor, work, before) = Create(ignoresCancellation: true);
+        supervisor.StateChanged += state =>
         {
+            if (state.Condition != stuckIn) return;
             entered.TrySetResult();
             BlockOn(_release.Task);
         };
+        // 排在卡住的 handler 後面，卡住的那一個狀態還沒輪到這一個
+        var after = new StateLog(supervisor);
         supervisor.Start();
-        await Soon(entered.Task);
         (await work.NextAsync()).Signal.ReportRunning();
+        await Soon(entered.Task);
 
         var stop = supervisor.StopAsync();
         _time.Advance(StopTimeout - Tick);
@@ -947,10 +1161,58 @@ public sealed class SupervisorTests : IAsyncDisposable
         await Soon(stop);
         _release.SetResult();
 
-        // Running 還沒通知就停掉了，停止完成後不能再冒出來
+        // 通知是依序的，所以下一輪的 Starting 前面如果多出別的，就是停止完成後還在通知
+        supervisor.Start();
+        await before.NextAsync(WorkCondition.Starting);
+        if (stuckIn == WorkCondition.Running)
+        {
+            await before.NextAsync(WorkCondition.Running);
+            await after.NextAsync(WorkCondition.Starting);
+        }
+
+        await before.NextAsync(WorkCondition.Starting);
+        await after.NextAsync(WorkCondition.Starting);
+        before.ExpectNothingMore();
+        after.ExpectNothingMore();
+    }
+
+    [Fact]
+    public async Task TwoStopsThatCompleteInReverse_StillNotifyNoOneAfterwards()
+    {
+        var entered = NewSignal();
+        var (supervisor, work, states) = Create(ignoresCancellation: true);
+        supervisor.StateChanged += _ =>
+        {
+            entered.TrySetResult();
+            BlockOn(_release.Task);
+        };
+        supervisor.Start();
+        await Soon(entered.Task);
+        await work.NextAsync();
+
+        // 先開始計時的那一次，被另一個執行緒的 StopAsync 和 Start 搶先，所以它的時限比較早到
+        var first = Task.CompletedTask;
+        _time.AfterNextTimer = () =>
+        {
+            _time.Advance(Tick);
+            first = supervisor.StopAsync();
+            supervisor.Start();
+        };
+        var second = supervisor.StopAsync();
+
+        _time.Advance(StopTimeout - Tick);
+        await Soon(second);
+        Assert.False(first.IsCompleted);
+        _time.Advance(Tick);
+        await Soon(first);
+        _release.SetResult();
+
+        // 舊的通知是 Starting、Stopped，所以要看到新的 Running 才知道前面那個 Starting 是新的
+        supervisor.Start();
+        (await work.NextAsync()).Signal.ReportRunning();
         await states.NextAsync(WorkCondition.Starting);
-        await states.NextAsync(WorkCondition.Stopped);
-        states.ExpectNothingMore();
+        await states.NextAsync(WorkCondition.Starting);
+        await states.NextAsync(WorkCondition.Running);
     }
 
     [Fact]
@@ -1028,7 +1290,8 @@ public sealed class SupervisorTests : IAsyncDisposable
         TaskScheduler.UnobservedTaskException += Collect;
         try
         {
-            await AbandonAnAttemptThatFailsLaterAsync();
+            // 例外比 callback 的通知晚一點才進到 task 裡，所以做很多次，前面幾次一定早就發生了
+            for (var i = 0; i < 20; i++) await AbandonAnAttemptThatFailsLaterAsync();
             for (var i = 0; i < 3; i++)
             {
                 GC.Collect();
@@ -1123,7 +1386,11 @@ public sealed class SupervisorTests : IAsyncDisposable
 
         await work.NextAsync();
         await Soon(supervisor.StopAsync());
-        await states.NextAsync(WorkCondition.Stopped);
+        Assert.Equal(WorkCondition.Stopped, supervisor.State.Condition);
+
+        // 時限是 0，停止當場就完成了，所以連 Stopped 都來不及通知
+        supervisor.Start();
+        await states.NextAsync(WorkCondition.Starting);
     }
 
     [Fact]
@@ -1210,7 +1477,10 @@ public sealed class SupervisorTests : IAsyncDisposable
     // 等待時間剛好是 seconds 秒：差一點點還在等，時間到才開始
     private async Task PassAsync(Supervisor supervisor, StateLog states, int seconds)
     {
+        await _time.WhenLiveAsync(1);
         _time.Advance(TimeSpan.FromSeconds(seconds) - Tick);
+        // 時間到的 timer 會在 Advance 裡面當場釋放，所以還在就是還沒到
+        Assert.Equal(1, _time.LiveTimers);
         Assert.Equal(WorkCondition.Waiting, supervisor.State.Condition);
         _time.Advance(Tick);
         await states.NextAsync(WorkCondition.Starting);
@@ -1226,6 +1496,8 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static TaskCompletionSource<T> NewSignal<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static Task Soon(Task task) => task.WaitAsync(Patience, TestToken);
 
@@ -1328,6 +1600,76 @@ public sealed class SupervisorTests : IAsyncDisposable
             if (Interlocked.Exchange(ref _ended, 1) != 0) return Task.CompletedTask;
             ended();
             return Task.Run(finish);
+        }
+    }
+
+    // 數得出有幾個 timer 還沒釋放
+    private sealed class CountingTimeProvider : FakeTimeProvider
+    {
+        private readonly object _gate = new();
+        private readonly List<(int Count, TaskCompletionSource Reached)> _waiting = [];
+        private int _live;
+
+        // 在下一個 timer 建立之後執行一次，用來排出特定的先後順序
+        public Action? AfterNextTimer { get; set; }
+
+        public int LiveTimers
+        {
+            get
+            {
+                lock (_gate) return _live;
+            }
+        }
+
+        // timer 在別的執行緒上釋放，所以要等，不能直接檢查數量
+        public Task WhenLiveAsync(int count)
+        {
+            lock (_gate)
+            {
+                if (_live == count) return Task.CompletedTask;
+
+                var reached = NewSignal();
+                _waiting.Add((count, reached));
+                return Soon(reached.Task);
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Add(1);
+            var timer = new CountedTimer(base.CreateTimer(callback, state, dueTime, period), () => Add(-1));
+            var then = AfterNextTimer;
+            AfterNextTimer = null;
+            then?.Invoke();
+            return timer;
+        }
+
+        private void Add(int change)
+        {
+            lock (_gate)
+            {
+                _live += change;
+                _waiting.RemoveAll(w => w.Count == _live && w.Reached.TrySetResult());
+            }
+        }
+    }
+
+    private sealed class CountedTimer(ITimer timer, Action disposed) : ITimer
+    {
+        private int _disposed;
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => timer.Change(dueTime, period);
+
+        public void Dispose()
+        {
+            timer.Dispose();
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) disposed();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
         }
     }
 

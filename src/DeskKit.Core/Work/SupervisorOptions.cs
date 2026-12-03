@@ -50,7 +50,7 @@ public sealed record SupervisorOptions
 
     /// <summary>
     /// <see cref="Supervisor.StopAsync"/> 最多等多久。時間到了工作還沒結束，就放棄那一次的工作。
-    /// 不能是負的，0 代表不等。預設是 10 秒。
+    /// 不能是負的，預設是 10 秒。0 代表不等，這時連 <see cref="WorkCondition.Stopped"/> 都不會通知。
     /// </summary>
     public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
