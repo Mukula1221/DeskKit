@@ -33,20 +33,26 @@ internal sealed class PluginSandbox
     /// <summary>插件資料夾外面的地方。</summary>
     public string Outside { get; }
 
-    /// <summary>複製一個編譯好的假插件，回傳插件的資料夾。</summary>
-    public string Install(string plugin) => InstallTo(Plugins, plugin);
+    /// <summary>複製一個編譯好的假插件，回傳插件的資料夾。<paramref name="name"/> 是資料夾和主檔要改用的名稱。</summary>
+    public string Install(string plugin, string? name = null) => InstallTo(Plugins, plugin, name);
 
-    public static string InstallTo(string folder, string plugin)
+    public static string InstallTo(string folder, string plugin, string? name = null)
     {
-        var source = System.IO.Path.Combine(AppContext.BaseDirectory, "TestPlugins", plugin);
-        var target = System.IO.Path.Combine(folder, plugin);
+        name ??= plugin;
+        var target = System.IO.Path.Combine(folder, name);
+        CopyTree(System.IO.Path.Combine(AppContext.BaseDirectory, "TestPlugins", plugin), target,
+            file => file == plugin + ".dll" || file == plugin + ".deps.json" ? name + file[plugin.Length..] : file);
+        return target;
+    }
+
+    private static void CopyTree(string source, string target, Func<string, string> rename)
+    {
         foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
-            var copy = System.IO.Path.Combine(target, System.IO.Path.GetRelativePath(source, file));
+            var copy = System.IO.Path.Combine(target, rename(System.IO.Path.GetRelativePath(source, file)));
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(copy)!);
             File.Copy(file, copy);
         }
-        return target;
     }
 
     /// <summary>把插件的函式庫搬到別的位置，並改寫 .deps.json 指過去。<paramref name="newPath"/> 是相對於插件資料夾的路徑。</summary>
@@ -92,6 +98,15 @@ internal sealed class PluginSandbox
         var error = mklink.StandardError.ReadToEnd();
         mklink.WaitForExit();
         Assert.True(mklink.ExitCode == 0 && IsLink(link), $"建立不了 junction {link}：{error}");
+    }
+
+    /// <summary>把資料夾換成連結，指到複製去 <paramref name="target"/> 的內容。</summary>
+    public static void ReplaceFolderWithLink(string folder, string target)
+    {
+        // 不用 Directory.Move：防毒軟體還開著剛複製好的 DLL 時，Windows 不讓搬資料夾
+        CopyTree(folder, target, file => file);
+        DeleteTree(folder);
+        LinkFolder(folder, target);
     }
 
     /// <summary>把檔案換成連結，指到搬去 <paramref name="target"/> 的原檔。沒有建立檔案連結的權限時，略過這個測試。</summary>

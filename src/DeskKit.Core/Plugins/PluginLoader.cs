@@ -10,6 +10,7 @@ namespace DeskKit.Core.Plugins;
 /// <param name="Plugin">建立好的插件。載入失敗時是 null。</param>
 /// <param name="Error">
 /// 載入失敗的原因。<see cref="Exception.Message"/> 是給人看的，會寫出是哪個資料夾、哪裡有問題。
+/// 中文說明後面會接 .NET 或插件自己的錯誤訊息，那一段可能是英文，也可能有換行。
 /// 如果是別的例外造成的，原本的例外在 <see cref="Exception.InnerException"/>。載入成功時是 null。
 /// </param>
 public sealed record LoadedPlugin<T>(string FolderName, T? Plugin, Exception? Error) where T : class;
@@ -55,14 +56,20 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
     /// <summary>載入資料夾裡的所有插件，並各建立一個物件。一個插件失敗不影響其他插件，原因在那個插件的 <see cref="LoadedPlugin{T}.Error"/>。</summary>
     /// <remarks>
     /// <para>
-    /// 這個方法會執行插件的程式碼，所以只從一個執行緒呼叫，不要同時呼叫好幾次。插件的建構式不返回，這個方法就不會返回。
+    /// 這個方法會執行插件的程式碼，所以只從一個執行緒呼叫，不要同時呼叫好幾次。
+    /// 插件的建構式就在呼叫的那個執行緒上執行。插件會建立畫面物件的話，要在 UI 執行緒呼叫。
+    /// 建構式執行多久，那個執行緒就卡住多久。建構式不返回，這個方法就不會返回。
     /// </para>
     /// <para>
     /// 通常程式啟動時呼叫一次就好。再呼叫一次會重新載入一份，得到新的物件，和前一次的插件型別不同、static 欄位也分開。
     /// 載入過的插件不會卸載，包含載入失敗的。Windows 會鎖住載入過的 DLL，到程式結束才能換掉或刪除。
     /// </para>
     /// </remarks>
-    /// <param name="pluginsFolder">放插件的資料夾。可以是連結。直接放在裡面的檔案會忽略。</param>
+    /// <param name="pluginsFolder">
+    /// 放插件的資料夾。可以是連結。直接放在裡面的檔案會忽略。
+    /// 插件的完整路徑不能有 <see cref="Path.PathSeparator"/>（Windows 是「;」，macOS 是「:」），不然那個插件不會載入，原因在 <see cref="LoadedPlugin{T}.Error"/>。
+    /// macOS 上如果路徑經過連結，連結指到的真正位置也不能有。
+    /// </param>
     /// <returns>每個子資料夾一筆，依資料夾名稱排序（ordinal，大寫在小寫前面）。資料夾不存在時是空的。</returns>
     /// <exception cref="ArgumentException"><paramref name="pluginsFolder"/> 是空字串。</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pluginsFolder"/> 是 null。</exception>
@@ -90,41 +97,32 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         var name = Path.GetFileName(folder);
         var main = Path.Combine(folder, name + ".dll");
 
-        List<Type> classes, usable;
+        // 每一步開始前，先寫好這一步失敗時要說的話，訊息才會指到真正有問題的地方
+        var problem = "讀不了插件資料夾，沒辦法確認裡面有沒有連結。";
         try
         {
-            PluginLoadContext.RefuseLinks(folder);
+            if (PluginLoadContext.FindLink(folder) is { } link) return Failed(PluginLoadContext.LinkProblem(link));
+            var location = PluginLoadContext.PathForResolver(folder);
+            if (location.Contains(Path.PathSeparator))
+                return Failed($"完整路徑不能有「{Path.PathSeparator}」，不然 .NET 找不到插件帶的函式庫。請改名或換位置：{location}");
             if (!File.Exists(main)) return Failed($"裡面沒有主檔「{name}.dll」。");
 
-            classes = new PluginLoadContext(folder, main, _shared).LoadFromAssemblyPath(main).GetTypes()
+            problem = $"看不出插件帶了哪些函式庫，「{name}.deps.json」可能壞了。";
+            var context = new PluginLoadContext(folder, main, _shared);
+
+            problem = $"讀不了主檔「{name}.dll」，可能不是 .NET 函式庫、檔案壞了，或被別的程式鎖住。";
+            var assembly = context.LoadFromAssemblyPath(main);
+
+            problem = "讀不出主檔裡的類別，可能有函式庫少了或壞了，或是用不同版本的約定編譯的。";
+            var classes = assembly.GetTypes()
                 .Where(t => t.IsClass && t.IsVisible && !t.IsAbstract && !t.ContainsGenericParameters && t.IsAssignableTo(typeof(T)))
                 .ToList();
-            usable = classes.Where(t => t.GetConstructor(Type.EmptyTypes) is not null).ToList();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Failed($"看不出它帶了哪些函式庫，「{name}.deps.json」可能壞了。", ex);
-        }
-        catch (BadImageFormatException ex)
-        {
-            return Failed($"主檔「{name}.dll」不是這個程式能載入的 .NET 函式庫，或檔案壞了。", ex);
-        }
-        catch (ReflectionTypeLoadException ex)
-        {
-            var reasons = ex.LoaderExceptions.OfType<Exception>().Select(e => e.Message).Distinct();
-            return Failed($"主檔裡有型別載入不了，可能少了函式庫，或是用不同版本的約定編譯的。{string.Join(" ", reasons)}", ex);
-        }
-        catch (Exception ex)
-        {
-            return Failed(ex.Message, ex);
-        }
+            var usable = classes.Where(t => t.GetConstructor(Type.EmptyTypes) is not null).ToList();
+            if (classes.Count == 0) return Failed($"主檔裡沒有實作 {typeof(T)} 的公開類別。");
+            if (usable.Count == 0) return Failed($"{Names(classes)} 少了沒有參數的公開建構式，建立不了。");
+            if (usable.Count > 1) return Failed($"實作 {typeof(T)} 的公開類別只能有一個，主檔裡有 {usable.Count} 個：{Names(usable)}。");
 
-        if (classes.Count == 0) return Failed($"主檔裡沒有實作 {typeof(T)} 的公開類別。");
-        if (usable.Count == 0) return Failed($"{Names(classes)} 少了沒有參數的公開建構式，建立不了。");
-        if (usable.Count > 1) return Failed($"實作 {typeof(T)} 的公開類別只能有一個，主檔裡有 {usable.Count} 個：{Names(usable)}。");
-
-        try
-        {
+            problem = $"建立 {usable[0]} 的時候丟出例外：";
             // DoNotWrapExceptions：建構式丟的例外原樣丟出來，不會包成 TargetInvocationException
             var plugin = Activator.CreateInstance(
                 usable[0], BindingFlags.Public | BindingFlags.Instance | BindingFlags.DoNotWrapExceptions, null, null, null);
@@ -132,13 +130,42 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         }
         catch (Exception ex)
         {
-            return Failed($"建立 {usable[0]} 的時候丟出例外：{ex.Message}", ex);
+            return Failed(problem + Explain(ex), ex);
         }
 
         LoadedPlugin<T> Failed(string reason, Exception? cause = null) =>
             new(name, null, new InvalidOperationException($"插件資料夾「{name}」沒有載入：{reason}", cause));
 
         static string Names(IEnumerable<Type> types) => string.Join("、", types);
+    }
+
+    private static string Explain(Exception ex)
+    {
+        if (ex is ReflectionTypeLoadException { LoaderExceptions.Length: > 0 } types)
+            return string.Join(" ", types.LoaderExceptions.OfType<Exception>().Select(Explain).Distinct());
+
+        var text = MessageOf(ex);
+        // .NET 的這幾種例外只說哪個型別或函式庫失敗，真正的原因在裡面那一層
+        while (ex is (TypeInitializationException or BadImageFormatException or FileLoadException) && ex.InnerException is { } cause)
+        {
+            text += " " + MessageOf(cause);
+            ex = cause;
+        }
+        return text;
+    }
+
+    // 例外可能是插件自己的型別，讀 Message 就是在執行插件的程式碼。在這裡丟例外的話，其他插件的結果就全部沒了
+    private static string MessageOf(Exception ex)
+    {
+        var type = ex.GetType().ToString();
+        try
+        {
+            return ex.Message?.Trim() is { Length: > 0 } message ? message : type;
+        }
+        catch (Exception)
+        {
+            return type;
+        }
     }
 }
 
@@ -160,7 +187,7 @@ file sealed class PluginLoadContext(string folder, string mainFile, IReadOnlyDic
         if (file is null && string.IsNullOrEmpty(name.CultureName)) return null;
 
         // 第一次用到的時候，離 LoadAll 檢查可能已經很久
-        RefuseLinks(folder);
+        if (FindLink(folder) is { } link) throw new FileLoadException(LinkProblem(link));
         return file is null ? null : LoadFromAssemblyPath(file);
     }
 
@@ -173,19 +200,23 @@ file sealed class PluginLoadContext(string folder, string mainFile, IReadOnlyDic
         for (var i = 0; i < parts.Length - 1; i++)
         {
             if (parts[i] != folderName) continue;
-            var own = Path.Combine([folder, .. parts[(i + 1)..]]);
+            var own = Path.Join([folder, .. parts[(i + 1)..]]);
             if (File.Exists(own)) return own;
         }
         return null;
     }
 
-    public static void RefuseLinks(string folder)
+    // 解析器看到的路徑。Windows 照原本的寫法，其他系統會把路徑上的連結都換成真正的位置
+    public static string PathForResolver(string path)
     {
-        if (FindLink(folder) is { } link)
-            throw new FileLoadException($"「{link}」是連結（reparse point），內容可能在別的地方。請換成真正的檔案或資料夾。");
+        if (OperatingSystem.IsWindows() || Path.GetDirectoryName(path) is not { } parent) return path;
+        var here = Path.Join(PathForResolver(parent), Path.GetFileName(path));
+        return Directory.ResolveLinkTarget(here, returnFinalTarget: true) is { } target ? PathForResolver(target.FullName) : here;
     }
 
-    private static string? FindLink(string folder)
+    public static string LinkProblem(string link) => $"「{link}」是連結（reparse point），內容可能在別的地方。請換成真正的檔案或資料夾。";
+
+    public static string? FindLink(string folder)
     {
         if (IsLink(File.GetAttributes(folder))) return folder;
 

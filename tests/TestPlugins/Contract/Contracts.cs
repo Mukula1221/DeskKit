@@ -17,3 +17,13 @@ public interface IHasNoUsableClass;
 public interface IHasOneUsableClass;
 
 public interface IHasTwoConstructors;
+
+// 下面幾個，Greeter 裡有正常的實作，用來確認 Faulty 失敗的時候旁邊的插件照常
+
+public interface IThrowsABrokenException;
+
+public interface IThrowsWithoutAMessage;
+
+public interface IThrowsInAStaticConstructor;
+
+public interface IThrowsABrokenExceptionInAStaticConstructor;

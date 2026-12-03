@@ -244,6 +244,92 @@ public sealed class PluginLoaderTests
         Assert.IsType<FileNotFoundException>(results[0].Error!.InnerException);
     }
 
+    private LoadedPlugin<T> LoadFaultyBesideAHealthyPlugin<T>() where T : class
+    {
+        _box.Install("Faulty");
+        _box.Install("Greeter");
+
+        var results = new PluginLoader<T>().LoadAll(_box.Plugins);
+
+        Assert.Equal(["Faulty", "Greeter"], results.Select(r => r.FolderName));
+        Assert.Null(results[1].Error);
+        Assert.NotNull(results[1].Plugin);
+        return results[0];
+    }
+
+    [Fact]
+    public void ExceptionWhoseMessageThrows_DoesNotStopTheOthers()
+    {
+        var result = LoadFaultyBesideAHealthyPlugin<IThrowsABrokenException>();
+
+        AssertReported(result, "Faulty", "Faulty.ThrowsABrokenException", "Faulty.BrokenException");
+        Assert.Equal("Faulty.BrokenException", result.Error!.InnerException!.GetType().FullName);
+    }
+
+    [Fact]
+    public void ExceptionWithoutAMessage_IsReportedByItsType()
+    {
+        var result = LoadFaultyBesideAHealthyPlugin<IThrowsWithoutAMessage>();
+
+        AssertReported(result, "Faulty", "Faulty.ThrowsWithoutAMessage", "Faulty.SilentException");
+    }
+
+    [Fact]
+    public void StaticConstructorThatThrows_IsReportedWithTheRealCause()
+    {
+        var result = LoadFaultyBesideAHealthyPlugin<IThrowsInAStaticConstructor>();
+
+        AssertReported(result, "Faulty", "Faulty.ThrowsInAStaticConstructor", "設定檔讀不到");
+        var outer = Assert.IsType<TypeInitializationException>(result.Error!.InnerException);
+        var inner = Assert.IsType<TypeInitializationException>(outer.InnerException);
+        Assert.IsType<TimeoutException>(inner.InnerException);
+    }
+
+    [Fact]
+    public void StaticConstructorThatThrowsAnExceptionWhoseMessageThrows_DoesNotStopTheOthers()
+    {
+        var result = LoadFaultyBesideAHealthyPlugin<IThrowsABrokenExceptionInAStaticConstructor>();
+
+        AssertReported(result, "Faulty", "Faulty.ThrowsABrokenExceptionInAStaticConstructor", "Faulty.BrokenException");
+    }
+
+    // NewGreeter 在列出類別的時候就需要 GreeterBase，Faulty 到找建構式的時候才需要
+    [Fact]
+    public void BrokenLibrary_IsNamed_WhenTheClassesAreListed()
+    {
+        File.WriteAllText(Path.Combine(_box.Install("NewGreeter"), "GreeterBase.dll"), "這不是 DLL");
+
+        AssertNamesTheBrokenLibrary(Assert.Single(LoadAll()), "NewGreeter");
+    }
+
+    [Fact]
+    public void BrokenLibrary_IsNamed_WhenTheConstructorsAreRead()
+    {
+        File.WriteAllText(Path.Combine(_box.Install("Faulty"), "GreeterBase.dll"), "這不是 DLL");
+
+        AssertNamesTheBrokenLibrary(Assert.Single(new PluginLoader<IHasTwoConstructors>().LoadAll(_box.Plugins)), "Faulty");
+    }
+
+    private static void AssertNamesTheBrokenLibrary<T>(LoadedPlugin<T> result, string folder) where T : class
+    {
+        AssertReported(result, folder, "函式庫", "GreeterBase.dll");
+        Assert.DoesNotContain(folder + ".dll", result.Error!.Message);
+    }
+
+    [Fact]
+    public void LockedMainFile_IsReported()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 會因為別的程式開著檔案而讀不到。");
+        var main = Path.Combine(_box.Install("Greeter"), "Greeter.dll");
+        _box.Install("NewGreeter");
+
+        using var locked = File.Open(main, FileMode.Open, FileAccess.Read, FileShare.None);
+        var results = LoadAll();
+
+        AssertReported(results[0], "Greeter", "讀不了主檔「Greeter.dll」", results[0].Error!.InnerException!.Message);
+        Assert.Equal("NewGreeter + Helper 2", Greet(results[1]));
+    }
+
     [Fact]
     public void FolderWithoutItsMainFile_IsReported()
     {
@@ -377,7 +463,7 @@ public sealed class PluginLoaderTests
         using var access = PluginSandbox.DenyListing(locked);
         var results = LoadAll();
 
-        AssertReported(results[0], "Greeter", "locked");
+        AssertReported(results[0], "Greeter", "讀不了插件資料夾", "locked", results[0].Error!.InnerException!.Message);
         Assert.IsType<UnauthorizedAccessException>(results[0].Error!.InnerException);
         Assert.Equal("NewGreeter + Helper 2", Greet(results[1]));
     }
@@ -445,12 +531,8 @@ public sealed class PluginLoaderTests
         Assert.Null(LoadedFrom(result.Plugin!, "Greeter.resources"));
     }
 
-    private void ReplaceFolderWithLink(string folder)
-    {
-        var target = Path.Combine(_box.Outside, Path.GetFileName(folder));
-        Directory.Move(folder, target);
-        PluginSandbox.LinkFolder(folder, target);
-    }
+    private void ReplaceFolderWithLink(string folder) =>
+        PluginSandbox.ReplaceFolderWithLink(folder, Path.Combine(_box.Outside, Path.GetFileName(folder)));
 
     [Fact]
     public void PluginsFolderThatIsItselfALink_Works()
@@ -460,6 +542,45 @@ public sealed class PluginLoaderTests
         PluginSandbox.LinkFolder(link, _box.Outside);
 
         Assert.Equal("Greeter + Helper 1", Greet(Assert.Single(new PluginLoader<IGreeter>().LoadAll(link))));
+    }
+
+    [Fact]
+    public void FolderNameWithThePathSeparator_IsReported()
+    {
+        var name = $"a{Path.PathSeparator}b";
+        _box.Install("Greeter", name);
+        _box.Install("Greeter", "healthy");
+
+        var results = LoadAll();
+
+        AssertReported(results[0], name, $"不能有「{Path.PathSeparator}」");
+        Assert.Equal("Greeter + Helper 1", Greet(results[1]));
+    }
+
+    [Fact]
+    public void ParentFolderWithThePathSeparator_IsReported()
+    {
+        var plugins = Path.Combine(_box.Path, $"x{Path.PathSeparator}y");
+        PluginSandbox.InstallTo(plugins, "Greeter");
+
+        var result = Assert.Single(new PluginLoader<IGreeter>().LoadAll(plugins));
+
+        AssertReported(result, "Greeter", $"不能有「{Path.PathSeparator}」", plugins);
+    }
+
+    // Windows 用連結的路徑，其他系統會先換成真正的位置
+    [Fact]
+    public void LinkToAParentFolderWithThePathSeparator_DoesNotSilentlyUseTheHostsLibrary()
+    {
+        var target = Path.Combine(_box.Path, $"x{Path.PathSeparator}y");
+        PluginSandbox.InstallTo(target, "Greeter");
+        var link = Path.Combine(_box.Path, "link");
+        PluginSandbox.LinkFolder(link, target);
+
+        var result = Assert.Single(new PluginLoader<IGreeter>().LoadAll(link));
+
+        if (OperatingSystem.IsWindows()) Assert.Equal("Greeter + Helper 1", Greet(result));
+        else AssertReported(result, "Greeter", $"不能有「{Path.PathSeparator}」");
     }
 
     [Theory]
