@@ -1,0 +1,498 @@
+using System.Globalization;
+using System.Reflection;
+using System.Resources;
+using System.Runtime.Loader;
+using Contract;
+using DeskKit.Core.Plugins;
+
+namespace DeskKit.Core.Tests;
+
+public sealed class PluginLoaderTests
+{
+    private const string HostHelper = "Helper 2";
+
+    private readonly PluginSandbox _box = new();
+
+    private IReadOnlyList<LoadedPlugin<IGreeter>> LoadAll() => new PluginLoader<IGreeter>().LoadAll(_box.Plugins);
+
+    private static string? LoadedFrom(object plugin, string library) =>
+        AssemblyLoadContext.GetLoadContext(plugin.GetType().Assembly)!.Assemblies.SingleOrDefault(a => a.GetName().Name == library)?.Location;
+
+    // 不管是誰載入的，整個程式裡來自這個資料夾的 DLL
+    private static IEnumerable<string> LoadedFromInside(string folder) =>
+        AssemblyLoadContext.All.SelectMany(c => c.Assemblies).Where(a => !a.IsDynamic).Select(a => a.Location)
+            .Where(f => f.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+
+    // 錯誤要說是哪個資料夾、為什麼，而且不能同時給出插件
+    private static void AssertReported<T>(LoadedPlugin<T> result, string folder, params string[] reasons) where T : class
+    {
+        Assert.Equal(folder, result.FolderName);
+        Assert.Null(result.Plugin);
+        Assert.NotNull(result.Error);
+        Assert.All([folder, .. reasons], text => Assert.Contains(text, result.Error.Message));
+    }
+
+    private static string Greet(LoadedPlugin<IGreeter> result)
+    {
+        Assert.Null(result.Error);
+        Assert.NotNull(result.Plugin);
+        return result.Plugin.Greet();
+    }
+
+    [Fact]
+    public void LoadsAPlugin_FromItsOwnFolder()
+    {
+        var folder = _box.Install("Greeter");
+
+        var result = Assert.Single(LoadAll());
+
+        Assert.Equal("Greeter", result.FolderName);
+        Assert.Equal("Greeter + Helper 1", Greet(result));
+        Assert.Equal(Path.Combine(folder, "Greeter.dll"), result.Plugin!.GetType().Assembly.Location);
+    }
+
+    [Fact]
+    public void PluginsWithDifferentVersionsOfTheSameLibrary_BothWork()
+    {
+        var oldFolder = _box.Install("Greeter");
+        var newFolder = _box.Install("NewGreeter");
+
+        var results = LoadAll();
+
+        Assert.Equal(["Greeter + Helper 1", "NewGreeter + Helper 2"], results.Select(Greet));
+        Assert.Equal(Path.Combine(oldFolder, "Helper.dll"), LoadedFrom(results[0].Plugin!, "Helper"));
+        Assert.Equal(Path.Combine(newFolder, "Helper.dll"), LoadedFrom(results[1].Plugin!, "Helper"));
+    }
+
+    [Fact]
+    public void LibraryThePluginBrings_WinsOverTheHostsNewerCopy()
+    {
+        Assert.Equal(HostHelper, Helper.Phrase.Text);
+        _box.Install("Greeter");
+
+        Assert.Equal("Greeter + Helper 1", Greet(Assert.Single(LoadAll())));
+    }
+
+    [Fact]
+    public void LibraryThePluginDoesNotBring_ComesFromTheHost()
+    {
+        File.Delete(Path.Combine(_box.Install("Greeter"), "Helper.dll"));
+
+        Assert.Equal($"Greeter + {HostHelper}", Greet(Assert.Single(LoadAll())));
+    }
+
+    [Fact]
+    public void PluginWithoutADepsFile_UsesTheLibrariesNextToIt()
+    {
+        File.Delete(Path.Combine(_box.Install("Greeter"), "Greeter.deps.json"));
+
+        Assert.Equal("Greeter + Helper 1", Greet(Assert.Single(LoadAll())));
+    }
+
+    [Fact]
+    public void AssemblyOfTheContract_AlwaysComesFromTheHost()
+    {
+        var folder = _box.Install("Greeter");
+        Assert.True(File.Exists(Path.Combine(folder, "Contract.dll")));
+
+        var result = Assert.Single(LoadAll());
+
+        Assert.Equal("Greeter + Helper 1", Greet(result));
+        Assert.Null(LoadedFrom(result.Plugin!, "Contract"));
+    }
+
+    [Fact]
+    public void SharedAssembly_ComesFromTheHost_EvenWhenThePluginBringsItsOwnCopy()
+    {
+        var folder = _box.Install("Greeter");
+        Assert.True(File.Exists(Path.Combine(folder, "Helper.dll")));
+
+        var result = Assert.Single(new PluginLoader<IGreeter>(typeof(Helper.Phrase).Assembly).LoadAll(_box.Plugins));
+
+        Assert.Equal($"Greeter + {HostHelper}", Greet(result));
+        Assert.Null(LoadedFrom(result.Plugin!, "Helper"));
+    }
+
+    [Fact]
+    public void ListingTheAssemblyOfTheContract_ChangesNothing()
+    {
+        _box.Install("Greeter");
+
+        var result = Assert.Single(new PluginLoader<IGreeter>(typeof(IGreeter).Assembly).LoadAll(_box.Plugins));
+
+        Assert.Equal("Greeter + Helper 1", Greet(result));
+    }
+
+    [Fact]
+    public void TwoSharedAssembliesWithTheSameName_AreRefused()
+    {
+        var other = new AssemblyLoadContext("other")
+            .LoadFromAssemblyPath(Path.Combine(_box.Install("Greeter"), "Helper.dll"));
+
+        Assert.Throws<ArgumentException>(() => new PluginLoader<IGreeter>(typeof(Helper.Phrase).Assembly, other));
+    }
+
+    [Fact]
+    public void BrokenFile_DoesNotStopTheOthers()
+    {
+        _box.Install("Greeter");
+        _box.Install("NewGreeter");
+        var bad = Directory.CreateDirectory(Path.Combine(_box.Plugins, "bad")).FullName;
+        File.WriteAllText(Path.Combine(bad, "bad.dll"), "這不是 DLL");
+
+        var results = LoadAll();
+
+        Assert.Equal(["Greeter", "NewGreeter", "bad"], results.Select(r => r.FolderName));
+        Assert.Equal(["Greeter + Helper 1", "NewGreeter + Helper 2"], results.Take(2).Select(Greet));
+        AssertReported(results[2], "bad", "bad.dll", "不是");
+        Assert.IsType<BadImageFormatException>(results[2].Error!.InnerException);
+    }
+
+    [Fact]
+    public void BrokenDepsFile_IsReported()
+    {
+        File.WriteAllText(Path.Combine(_box.Install("Greeter"), "Greeter.deps.json"), "{ 壞掉");
+        _box.Install("NewGreeter");
+
+        var results = LoadAll();
+
+        AssertReported(results[0], "Greeter", "「Greeter.deps.json」可能壞了");
+        Assert.IsType<InvalidOperationException>(results[0].Error!.InnerException);
+        Assert.Equal("NewGreeter + Helper 2", Greet(results[1]));
+    }
+
+    [Fact]
+    public void PluginThatThrowsInItsConstructor_IsReported()
+    {
+        _box.Install("Faulty");
+        _box.Install("Greeter");
+
+        var results = LoadAll();
+
+        AssertReported(results[0], "Faulty", "ThrowsWhenCreated", "今天不想打招呼");
+        Assert.Equal("今天不想打招呼", Assert.IsType<TimeoutException>(results[0].Error!.InnerException).Message);
+        Assert.Equal("Greeter + Helper 1", Greet(results[1]));
+    }
+
+    [Fact]
+    public void FolderWithoutAMatchingClass_IsReported()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_box.Plugins, "Helper")).FullName;
+        File.Copy(Path.Combine(_box.Install("Greeter"), "Helper.dll"), Path.Combine(folder, "Helper.dll"));
+
+        var results = LoadAll();
+
+        Assert.Equal("Greeter + Helper 1", Greet(results[0]));
+        AssertReported(results[1], "Helper", "沒有", "Contract.IGreeter");
+    }
+
+    [Fact]
+    public void ClassesThatCannotBeCreated_DoNotCount()
+    {
+        _box.Install("Faulty");
+
+        var none = Assert.Single(new PluginLoader<IHasNoUsableClass>().LoadAll(_box.Plugins));
+        var one = Assert.Single(new PluginLoader<IHasOneUsableClass>().LoadAll(_box.Plugins));
+
+        AssertReported(none, "Faulty", "沒有", "Contract.IHasNoUsableClass");
+        Assert.Null(one.Error);
+        Assert.Equal("Faulty.UsableOne", one.Plugin!.GetType().FullName);
+    }
+
+    [Fact]
+    public void MoreThanOneMatchingClass_IsReported()
+    {
+        _box.Install("Faulty");
+
+        var result = Assert.Single(new PluginLoader<IHasTwoClasses>().LoadAll(_box.Plugins));
+
+        AssertReported(result, "Faulty", "Faulty.FirstOfTwo", "Faulty.SecondOfTwo");
+    }
+
+    [Fact]
+    public void ClassWithoutAParameterlessConstructor_IsReported()
+    {
+        _box.Install("Faulty");
+
+        var result = Assert.Single(new PluginLoader<INeedsArguments>().LoadAll(_box.Plugins));
+
+        AssertReported(result, "Faulty", "Faulty.NeedsAName", "沒有參數的公開建構式");
+    }
+
+    [Fact]
+    public void TypesThatCannotBeLoaded_AreReportedWithTheMissingLibrary()
+    {
+        File.Delete(Path.Combine(_box.Install("NewGreeter"), "GreeterBase.dll"));
+
+        var result = Assert.Single(LoadAll());
+
+        AssertReported(result, "NewGreeter", "GreeterBase");
+        var original = Assert.IsType<ReflectionTypeLoadException>(result.Error!.InnerException);
+        Assert.Contains(original.LoaderExceptions, e => e is FileNotFoundException f && f.FileName!.StartsWith("GreeterBase,"));
+    }
+
+    [Fact]
+    public void ConstructorsThatCannotBeRead_AreReported()
+    {
+        File.Delete(Path.Combine(_box.Install("Faulty"), "GreeterBase.dll"));
+        _box.Install("Greeter");
+
+        var results = new PluginLoader<IHasTwoConstructors>().LoadAll(_box.Plugins);
+
+        Assert.Equal(["Faulty", "Greeter"], results.Select(r => r.FolderName));
+        AssertReported(results[0], "Faulty", "GreeterBase");
+        Assert.IsType<FileNotFoundException>(results[0].Error!.InnerException);
+    }
+
+    [Fact]
+    public void FolderWithoutItsMainFile_IsReported()
+    {
+        Directory.CreateDirectory(Path.Combine(_box.Plugins, "empty"));
+
+        AssertReported(Assert.Single(LoadAll()), "empty", "empty.dll");
+    }
+
+    [Fact]
+    public void MissingFolder_MeansNoPlugins()
+    {
+        Assert.Empty(new PluginLoader<IGreeter>().LoadAll(Path.Combine(_box.Plugins, "missing")));
+    }
+
+    [Fact]
+    public void EmptyPath_IsRefused()
+    {
+        Assert.Throws<ArgumentException>(() => new PluginLoader<IGreeter>().LoadAll(""));
+    }
+
+    [Fact]
+    public void Plugins_AreInFolderNameOrder_AndLooseFilesAreIgnored()
+    {
+        // NTFS 列出來的順序不分大小寫，依 ordinal 排序的話大寫在前面
+        foreach (var name in new[] { "alpha", "Zeta", "beta" })
+            Directory.CreateDirectory(Path.Combine(_box.Plugins, name));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "TestPlugins", "Greeter", "Greeter.dll"), Path.Combine(_box.Plugins, "Greeter.dll"));
+
+        Assert.Equal(["Zeta", "alpha", "beta"], LoadAll().Select(r => r.FolderName));
+    }
+
+    [Fact]
+    public void LoadingTwice_GivesASecondIndependentCopy()
+    {
+        _box.Install("Greeter");
+        var loader = new PluginLoader<IGreeter>();
+
+        var first = Assert.Single(loader.LoadAll(_box.Plugins));
+        var second = Assert.Single(loader.LoadAll(_box.Plugins));
+
+        Assert.Equal(Greet(first), Greet(second));
+        Assert.NotEqual(first.Plugin!.GetType(), second.Plugin!.GetType());
+    }
+
+    [Fact]
+    public void LinkedFolder_IsNotLoaded()
+    {
+        var elsewhere = PluginSandbox.InstallTo(_box.Outside, "Greeter");
+        PluginSandbox.LinkFolder(Path.Combine(_box.Plugins, "Greeter"), elsewhere);
+        _box.Install("NewGreeter");
+
+        var results = LoadAll();
+
+        AssertReported(results[0], "Greeter", "連結");
+        Assert.Equal("NewGreeter + Helper 2", Greet(results[1]));
+        Assert.Empty(LoadedFromInside(_box.Outside));
+        Assert.Empty(LoadedFromInside(Path.Combine(_box.Plugins, "Greeter")));
+    }
+
+    [Fact]
+    public void MainFileThatIsALink_IsNotLoaded()
+    {
+        var folder = _box.Install("Greeter");
+        PluginSandbox.ReplaceWithLink(Path.Combine(folder, "Greeter.dll"), Path.Combine(_box.Outside, "Greeter.dll"));
+
+        AssertReported(Assert.Single(LoadAll()), "Greeter", "Greeter.dll", "連結");
+        Assert.Empty(LoadedFromInside(_box.Path));
+    }
+
+    [Fact]
+    public void LibraryThatIsALink_IsNotLoaded()
+    {
+        var folder = _box.Install("Greeter");
+        PluginSandbox.ReplaceWithLink(Path.Combine(folder, "Helper.dll"), Path.Combine(_box.Outside, "Helper.dll"));
+
+        AssertReported(Assert.Single(LoadAll()), "Greeter", "Helper.dll", "連結");
+        Assert.Empty(LoadedFromInside(_box.Path));
+    }
+
+    // 檔案連結在沒有權限的 Windows 建立不了，上面兩個測試會略過。
+    // 用 DLL 的名稱建立 junction 不需要權限，檢查的是同一段程式。
+    [Theory]
+    [InlineData("Greeter.dll")]
+    [InlineData("Helper.dll")]
+    public void LinkInThePlaceOfADll_IsNotLoaded(string dll)
+    {
+        var path = Path.Combine(_box.Install("Greeter"), dll);
+        File.Delete(path);
+        PluginSandbox.LinkFolder(path, _box.Outside);
+
+        AssertReported(Assert.Single(LoadAll()), "Greeter", dll, "連結");
+    }
+
+    [Fact]
+    public void LibraryInASubfolder_IsLoaded()
+    {
+        var library = PluginSandbox.MoveLibrary(_box.Install("NewGreeter"), "GreeterBase", "lib/GreeterBase.dll");
+
+        var result = Assert.Single(LoadAll());
+
+        Assert.Equal("NewGreeter + Helper 2", Greet(result));
+        Assert.Equal(library, LoadedFrom(result.Plugin!, "GreeterBase"));
+    }
+
+    [Fact]
+    public void LibraryInALinkedSubfolder_IsNotLoaded()
+    {
+        var library = PluginSandbox.MoveLibrary(_box.Install("NewGreeter"), "GreeterBase", "lib/GreeterBase.dll");
+        ReplaceFolderWithLink(Path.GetDirectoryName(library)!);
+
+        AssertReported(Assert.Single(LoadAll()), "NewGreeter", "lib", "連結");
+        Assert.Empty(LoadedFromInside(_box.Path));
+    }
+
+    [Fact]
+    public void LinkInAHiddenFolder_IsFound()
+    {
+        var hidden = Directory.CreateDirectory(Path.Combine(_box.Install("Greeter"), ".hidden"));
+        if (OperatingSystem.IsWindows()) hidden.Attributes |= FileAttributes.Hidden;
+        PluginSandbox.LinkFolder(Path.Combine(hidden.FullName, "lib"), _box.Outside);
+
+        AssertReported(Assert.Single(LoadAll()), "Greeter", ".hidden", "連結");
+    }
+
+    [Fact]
+    public void FolderThatCannotBeChecked_IsNotLoaded()
+    {
+        var locked = Directory.CreateDirectory(Path.Combine(_box.Install("Greeter"), "locked"));
+        _box.Install("NewGreeter");
+
+        using var access = PluginSandbox.DenyListing(locked);
+        var results = LoadAll();
+
+        AssertReported(results[0], "Greeter", "locked");
+        Assert.IsType<UnauthorizedAccessException>(results[0].Error!.InnerException);
+        Assert.Equal("NewGreeter + Helper 2", Greet(results[1]));
+    }
+
+    [Fact]
+    public void LinkAddedAfterLoading_IsNotFollowedByALibraryThatIsLoadedLater()
+    {
+        var library = PluginSandbox.MoveLibrary(_box.Install("Greeter"), "Helper", "lib/Helper.dll");
+        var result = Assert.Single(LoadAll());
+        Assert.Null(LoadedFrom(result.Plugin!, "Helper"));
+        ReplaceFolderWithLink(Path.GetDirectoryName(library)!);
+
+        var error = Assert.ThrowsAny<IOException>(() => Greet(result));
+
+        Assert.Contains("連結", error.ToString());
+        Assert.Null(LoadedFrom(result.Plugin!, "Helper"));
+    }
+
+    public enum DepsFile
+    {
+        AsBuilt,
+        WithoutTranslations,
+        Missing,
+    }
+
+    private string InstallGreeter(DepsFile depsFile)
+    {
+        var folder = _box.Install("Greeter");
+        if (depsFile == DepsFile.Missing) File.Delete(Path.Combine(folder, "Greeter.deps.json"));
+        if (depsFile == DepsFile.WithoutTranslations)
+            PluginSandbox.EditDepsFile(folder, libraries => Assert.True(libraries["Greeter/1.0.0"]!.AsObject().Remove("resources")));
+        return folder;
+    }
+
+    private static string? Translated(LoadedPlugin<IGreeter> result) =>
+        new ResourceManager("Greeter.Words", result.Plugin!.GetType().Assembly).GetString("Hello", new CultureInfo("zh-TW"));
+
+    [Theory]
+    [InlineData(DepsFile.AsBuilt)]
+    [InlineData(DepsFile.WithoutTranslations)]
+    [InlineData(DepsFile.Missing)]
+    public void TranslatedTexts_ComeFromThePluginsFolder(DepsFile depsFile)
+    {
+        var folder = InstallGreeter(depsFile);
+
+        var result = Assert.Single(LoadAll());
+
+        Assert.Equal("你好", Translated(result));
+        Assert.Equal(Path.Combine(folder, "zh-TW", "Greeter.resources.dll"), LoadedFrom(result.Plugin!, "Greeter.resources"));
+    }
+
+    // .deps.json 沒有列出語言資源的時候，是 .NET 自己到 DLL 旁邊的資料夾找，走的路和一般函式庫不同
+    [Theory]
+    [InlineData(DepsFile.AsBuilt)]
+    [InlineData(DepsFile.WithoutTranslations)]
+    [InlineData(DepsFile.Missing)]
+    public void LinkAddedAfterLoading_IsNotFollowedByTranslatedTexts(DepsFile depsFile)
+    {
+        var folder = InstallGreeter(depsFile);
+        var result = Assert.Single(LoadAll());
+        ReplaceFolderWithLink(Path.Combine(folder, "zh-TW"));
+
+        // ResourceManager 載入不了語言資源的時候不會丟例外，會改用預設語言
+        Assert.Equal("Hello", Translated(result));
+        Assert.Null(LoadedFrom(result.Plugin!, "Greeter.resources"));
+    }
+
+    private void ReplaceFolderWithLink(string folder)
+    {
+        var target = Path.Combine(_box.Outside, Path.GetFileName(folder));
+        Directory.Move(folder, target);
+        PluginSandbox.LinkFolder(folder, target);
+    }
+
+    [Fact]
+    public void PluginsFolderThatIsItselfALink_Works()
+    {
+        PluginSandbox.InstallTo(_box.Outside, "Greeter");
+        var link = Path.Combine(_box.Path, "link");
+        PluginSandbox.LinkFolder(link, _box.Outside);
+
+        Assert.Equal("Greeter + Helper 1", Greet(Assert.Single(new PluginLoader<IGreeter>().LoadAll(link))));
+    }
+
+    [Theory]
+    [InlineData("../../outside/GreeterBase.dll")]
+    [InlineData("../NewGreeter2/GreeterBase.dll")]
+    public void LibraryOutsideThePluginsFolder_IsNotLoaded(string newPath)
+    {
+        var library = PluginSandbox.MoveLibrary(_box.Install("NewGreeter"), "GreeterBase", newPath);
+
+        var result = LoadAll()[0];
+
+        AssertReported(result, "NewGreeter", "GreeterBase");
+        Assert.Empty(LoadedFromInside(Path.GetDirectoryName(library)!));
+    }
+
+    [Fact]
+    public void LibraryOutsideThePluginsFolder_IsReplacedByTheHostsCopy()
+    {
+        PluginSandbox.MoveLibrary(_box.Install("Greeter"), "Helper", "../../outside/Helper.dll");
+
+        Assert.Equal($"Greeter + {HostHelper}", Greet(Assert.Single(LoadAll())));
+    }
+
+    [Fact]
+    public void CleaningUpASandbox_RemovesTheLink_AndNotWhatItPointsTo()
+    {
+        var kept = Path.Combine(_box.Outside, "keep.txt");
+        File.WriteAllText(kept, "x");
+        PluginSandbox.LinkFolder(Path.Combine(_box.Plugins, "link"), _box.Outside);
+
+        PluginSandbox.DeleteTree(_box.Plugins);
+
+        Assert.False(Directory.Exists(_box.Plugins));
+        Assert.True(File.Exists(kept));
+    }
+}

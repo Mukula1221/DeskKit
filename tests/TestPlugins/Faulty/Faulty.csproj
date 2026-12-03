@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Contract/Contract.csproj" />
+    <ProjectReference Include="../GreeterBase/GreeterBase.csproj" />
+  </ItemGroup>
+</Project>

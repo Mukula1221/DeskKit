@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- 插件不帶約定的 DLL，用主程式的那一份 -->
+    <ProjectReference Include="../Contract/Contract.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../GreeterBase/GreeterBase.csproj" />
+    <ProjectReference Include="../HelperV2/Helper.csproj" />
+  </ItemGroup>
+</Project>

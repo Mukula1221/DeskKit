@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 故意用最普通的參考方式，所以輸出資料夾裡會有自己的一份 Contract.dll -->
+  <ItemGroup>
+    <ProjectReference Include="../Contract/Contract.csproj" />
+    <ProjectReference Include="../HelperV1/Helper.csproj" />
+  </ItemGroup>
+</Project>

@@ -12,4 +12,20 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/DeskKit.Core/DeskKit.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 測試專案扮演主程式：有約定，也有自己的一份 Helper 2.0 -->
+    <ProjectReference Include="../TestPlugins/Contract/Contract.csproj" />
+    <ProjectReference Include="../TestPlugins/HelperV2/Helper.csproj" />
+    <!-- 假插件只要先編譯好，不能參考，不然插件的函式庫會變成主程式的 -->
+    <ProjectReference Include="../TestPlugins/Faulty/Faulty.csproj" ReferenceOutputAssembly="false" OutputItemType="TestPlugin" />
+    <ProjectReference Include="../TestPlugins/Greeter/Greeter.csproj" ReferenceOutputAssembly="false" OutputItemType="TestPlugin" />
+    <ProjectReference Include="../TestPlugins/NewGreeter/NewGreeter.csproj" ReferenceOutputAssembly="false" OutputItemType="TestPlugin" />
+  </ItemGroup>
+  <!-- 測試從自己的輸出資料夾拿假插件，不用猜別的專案輸出到哪裡 -->
+  <Target Name="CopyTestPlugins" AfterTargets="Build">
+    <ItemGroup>
+      <TestPluginFile Include="%(TestPlugin.RootDir)%(TestPlugin.Directory)**" PluginName="%(TestPlugin.Filename)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TestPluginFile)" DestinationFiles="@(TestPluginFile->'$(OutDir)TestPlugins/%(PluginName)/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

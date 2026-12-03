@@ -8,4 +8,18 @@
     <Project Path="tests/DeskKit.Core.Tests/DeskKit.Core.Tests.csproj" />
     <Project Path="tests/DeskKit.Forms.Tests/DeskKit.Forms.Tests.csproj" />
   </Folder>
+  <Folder Name="/tests/TestPlugins/">
+    <Project Path="tests/TestPlugins/Contract/Contract.csproj" />
+    <Project Path="tests/TestPlugins/Faulty/Faulty.csproj" />
+    <Project Path="tests/TestPlugins/Greeter/Greeter.csproj" />
+    <Project Path="tests/TestPlugins/GreeterBase/GreeterBase.csproj" />
+    <Project Path="tests/TestPlugins/NewGreeter/NewGreeter.csproj" />
+  </Folder>
+  <!-- 兩個 Helper 同名，slnx 規定要放在不同的資料夾 -->
+  <Folder Name="/tests/TestPlugins/HelperV1/">
+    <Project Path="tests/TestPlugins/HelperV1/Helper.csproj" />
+  </Folder>
+  <Folder Name="/tests/TestPlugins/HelperV2/">
+    <Project Path="tests/TestPlugins/HelperV2/Helper.csproj" />
+  </Folder>
 </Solution>
