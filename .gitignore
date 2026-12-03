@@ -1,0 +1,10 @@
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+.env
+*.key
+*.pem
+TestResults/
+.superpowers/
