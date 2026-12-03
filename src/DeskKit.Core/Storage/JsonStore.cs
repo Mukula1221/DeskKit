@@ -1,6 +1,8 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace DeskKit.Core.Storage;
 
@@ -10,11 +12,17 @@ namespace DeskKit.Core.Storage;
 /// <remarks>
 /// <para>
 /// 讀檔時，檔案裡沒有的欄位用 <c>defaultValue</c> 的值，巢狀物件裡的欄位也一樣，所以舊版程式存的檔案在新版仍然讀得進來。
-/// 檔案裡多出來的欄位會略過。列舉存成文字。
+/// 檔案裡多出來的欄位會略過。列舉存成文字，檔案裡的數字（包含 <c>"7"</c> 這種數字文字）不接受。
 /// </para>
 /// <para>
-/// 字典也照欄位合併：<c>defaultValue</c> 的字典裡有的項目，檔案裡沒有的話會自己回來。
-/// 所以使用者從字典刪掉的項目，只要 <c>defaultValue</c> 還有，下次啟動就會回來。
+/// 只有物件欄位會逐個欄位往下合併。字典不合併：檔案裡有字典就整份取代 <c>defaultValue</c> 的字典，
+/// 檔案裡沒有這個字典才用 <c>defaultValue</c> 的。所以使用者刪掉的字典項目不會在下次啟動回來。
+/// </para>
+/// <para>
+/// 這些情況算檔案壞掉：不是 JSON 物件、JSON 語法錯誤、值的型別不對、列舉值不認得、非 nullable 欄位是 null、
+/// 重複的欄位，或 <typeparamref name="T"/> 的建構子丟 <see cref="ArgumentException"/>（例如值不合法）。
+/// 其他例外（例如 <typeparamref name="T"/> 本身無法被反序列化）代表程式有問題，不是檔案的問題，
+/// 會直接丟給呼叫端，檔案原封不動。
 /// </para>
 /// <para>可以從多個執行緒使用。</para>
 /// </remarks>
@@ -26,7 +34,7 @@ public sealed class JsonStore<T> where T : class
         WriteIndented = true,
         // 非 nullable 的欄位遇到 null 要算壞掉，不能悄悄變成 null
         RespectNullableAnnotations = true,
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
     private readonly string _path;
@@ -38,6 +46,7 @@ public sealed class JsonStore<T> where T : class
     /// <param name="defaultValue">預設值，也是檔案缺欄位時的補值。序列化後要是 JSON 物件。</param>
     /// <exception cref="ArgumentNullException">任何參數是 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> 是空字串，或 <paramref name="defaultValue"/> 序列化後不是 JSON 物件。</exception>
+    /// <exception cref="InvalidOperationException"><typeparamref name="T"/> 無法被反序列化，例如有多個帶參數的建構子。檔案不會被改名。</exception>
     /// <exception cref="IOException">讀不到檔案，或壞掉的檔案無法改名。</exception>
     /// <exception cref="UnauthorizedAccessException">沒有權限讀取或改名。</exception>
     public JsonStore(string path, T defaultValue)
@@ -49,16 +58,15 @@ public sealed class JsonStore<T> where T : class
         if (JsonSerializer.SerializeToNode(defaultValue, Options) is not JsonObject defaults)
             throw new ArgumentException("defaultValue 序列化後必須是 JSON 物件。", nameof(defaultValue));
 
-        string text;
-        try
-        {
-            text = File.ReadAllText(_path);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        var bytes = AtomicFile.ReadAllBytes(_path);
+        if (bytes is null)
         {
             _current = defaultValue;
             return;
         }
+
+        // ReadAllText 會去掉 UTF-8 BOM，這裡要自己去
+        var text = Encoding.UTF8.GetString(bytes).TrimStart((char)0xFEFF);
 
         var loaded = TryLoad(text, defaults);
         if (loaded is null)
@@ -115,21 +123,25 @@ public sealed class JsonStore<T> where T : class
             if (JsonNode.Parse(text) is not JsonObject fromFile) return null;
 
             // System.Text.Json 對不可變 record 缺的欄位會給 default(T)，所以先把檔案疊在預設值上再讀
-            Merge(defaults, fromFile);
+            Merge(defaults, fromFile, Options.GetTypeInfo(typeof(T)));
             return defaults.Deserialize<T>(Options);
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             return null;
         }
     }
 
-    private static void Merge(JsonObject target, JsonObject source)
+    // 只往「物件」裡面合併。字典是整份取代，不然使用者刪掉的項目下次啟動又回來了
+    private static void Merge(JsonObject target, JsonObject source, JsonTypeInfo type)
     {
         foreach (var (key, value) in source)
         {
-            if (value is JsonObject sourceChild && target[key] is JsonObject targetChild)
-                Merge(targetChild, sourceChild);
+            var property = type.Properties.FirstOrDefault(p => p.Name == key);
+            var propertyType = property is null ? null : Options.GetTypeInfo(property.PropertyType);
+
+            if (propertyType?.Kind == JsonTypeInfoKind.Object && value is JsonObject sourceChild && target[key] is JsonObject targetChild)
+                Merge(targetChild, sourceChild, propertyType);
             else
                 target[key] = value?.DeepClone();
         }

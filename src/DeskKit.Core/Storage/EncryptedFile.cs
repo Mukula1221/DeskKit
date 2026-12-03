@@ -43,15 +43,8 @@ public sealed class EncryptedFile
     /// <exception cref="UnauthorizedAccessException">沒有權限讀取。</exception>
     public byte[]? Read()
     {
-        byte[] file;
-        try
-        {
-            file = File.ReadAllBytes(_path);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return null;
-        }
+        var file = AtomicFile.ReadAllBytes(_path);
+        if (file is null) return null;
 
         if (file.Length < HeaderSize)
             throw new CryptographicException("加密檔案太短，內容不完整。");

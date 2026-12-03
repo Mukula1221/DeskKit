@@ -85,6 +85,33 @@ public sealed class FileLogTests : IDisposable
     }
 
     [Fact]
+    public void Log_OldFileThatCannotBeDeleted_DoesNotStopNewEntries()
+    {
+        var old = _dir.File($"{_time.GetLocalNow().AddDays(-30):yyyy-MM-dd}.log");
+        File.WriteAllText(old, "old\n");
+        var log = new FileLog(_dir.Path, _time);
+
+        // 沒有 FileShare.Delete，Windows 上刪不掉；其他系統刪得掉，測試照樣成立
+        using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            log.Write("a", "one");
+            log.Write("a", "two");
+        }
+
+        Assert.Equal(2, File.ReadAllLines(TodayFile).Length);
+    }
+
+    [Fact]
+    public void Log_WithAHugeKeepDays_StillWrites()
+    {
+        var log = new FileLog(_dir.Path, TimeProvider.System, int.MaxValue);
+
+        log.Write("a", "one");
+
+        Assert.Single(Directory.GetFiles(_dir.Path));
+    }
+
+    [Fact]
     public void Log_KeepDaysBelowOne_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new FileLog(_dir.Path, _time, keepDays: 0));

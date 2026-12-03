@@ -22,8 +22,8 @@ public static class AtomicFile
     /// <exception cref="UnauthorizedAccessException">沒有權限寫入。</exception>
     public static void Write(string path, ReadOnlySpan<byte> content) => Write(path, content, CreateTempPath);
 
-    // 測試要塞一個已經存在的暫存檔名進來，確認不會被覆蓋
-    internal static void Write(string path, ReadOnlySpan<byte> content, Func<string, string> tempPathFor)
+    // 測試要塞一個已經存在的暫存檔名進來確認不會被覆蓋，也要塞會在關閉時失敗的 stream
+    internal static void Write(string path, ReadOnlySpan<byte> content, Func<string, string> tempPathFor, Func<string, FileStream>? openTemp = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         var fullPath = Path.GetFullPath(path);
@@ -33,31 +33,74 @@ public static class AtomicFile
         {
             Directory.CreateDirectory(folder);
             var temp = tempPathFor(fullPath);
+            var created = false;
 
-            // CreateNew：暫存檔名已經存在（包含別人先放好的連結）就失敗，不會寫進別的檔案
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            try
             {
+                // CreateNew：暫存檔名已經存在（包含別人先放好的連結）就失敗，不會寫進別的檔案
+                // bufferSize 0：不留緩衝區，寫入失敗當場發生，不會拖到 Dispose 才第二次失敗
+                var stream = openTemp?.Invoke(temp)
+                    ?? new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0);
+                created = true;
                 try
                 {
                     stream.Write(content);
                     stream.Flush(flushToDisk: true);
+                    stream.Dispose();
                 }
                 catch
                 {
-                    stream.Dispose();
-                    File.Delete(temp);
+                    CloseQuietly(stream);
                     throw;
                 }
-            }
 
-            try
-            {
                 File.Move(temp, fullPath, overwrite: true);
             }
             catch
             {
-                File.Delete(temp);
+                // 暫存檔不是我們建的（名稱撞到）就不能刪
+                if (created) DeleteQuietly(temp);
                 throw;
+            }
+        }
+    }
+
+    // 以下兩個只在已經有例外要往上拋時使用，清理失敗不能蓋掉原本的例外
+    private static void CloseQuietly(FileStream stream)
+    {
+        try
+        {
+            stream.Dispose();
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static void DeleteQuietly(string temp)
+    {
+        try
+        {
+            File.Delete(temp);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    // Windows 上換檔時如果有人正在讀，換檔會失敗，所以讀和寫要排同一個隊
+    internal static byte[]? ReadAllBytes(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        lock (Gates.GetOrAdd(fullPath, _ => new object()))
+        {
+            try
+            {
+                return File.ReadAllBytes(fullPath);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
             }
         }
     }

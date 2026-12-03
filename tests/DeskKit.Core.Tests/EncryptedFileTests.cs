@@ -138,6 +138,34 @@ public sealed class EncryptedFileTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadingAndWritingAtTheSameTime_NeverFails()
+    {
+        var key = NewKey();
+        var file = new EncryptedFile(FilePath, key);
+        byte[] a = [.. Enumerable.Repeat((byte)'a', 20_000)];
+        byte[] b = [.. Enumerable.Repeat((byte)'b', 30_000)];
+        file.Write(a);
+        using var stop = new ManualResetEventSlim();
+
+        var readers = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+        {
+            while (!stop.IsSet)
+            {
+                var read = file.Read()!;
+                Assert.True(read.SequenceEqual(a) || read.SequenceEqual(b));
+            }
+        })).ToArray();
+        var writer = Task.Run(() =>
+        {
+            for (var i = 0; i < 300; i++) file.Write(i % 2 == 0 ? b : a);
+        }, TestContext.Current.CancellationToken);
+
+        await writer;
+        stop.Set();
+        await Task.WhenAll(readers);
+    }
+
+    [Fact]
     public void SecretKey_IsCreatedOnce()
     {
         var secrets = new MemorySecretStore();

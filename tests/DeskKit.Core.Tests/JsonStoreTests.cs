@@ -91,6 +91,8 @@ public sealed class JsonStoreTests : IDisposable
     [InlineData("{\"Name\":null}")]
     [InlineData("{\"Theme\":\"Sepia\"}")]
     [InlineData("{\"Server\":5}")]
+    [InlineData("{\"Theme\":7}")]
+    [InlineData("{\"Theme\":\"7\"}")]
     public void FileThatIsNotUsable_CountsAsBroken(string content)
     {
         File.WriteAllText(SettingsPath, content);
@@ -117,13 +119,100 @@ public sealed class JsonStoreTests : IDisposable
     }
 
     [Fact]
-    public void Dictionary_GetsTheEntriesOfTheDefaultValueBack()
+    public void Dictionary_InTheFile_ReplacesTheDefaultDictionary()
     {
         File.WriteAllText(SettingsPath, """{ "Map": { "b": "2" } }""");
 
         var store = Open();
 
-        Assert.Equal(new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" }, store.Current.Map);
+        Assert.Equal(new Dictionary<string, string> { ["b"] = "2" }, store.Current.Map);
+    }
+
+    [Fact]
+    public void Dictionary_MissingFromTheFile_TakesTheDefault()
+    {
+        File.WriteAllText(SettingsPath, """{ "Name": "mine" }""");
+
+        var store = Open();
+
+        Assert.Equal(new Dictionary<string, string> { ["a"] = "1" }, store.Current.Map);
+    }
+
+    [Fact]
+    public void Dictionary_EntryRemovedByUpdate_StaysRemovedAfterRestart()
+    {
+        Open().Update(s => s with { Map = new() { ["b"] = "2" } });
+
+        var again = Open();
+
+        Assert.Equal(new Dictionary<string, string> { ["b"] = "2" }, again.Current.Map);
+    }
+
+    private sealed class TwoConstructors
+    {
+        public TwoConstructors(string name) => Name = name;
+
+        public TwoConstructors(string name, int count) => (Name, Count) = (name, count);
+
+        public string Name { get; }
+
+        public int Count { get; }
+    }
+
+    private sealed class Checked
+    {
+        public Checked(int port) => Port = port > 0 ? port : throw new ArgumentOutOfRangeException(nameof(port));
+
+        public int Port { get; }
+    }
+
+    [Fact]
+    public void TypeThatCannotBeDeserialized_ThrowsAndLeavesTheFileAlone()
+    {
+        var path = _dir.File("two.json");
+        new JsonStore<TwoConstructors>(path, new("x", 1)).Update(s => new("saved", 2));
+        var before = File.ReadAllText(path);
+
+        var error = Assert.ThrowsAny<Exception>(() => new JsonStore<TwoConstructors>(path, new("x", 1)));
+
+        Assert.IsNotType<ArgumentException>(error);
+        Assert.IsNotType<System.Text.Json.JsonException>(error);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.False(File.Exists(_dir.File("two.broken.json")));
+    }
+
+    [Fact]
+    public void ValueThatTheConstructorOfTheTypeRejects_CountsAsBroken()
+    {
+        var path = _dir.File("checked.json");
+        File.WriteAllText(path, """{ "Port": 0 }""");
+
+        var store = new JsonStore<Checked>(path, new(80));
+
+        Assert.True(store.WasBroken);
+        Assert.Equal(80, store.Current.Port);
+        Assert.True(File.Exists(_dir.File("checked.broken.json")));
+    }
+
+    [Fact]
+    public async Task SecondInstance_LoadingWhileTheFirstWrites_DoesNotFail()
+    {
+        var first = Open();
+        first.Update(s => s with { Count = 1 });
+        using var stop = new ManualResetEventSlim();
+
+        var readers = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+        {
+            while (!stop.IsSet) Assert.False(Open().WasBroken);
+        })).ToArray();
+        var writer = Task.Run(() =>
+        {
+            for (var i = 0; i < 200; i++) first.Update(s => s with { Count = i });
+        }, TestContext.Current.CancellationToken);
+
+        await writer;
+        stop.Set();
+        await Task.WhenAll(readers);
     }
 
     [Fact]

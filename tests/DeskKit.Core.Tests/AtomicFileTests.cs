@@ -85,6 +85,29 @@ public sealed class AtomicFileTests : IDisposable
         Assert.Empty(Directory.GetFiles(_dir.Path));
     }
 
+    private sealed class FailsOnClose(string path) : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) throw new IOException("disk full");
+        }
+    }
+
+    [Fact]
+    public void Write_ThatFailsWhileClosingTheTempFile_LeavesNoTempFile_AndKeepsTheOldFile()
+    {
+        var path = _dir.File("data.bin");
+        AtomicFile.Write(path, "old"u8);
+
+        var error = Assert.Throws<IOException>(() =>
+            AtomicFile.Write(path, "new"u8, AtomicFile.CreateTempPath, temp => new FailsOnClose(temp)));
+
+        Assert.Equal("disk full", error.Message);
+        Assert.Equal([path], Directory.GetFiles(_dir.Path));
+        Assert.Equal("old"u8.ToArray(), File.ReadAllBytes(path));
+    }
+
     [Fact]
     public async Task ConcurrentWrites_LeaveOneCompleteVersion()
     {

@@ -87,17 +87,33 @@ public sealed class FileLog
     {
         if (_lastCleanup == today) return;
 
-        var oldest = today.AddDays(-_keepDays);
-        foreach (var file in Directory.EnumerateFiles(_folder, "????-??-??.log"))
+        // 用 long 比較：keepDays 很大時 AddDays 會超出 DateOnly 的範圍
+        var oldest = (long)today.DayNumber - _keepDays;
+
+        // 清不掉只記下來，下次不再試；不能因此寫不了今天的紀錄
+        _lastCleanup = today;
+        try
         {
-            if (DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(file), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                && date < oldest)
+            foreach (var file in Directory.EnumerateFiles(_folder, "????-??-??.log"))
             {
-                File.Delete(file);
+                if (!DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(file), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                    || date.DayNumber >= oldest)
+                    continue;
+
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Trace.WriteLine($"DeskKit 刪不掉過期的 log {file}（{ex.GetType().Name}）");
+                }
             }
         }
-
-        _lastCleanup = today;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"DeskKit 無法清理 {_folder} 裡過期的 log（{ex.GetType().Name}）");
+        }
     }
 
     private static string OneLine(string text) =>
