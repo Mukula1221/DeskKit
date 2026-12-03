@@ -87,17 +87,36 @@ public sealed class FileLogTests : IDisposable
     [Fact]
     public void Log_OldFileThatCannotBeDeleted_DoesNotStopNewEntries()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 會因為檔案被別人開著而刪不掉，其他系統由下一個測試用假的刪除動作檢查");
         var old = _dir.File($"{_time.GetLocalNow().AddDays(-30):yyyy-MM-dd}.log");
         File.WriteAllText(old, "old\n");
         var log = new FileLog(_dir.Path, _time);
 
-        // 沒有 FileShare.Delete，Windows 上刪不掉；其他系統刪得掉，測試照樣成立
+        // 沒有 FileShare.Delete，所以 Windows 刪不掉
         using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             log.Write("a", "one");
             log.Write("a", "two");
         }
 
+        Assert.Equal(2, File.ReadAllLines(TodayFile).Length);
+    }
+
+    [Fact]
+    public void Log_OldFileThatCannotBeDeleted_DoesNotStopNewEntries_WhenTheDeleteFails()
+    {
+        File.WriteAllText(_dir.File($"{_time.GetLocalNow().AddDays(-30):yyyy-MM-dd}.log"), "old\n");
+        var deletes = 0;
+        var log = new FileLog(_dir.Path, _time, 7, _ =>
+        {
+            deletes++;
+            throw new IOException("in use");
+        });
+
+        log.Write("a", "one");
+        log.Write("a", "two");
+
+        Assert.Equal(1, deletes);
         Assert.Equal(2, File.ReadAllLines(TodayFile).Length);
     }
 

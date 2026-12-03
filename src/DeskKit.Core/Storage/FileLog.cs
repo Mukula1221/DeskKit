@@ -20,6 +20,7 @@ public sealed class FileLog
     private readonly int _keepDays;
     private readonly object _gate = new();
     private DateOnly? _lastCleanup;
+    private readonly Action<string> _delete;
 
     /// <summary>建立 log，不會讀寫檔案。第一次寫入和每天第一次寫入時，會刪掉過期的 log 檔。</summary>
     /// <param name="folder">放 log 檔的資料夾，不存在就在第一次寫入時建立。</param>
@@ -29,6 +30,12 @@ public sealed class FileLog
     /// <exception cref="ArgumentException"><paramref name="folder"/> 是空字串。</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepDays"/> 小於 1。</exception>
     public FileLog(string folder, TimeProvider time, int keepDays = 7)
+        : this(folder, time, keepDays, File.Delete)
+    {
+    }
+
+    // 測試要塞一個刪不掉檔案的刪除動作
+    internal FileLog(string folder, TimeProvider time, int keepDays, Action<string> delete)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(time);
@@ -37,6 +44,7 @@ public sealed class FileLog
         _folder = folder;
         _time = time;
         _keepDays = keepDays;
+        _delete = delete;
     }
 
     /// <summary>寫一筆紀錄。<paramref name="source"/> 和 <paramref name="message"/> 裡的換行會轉成 ⏎，所以不能靠換行偽造另一筆紀錄。</summary>
@@ -102,7 +110,7 @@ public sealed class FileLog
 
                 try
                 {
-                    File.Delete(file);
+                    _delete(file);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

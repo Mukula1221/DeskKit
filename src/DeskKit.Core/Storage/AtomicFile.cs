@@ -7,7 +7,7 @@ namespace DeskKit.Core.Storage;
 public static class AtomicFile
 {
     // 同一個程序裡同時換同一個檔案，Windows 會有一方因為檔案被占用而失敗，所以每個路徑排隊寫
-    private const int MoveAttempts = 5;
+    internal const int MoveAttempts = 5;
 
     private static readonly ConcurrentDictionary<string, object> Gates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,7 +25,7 @@ public static class AtomicFile
     public static void Write(string path, ReadOnlySpan<byte> content) => Write(path, content, CreateTempPath);
 
     // 測試要塞一個已經存在的暫存檔名進來確認不會被覆蓋，也要塞會在關閉時失敗的 stream
-    internal static void Write(string path, ReadOnlySpan<byte> content, Func<string, string> tempPathFor, Func<string, FileStream>? openTemp = null)
+    internal static void Write(string path, ReadOnlySpan<byte> content, Func<string, string> tempPathFor, Func<string, FileStream>? openTemp = null, Action<string, string>? moveFile = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         var fullPath = Path.GetFullPath(path);
@@ -56,7 +56,7 @@ public static class AtomicFile
                     throw;
                 }
 
-                MoveWithRetry(temp, fullPath);
+                MoveWithRetry(temp, fullPath, moveFile ?? ((from, to) => File.Move(from, to, overwrite: true)));
             }
             catch
             {
@@ -68,16 +68,17 @@ public static class AtomicFile
     }
 
     // Windows 上防毒或索引服務會短暫鎖住剛寫好的檔案，換檔偶爾會被拒絕，等一下再試通常就過了
-    private static void MoveWithRetry(string from, string to)
+    private static void MoveWithRetry(string from, string to, Action<string, string> moveFile)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                File.Move(from, to, overwrite: true);
+                moveFile(from, to);
                 return;
             }
-            catch (Exception ex) when (attempt < MoveAttempts && ex is IOException or UnauthorizedAccessException)
+            // 目標是資料夾這種重試也不會好的情況，不用等
+            catch (Exception ex) when (attempt < MoveAttempts && ex is (IOException or UnauthorizedAccessException) && !Directory.Exists(to))
             {
                 Thread.Sleep(20 * attempt);
             }
