@@ -38,7 +38,7 @@ internal sealed class Picture
     {
         using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("視窗沒有畫出任何東西。");
         if (saveAs is not null)
-            frame.Save(Path.Combine(LooksFolder(), saveAs), PngBitmapEncoderOptions.Default);
+            frame.Save(Path.Combine(Repo.LooksFolder, saveAs), PngBitmapEncoderOptions.Default);
         return new Picture(frame, window.RenderScaling);
     }
 
@@ -78,13 +78,5 @@ internal sealed class Picture
             for (var x = left; x < right; x++)
                 yield return (x, y);
         }
-    }
-
-    private static string LooksFolder()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(folder.FullName, "DeskKit.slnx")))
-            folder = folder.Parent ?? throw new DirectoryNotFoundException("找不到 DeskKit.slnx，無法定位 repo 根目錄。");
-        return Directory.CreateDirectory(Path.Combine(folder.FullName, "artifacts", "looks")).FullName;
     }
 }

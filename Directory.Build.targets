@@ -1,0 +1,8 @@
+<Project>
+  <!--
+    Avalonia 的套件會在編譯時把匿名統計送到 Avalonia 的伺服器。官方只提供環境變數可以關，每台電腦都要設一次，
+    所以改成用同名的空 target 蓋掉。這個檔在套件的 targets 後面才載入，後面的會取代前面的。
+    升級 Avalonia 之後，要確認套件裡的 target 還是叫 AvaloniaStats。
+  -->
+  <Target Name="AvaloniaStats" />
+</Project>
