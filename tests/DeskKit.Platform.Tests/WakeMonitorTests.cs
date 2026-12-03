@@ -1,0 +1,494 @@
+using System.Collections;
+using System.Net.NetworkInformation;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Versioning;
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.Win32;
+
+namespace DeskKit.Platform.Tests;
+
+// 大部分的測試直接呼叫 WakeMonitor 收到系統事件時執行的方法，不受這台電腦真正的網路影響。
+// 名稱開頭是 Real 的才接上真正的系統事件
+[SupportedOSPlatform("windows")]
+public sealed class WakeMonitorTests : IDisposable
+{
+    private static readonly TimeSpan Window = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(10);
+
+    private readonly FakeTimeProvider _time = new();
+    private readonly List<WakeMonitor> _monitors = [];
+    private bool _hasNetwork = true;
+    private int _count;
+
+    // 這個程序第一次用 SystemEvents 的地方，故意是一個沒有 message loop 而且馬上結束的 STA 執行緒。
+    // 它收訊息的視窗如果跟著這個執行緒，下面的 Real 測試就收不到
+    static WakeMonitorTests()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var thread = new Thread(() => new WakeMonitor(TimeProvider.System).Dispose());
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+    }
+
+    private static CancellationToken TestToken => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _monitors.ForEach(monitor => monitor.Dispose());
+
+    [Fact]
+    public void ManyEventsWithin5Seconds_AreOneEvent()
+    {
+        var monitor = Create();
+
+        WakeUp(monitor);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        ChangeNetwork(monitor);
+        ChangeNetwork(monitor);
+        _time.Advance(TimeSpan.FromSeconds(3.999));
+        ChangeNetwork(monitor);
+        Assert.Equal(0, _count);
+
+        _time.Advance(TimeSpan.FromSeconds(0.001));
+        Assert.Equal(1, _count);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(1, _count);
+    }
+
+    [Fact]
+    public void AnEventAfterTheWindow_StartsANewOne()
+    {
+        var monitor = Create();
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        WakeUp(monitor);
+        _time.Advance(TimeSpan.FromSeconds(4.999));
+        Assert.Equal(1, _count);
+
+        _time.Advance(TimeSpan.FromSeconds(0.001));
+        Assert.Equal(2, _count);
+    }
+
+    // 後來的事件如果把時間往後延，網路一直在變的時候就永遠不會通知
+    [Fact]
+    public void EventsThatKeepComing_DoNotPostponeIt()
+    {
+        var monitor = Create();
+
+        for (var second = 0; second < 18; second++)
+        {
+            ChangeNetwork(monitor);
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(3, _count);
+    }
+
+    [Fact]
+    public void AnEventDuringTheHandler_IsNotLost()
+    {
+        var monitor = Create();
+        monitor.CameBack += () =>
+        {
+            if (_count == 1) ChangeNetwork(monitor);
+        };
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+        Assert.Equal(1, _count);
+
+        _time.Advance(Window);
+
+        Assert.Equal(2, _count);
+    }
+
+    // 查網路狀態要花時間，這段時間裡的事件不在查到的結果裡
+    [Fact]
+    public void AnEventWhileTheNetworkIsChecked_IsNotLost()
+    {
+        WakeMonitor? monitor = null;
+        var checks = 0;
+        monitor = Create(() =>
+        {
+            if (++checks > 1) return true;
+            ChangeNetwork(monitor!);
+            return false;
+        });
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+        Assert.Equal(0, _count);
+
+        _time.Advance(Window);
+
+        Assert.Equal(1, _count);
+    }
+
+    [Fact]
+    public void WithoutNetwork_NothingIsRaised_UntilTheNetworkIsBack()
+    {
+        var monitor = Create();
+        _hasNetwork = false;
+
+        WakeUp(monitor);
+        _time.Advance(Window);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        Assert.Equal(0, _count);
+
+        _hasNetwork = true;
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+        Assert.Equal(1, _count);
+    }
+
+    // 只看 5 秒結束時的狀態：剛喚醒時還沒有網路是正常的
+    [Fact]
+    public void NetworkThatComesBackWithinTheWindow_IsEnough()
+    {
+        var monitor = Create();
+        _hasNetwork = false;
+        WakeUp(monitor);
+
+        _time.Advance(TimeSpan.FromSeconds(4));
+        _hasNetwork = true;
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(1, _count);
+    }
+
+    [Fact]
+    public void NetworkStateThatCannotBeRead_CountsAsAvailable()
+    {
+        var monitor = Create(() => throw new NetworkInformationException(5));
+
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+
+        Assert.Equal(1, _count);
+    }
+
+    [Theory]
+    [InlineData(PowerModes.Suspend)]
+    [InlineData(PowerModes.StatusChange)]
+    public void GoingToSleep_AndBatteryChanges_AreNotEvents(PowerModes mode)
+    {
+        var monitor = Create();
+
+        monitor.OnPowerModeChanged(this, new PowerModeChangedEventArgs(mode));
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(0, _count);
+    }
+
+    [Fact]
+    public void Dispose_CancelsWhatWasWaiting_AndIgnoresLaterEvents()
+    {
+        var monitor = Create();
+        ChangeNetwork(monitor);
+
+        monitor.Dispose();
+        monitor.Dispose();
+        _time.Advance(Window);
+        WakeUp(monitor);
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+
+        Assert.Equal(0, _count);
+    }
+
+    // 查網路的途中 Dispose，這時計時已經結束，取消不了
+    [Fact]
+    public void Dispose_WhileTheNetworkIsChecked_RaisesNothing()
+    {
+        WakeMonitor? monitor = null;
+        monitor = Create(() =>
+        {
+            monitor!.Dispose();
+            return true;
+        });
+
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+
+        Assert.Equal(0, _count);
+    }
+
+    [Fact]
+    public async Task Dispose_WaitsForTheRunningHandler_AndTheNextHandlerIsNotCalled()
+    {
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var finish = new ManualResetEventSlim();
+        var nextWasCalled = false;
+        var monitor = Create();
+        monitor.CameBack += () =>
+        {
+            running.SetResult();
+            finish.Wait(Soon);
+        };
+        monitor.CameBack += () => nextWasCalled = true;
+        ChangeNetwork(monitor);
+        var raising = Task.Run(() => _time.Advance(Window), TestToken);
+
+        try
+        {
+            await running.Task.WaitAsync(Soon, TestToken);
+            var disposing = Task.Run(monitor.Dispose, TestToken);
+            await Assert.ThrowsAsync<TimeoutException>(() => disposing.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+
+            finish.Set();
+            await disposing.WaitAsync(Soon, TestToken);
+            await raising.WaitAsync(Soon, TestToken);
+            Assert.False(nextWasCalled);
+        }
+        finally
+        {
+            finish.Set();
+        }
+    }
+
+    [Fact]
+    public async Task Dispose_InsideAHandler_DoesNotWaitForItself()
+    {
+        var nextWasCalled = false;
+        var monitor = Create();
+        monitor.CameBack += monitor.Dispose;
+        monitor.CameBack += () => nextWasCalled = true;
+        ChangeNetwork(monitor);
+
+        await Task.Run(() => _time.Advance(Window), TestToken).WaitAsync(Soon, TestToken);
+
+        Assert.Equal(1, _count);
+        Assert.False(nextWasCalled);
+    }
+
+    [Fact]
+    public async Task SlowHandler_IsNeverCalledTwiceAtTheSameTime()
+    {
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var finish = new ManualResetEventSlim();
+        var checkedAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checks = 0;
+        var calls = 0;
+        var monitor = Create(() =>
+        {
+            if (Interlocked.Increment(ref checks) == 2) checkedAgain.SetResult();
+            return true;
+        });
+        monitor.CameBack += () =>
+        {
+            if (Interlocked.Increment(ref calls) > 1) return;
+            running.SetResult();
+            finish.Wait(Soon);
+        };
+
+        try
+        {
+            ChangeNetwork(monitor);
+            var first = Task.Run(() => _time.Advance(Window), TestToken);
+            await running.Task.WaitAsync(Soon, TestToken);
+            ChangeNetwork(monitor);
+            // FakeTimeProvider 一次只呼叫一個 timer，所以直接執行 5 秒到了要做的事
+            var second = Task.Run(monitor.EndWindow, TestToken);
+            await checkedAgain.Task.WaitAsync(Soon, TestToken);
+            await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+            Assert.Equal(1, calls);
+
+            finish.Set();
+            await Task.WhenAll(first, second).WaitAsync(Soon, TestToken);
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            finish.Set();
+        }
+    }
+
+    [Fact]
+    public async Task HandlerThatThrows_IsNotHidden_AndStopsNeitherOtherHandlersNorLaterEvents()
+    {
+        var error = new MarkedException("broken handler");
+        var others = 0;
+        var monitor = Create();
+        monitor.CameBack += () =>
+        {
+            if (_count == 1) throw error;
+        };
+        monitor.CameBack += () => others++;
+        var unhandled = UnhandledExceptions.Expect(error);
+
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+        await unhandled.WaitAsync(Soon, TestToken);
+        Assert.Equal(1, others);
+
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+        Assert.Equal(2, others);
+    }
+
+    [Fact]
+    public void WithoutHandlers_NothingHappens()
+    {
+        SkipUnlessWindows();
+        using var monitor = new WakeMonitor(_time, () => true);
+
+        ChangeNetwork(monitor);
+        _time.Advance(Window);
+    }
+
+    [Fact]
+    public void NullTime_Throws() => Assert.Throws<ArgumentNullException>("time", () => new WakeMonitor(null!));
+
+    [Fact]
+    public async Task RealTime_IsUsedForTheWindow_AndHandlersRunOnTheThreadPool()
+    {
+        SkipUnlessWindows();
+        var onThreadPool = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var monitor = new WakeMonitor(TimeProvider.System, () => true);
+        monitor.CameBack += () => onThreadPool.SetResult(Thread.CurrentThread.IsThreadPoolThread);
+
+        ChangeNetwork(monitor);
+
+        Assert.True(await onThreadPool.Task.WaitAsync(TimeSpan.FromSeconds(30), TestToken));
+    }
+
+    // 對自己這個程序裡 SystemEvents 的隱藏視窗，送出 Windows 喚醒後會送的訊息。不會真的睡眠，也不影響別的程式
+    [Fact]
+    public void RealWakeMessage_IsHeard_UntilDispose()
+    {
+        var monitor = Create();
+        monitor.Listen();
+
+        SystemEventsWindow.SendWakeUp();
+        _time.Advance(Window);
+        Assert.Equal(1, _count);
+
+        monitor.Dispose();
+        SystemEventsWindow.SendWakeUp();
+        _time.Advance(Window);
+        Assert.Equal(1, _count);
+    }
+
+    // 在 UI 執行緒上建立的情況。SystemEvents 如果透過 UI 的 context 呼叫，UI 忙的時候所有人的系統事件都會卡住
+    [Fact]
+    public void RealEvents_DoNotUseTheContextOfTheCaller()
+    {
+        var monitor = Create();
+        var before = SynchronizationContext.Current;
+        var ui = new BusyContext();
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(ui);
+            monitor.Listen();
+            Assert.Same(ui, SynchronizationContext.Current);
+
+            // SystemEvents 在沒有 context 的執行緒上，會自己設定一個
+            SynchronizationContext.SetSynchronizationContext(null);
+            new WakeMonitor(TimeProvider.System).Dispose();
+            Assert.Null(SynchronizationContext.Current);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
+        SystemEventsWindow.SendWakeUp();
+        _time.Advance(Window);
+
+        Assert.Equal(1, _count);
+        Assert.Equal(0, ui.Calls);
+    }
+
+    // 沒辦法在測試裡真的改網路，所以從 .NET 的訂閱清單找出 WakeMonitor 訂閱的方法來呼叫
+    [Fact]
+    public void RealNetworkChange_IsHeard_UntilDispose()
+    {
+        var monitor = Create();
+        Assert.Empty(NetworkSubscriptionsOf(monitor));
+        monitor.Listen();
+
+        Assert.Single(NetworkSubscriptionsOf(monitor))(null, EventArgs.Empty);
+        _time.Advance(Window);
+        Assert.Equal(1, _count);
+
+        monitor.Dispose();
+        Assert.Empty(NetworkSubscriptionsOf(monitor));
+    }
+
+    // 系統事件是 static 的，沒有取消訂閱的話，物件到程式結束前都不會被回收
+    [Fact]
+    public void RealMonitor_IsCollected_OnlyAfterDispose()
+    {
+        SkipUnlessWindows();
+        var kept = CreateReal(dispose: false);
+        var disposed = CreateReal(dispose: true);
+
+        for (var i = 0; i < 10 && disposed.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(disposed.IsAlive);
+        // 沒有 Dispose 的還在，代表上面是因為取消訂閱才被回收
+        ((WakeMonitor)Assert.IsType<WakeMonitor>(kept.Target)).Dispose();
+    }
+
+    [Fact]
+    public void OtherSystems_AreNotSupported()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "這裡檢查的是 Windows 以外的系統");
+
+        Assert.Throws<PlatformNotSupportedException>(() => new WakeMonitor(TimeProvider.System));
+    }
+
+    private static void SkipUnlessWindows() =>
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "WakeMonitor 目前只支援 Windows");
+
+    private WakeMonitor Create(Func<bool>? isNetworkAvailable = null)
+    {
+        SkipUnlessWindows();
+        var monitor = new WakeMonitor(_time, isNetworkAvailable ?? (() => _hasNetwork));
+        monitor.CameBack += () => _count++;
+        _monitors.Add(monitor);
+        return monitor;
+    }
+
+    // 不能 inline，不然區域變數會讓物件活著
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateReal(bool dispose)
+    {
+        var monitor = new WakeMonitor(TimeProvider.System);
+        if (dispose) monitor.Dispose();
+        return new WeakReference(monitor);
+    }
+
+    private void WakeUp(WakeMonitor monitor) =>
+        monitor.OnPowerModeChanged(this, new PowerModeChangedEventArgs(PowerModes.Resume));
+
+    private void ChangeNetwork(WakeMonitor monitor) => monitor.OnNetworkAddressChanged(this, EventArgs.Empty);
+
+    private static List<NetworkAddressChangedEventHandler> NetworkSubscriptionsOf(WakeMonitor monitor)
+    {
+        const string name = "s_addressChangedSubscribers";
+        var field = typeof(NetworkChange).GetField(name, BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.True(field is not null, $"這個版本的 .NET 沒有 NetworkChange.{name}，要換個方法檢查 WakeMonitor 有沒有訂閱");
+        return ((IDictionary)field.GetValue(null)!).Keys.Cast<NetworkAddressChangedEventHandler>()
+            .Where(handler => handler.Target == monitor)
+            .ToList();
+    }
+
+    // 像是忙到不能處理任何事的 UI 執行緒
+    private sealed class BusyContext : SynchronizationContext
+    {
+        private int _calls;
+
+        public int Calls => _calls;
+
+        public override void Send(SendOrPostCallback d, object? state) => Interlocked.Increment(ref _calls);
+
+        public override void Post(SendOrPostCallback d, object? state) => Interlocked.Increment(ref _calls);
+    }
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Win32.SystemEvents" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DeskKit.Core/DeskKit.Core.csproj" />
+    <InternalsVisibleTo Include="DeskKit.Platform.Tests" />
+  </ItemGroup>
+</Project>
