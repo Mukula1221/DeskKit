@@ -76,6 +76,52 @@ public class FormRulesTests
         Assert.Empty(problems);
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData(" [ ] ")]
+    [InlineData("null")]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Check_FindsARequiredMultiChoice_WithNothingSelected(string nothing)
+    {
+        var problem = Assert.Single(CheckRooms(nothing, isRequired: true));
+
+        Assert.Equal("rooms", problem.FieldKey);
+        Assert.Equal("必填", problem.Message);
+        Assert.Empty(CheckRooms(nothing, isRequired: false));
+    }
+
+    [Theory]
+    [InlineData("""["a"]""")]
+    [InlineData("""["a","不在選項裡的"]""")]
+    [InlineData("""[""]""")]
+    public void Check_AcceptsAMultiChoice_WithSomethingSelected(string selected) => Assert.Empty(CheckRooms(selected, isRequired: true));
+
+    [Theory]
+    [MemberData(nameof(FieldValuesTests.BrokenLists), MemberType = typeof(FieldValuesTests))]
+    public void Check_RejectsAMultiChoice_ThatCannotBeRead(string name)
+    {
+        // 不管是不是必填都要說。不說的話畫面上什麼都看不出來，之後 FieldValues.List 才丟例外
+        foreach (var isRequired in new[] { true, false })
+        {
+            var problem = Assert.Single(CheckRooms(FieldValuesTests.BrokenList(name), isRequired));
+
+            Assert.Equal("rooms", problem.FieldKey);
+            Assert.Equal("存的內容讀不出來，請重新選擇", problem.Message);
+        }
+    }
+
+    [Fact]
+    public void Check_IgnoresAHiddenMultiChoice()
+    {
+        SettingField[] fields = [new("rooms", "頻道", FieldKind.MultiChoice) { IsRequired = true, VisibleWhen = new("on", "true") }];
+
+        Assert.Empty(FormRules.Check(fields, Dict(("rooms", "讀不懂")), _ => false));
+    }
+
+    private static IReadOnlyList<FieldProblem> CheckRooms(string value, bool isRequired) => FormRules.Check(
+        [new("rooms", "頻道", FieldKind.MultiChoice) { IsRequired = isRequired, Choices = [new("a", "A")] }], Dict(("rooms", value)), _ => false);
+
     [Fact]
     public void IsVisible_FollowsTheConditionField()
     {

@@ -18,12 +18,7 @@ public sealed class FieldValues(IReadOnlyDictionary<string, string> values, Func
 
     /// <summary>讀出多選的值。沒有這個欄位或值是空的，回傳空清單。</summary>
     /// <exception cref="JsonException">值不是 JSON 字串陣列。</exception>
-    public IReadOnlyList<string> List(string key)
-    {
-        var raw = Text(key);
-        if (string.IsNullOrWhiteSpace(raw)) return [];
-        return JsonSerializer.Deserialize<string[]>(raw) ?? [];
-    }
+    public IReadOnlyList<string> List(string key) => ReadList(Text(key));
 
     /// <summary>讀出網址。</summary>
     /// <exception cref="FormatException">沒有這個欄位、不是合法網址，或不是 https。</exception>
@@ -37,6 +32,23 @@ public sealed class FieldValues(IReadOnlyDictionary<string, string> values, Func
 
     /// <summary>用 <c>readSecret</c> 讀出密碼，沒有就回傳 null。</summary>
     public string? Secret(string key) => readSecret(key);
+
+    /// <summary>讀出多選存的文字。</summary>
+    /// <exception cref="JsonException"><paramref name="raw"/> 不是 JSON 字串陣列。</exception>
+    internal static IReadOnlyList<string> ReadList(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        try
+        {
+            var items = JsonSerializer.Deserialize<string[]>(raw) ?? [];
+            return items.Contains(null) ? throw new JsonException("多選的值裡有 null。") : items;
+        }
+        catch (ArgumentException e)
+        {
+            // 只有一半的 surrogate 不能轉成 UTF-8，這時候丟的不是 JsonException
+            throw new JsonException("多選的值有壞掉的字元。", e);
+        }
+    }
 
     /// <summary>只回傳欄位數量。刻意不列出欄位值，避免密碼或其他設定跑進 log。</summary>
     public override string ToString() => $"FieldValues（{values.Count} 個欄位）";
