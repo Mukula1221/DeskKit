@@ -38,7 +38,7 @@ internal sealed class Picture
     {
         using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("視窗沒有畫出任何東西。");
         if (saveAs is not null)
-            frame.Save(Path.Combine(Repo.LooksFolder, saveAs), PngBitmapEncoderOptions.Default);
+            Repo.SaveLook(frame, saveAs);
         return new Picture(frame, window.RenderScaling);
     }
 

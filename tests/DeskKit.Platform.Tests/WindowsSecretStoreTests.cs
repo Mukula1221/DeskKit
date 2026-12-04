@@ -7,7 +7,7 @@ namespace DeskKit.Platform.Tests;
 
 // 會真的寫進 Windows 認證管理員：app 名稱是亂數，每筆寫進去的都在 Dispose 刪掉
 [SupportedOSPlatform("windows")]
-public sealed class WindowsSecretStoreTests : IDisposable
+public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTurn>, IDisposable
 {
     private const string OnlyOnWindows = "Windows 認證管理員只有 Windows 有";
     private const string Secret = "密碼 p@ss\n123";

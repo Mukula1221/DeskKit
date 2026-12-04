@@ -23,7 +23,7 @@ public sealed class BadgeIconTests
         foreach (var (name, badge) in new[] { ("none", null), ("3", "3"), ("9plus", "9+"), ("99plus", "99+") })
         {
             using var icon = BadgeIcon.Draw(Green, Bell, badge);
-            icon.Save(Path.Combine(Repo.LooksFolder, $"badge-{name}.png"), PngBitmapEncoderOptions.Default);
+            Repo.SaveLook(icon, $"badge-{name}.png");
         }
 
         SaveSheet("badge-sizes.png", [null, "3", "8", "9+", "99+", "!"]);
@@ -168,6 +168,6 @@ public sealed class BadgeIconTests
             }
         }
 
-        sheet.Save(Path.Combine(Repo.LooksFolder, file), PngBitmapEncoderOptions.Default);
+        Repo.SaveLook(sheet, file);
     }
 }

@@ -1,11 +1,20 @@
+using Avalonia.Media.Imaging;
+using DeskKit.Core.Storage;
+
 namespace DeskKit.UI.Tests;
 
 internal static class Repo
 {
     public static string Root { get; } = FindRoot();
 
-    /// <summary>放畫出來的圖的資料夾，不存在就建立。</summary>
-    public static string LooksFolder => Directory.CreateDirectory(Path.Combine(Root, "artifacts", "looks")).FullName;
+    /// <summary>把畫出來的圖存成 artifacts/looks/ 底下的檔案，給人打開來看。</summary>
+    public static void SaveLook(Bitmap picture, string file)
+    {
+        // 先寫好再換掉，不直接寫進去：同時執行兩份測試時存的是同一個檔案，後來的會因為檔案正在用而失敗
+        using var png = new MemoryStream();
+        picture.Save(png, PngBitmapEncoderOptions.Default);
+        AtomicFile.Write(Path.Combine(Root, "artifacts", "looks", file), png.ToArray());
+    }
 
     private static string FindRoot()
     {
