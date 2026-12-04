@@ -64,6 +64,6 @@ Console.WriteLine(settings.Toggle("sound")); // True
 
 - **隱藏的欄位不檢查。** `VisibleWhen` 的條件不成立時，欄位看不到，必填也不會報問題。
 - **沒有「數字」這一種。** 要限制範圍就自己檢查，再把 `FieldProblem` 加進 `FormRules.Check` 的結果。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/SampleSettings.cs)的門檻就是這樣做。
-- **執行時才取得的選項不檢查。** `LoadsChoices` 是 true 的單選，`FormRules` 不知道有哪些選項。
+- **有些選項不檢查。** 單選的 `LoadsChoices` 是 true 時，以及所有的多選，`FormRules` 不檢查選的值在不在選項裡。
 - **先檢查再讀。** `FieldValues.Url` 和 `List` 遇到不對的內容會丟例外。
 - `FieldValues` 的 `ToString()` 只有欄位數量，不含值，所以不小心寫進 log 也不會洩漏設定。

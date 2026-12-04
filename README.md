@@ -4,7 +4,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 > **還沒有發布到 nuget.org。** 現在要用的話，先照[用自己打包的套件](#用自己打包的套件)做。
 >
-> 目前是 0.1.0，介面還可能改變。只在 Windows 11 上執行過，macOS 還沒有人試過。
+> 目前是 0.1.0，介面還可能改變。只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。
 
 ## 要用哪一個
 
@@ -13,13 +13,21 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 你要做的事 | 安裝 |
 |---|---|
 | 存設定檔，寫到一半當機也不會壞 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
-| 讓背景工作斷線後自動重試，關閉時確實停下來 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
-| 加密檔案、寫 log、載入插件 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
-| 用一份清單描述設定欄位，並檢查填得對不對 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
+| 讓背景工作失敗後自動重試 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 加密檔案 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 寫 log | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 載入插件 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 用一份清單描述設定欄位 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
+| 檢查使用者填的設定對不對 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
 | 把密碼存在 Windows 認證管理員 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
-| 開機自動啟動、同時只執行一個、電腦醒來時通知 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
-| 在 Avalonia 程式裡換風格和深淺色 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
-| 從欄位清單產生設定表單、跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 登入 Windows 時自動啟動 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 讓程式同時只執行一個 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 電腦醒來或網路恢復時收到通知 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 在 Avalonia 程式裡換外觀 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 從欄位清單產生設定表單 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 畫有數字的常駐圖示 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 請使用者選檔案 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 
 [Avalonia](https://avaloniaui.net/) 是畫視窗的函式庫，Windows 和 macOS 用同一份程式碼。沒有畫面的程式只裝 `DeskKit.Core` 就好，不會帶進 Avalonia。
 
@@ -79,15 +87,19 @@ dotnet run --project samples/DeskKitSample
 
 第一次編譯會重新下載 Avalonia，要等幾分鐘。
 
-| 檔案 | 示範什麼 |
-|---|---|
-| `Program.cs` | 同時只執行一個，並打開系統通知 |
-| `App.axaml.cs` | 啟動時建立東西的順序，以及關閉時先等背景工作停下來 |
-| `DiskCheck.cs` | 背景工作怎麼寫，哪些錯誤要重試 |
-| `SampleSettings.cs` | 設定欄位、檢查，以及存檔的型別 |
-| `MainWindow.axaml.cs` | 表單、存檔、換外觀，以及通知跳不出來時怎麼告訴使用者 |
+每個檔案示範的事：
 
-範例的設定存在使用者的 local application data 底下的 `DeskKitSample` 資料夾，Windows 是 `%LOCALAPPDATA%\DeskKitSample`。不要了可以直接刪掉。
+- `Program.cs`：讓程式同時只執行一個，並打開系統通知。
+- `App.axaml.cs`：啟動時建立東西的順序、讀不到設定檔時怎麼辦，以及關閉時先等背景工作停下來。
+- `DiskCheck.cs`：背景工作怎麼寫，哪些錯誤要重試。
+- `SampleSettings.cs`：設定有哪些欄位、怎麼檢查，以及存檔的型別。
+- `MainWindow.axaml.cs`：表單、存檔、換外觀，以及通知跳不出來時怎麼告訴使用者。
+
+執行範例會在你的電腦留下這些東西，不要了可以刪掉：
+
+- 設定檔，Windows 上在 `%LOCALAPPDATA%\DeskKitSample`。
+- Windows 要有登記才能跳通知，登記在 registry 的 `HKCU\Software\Classes\AppUserModelId\DeskKit.Sample`。
+- Windows 自己也會記下這支程式的通知設定，在 `HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\DeskKit.Sample`。
 
 ## 編譯和測試
 
@@ -96,18 +108,22 @@ dotnet build DeskKit.slnx
 dotnet test --solution DeskKit.slnx
 ```
 
+要裝 .NET 10 的 SDK，只有 .NET 11 的不行。`global.json` 指定用 10.0，大家和 CI 用的版本才會一樣。
+
 要改 DeskKit 的話，先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 支援的系統
 
-| 套件 | Windows 10 22H2 以上、Windows 11（64 位元） | macOS 14 以上 |
-|---|---|---|
-| `DeskKit.Forms`、`DeskKit.Core`、`DeskKit.UI` | 支援 | 目標是支援，還沒有試過 |
-| `DeskKit.Platform` | 支援 | 還沒有做，會丟 `PlatformNotSupportedException` |
+Windows 都是指 64 位元。
+
+| 套件 | Windows 11 | Windows 10 22H2 以上 | macOS 14 以上 |
+|---|---|---|---|
+| `DeskKit.Forms`、`DeskKit.Core`、`DeskKit.UI` | 執行過 | 目標是支援，還沒有試過 | 目標是支援，還沒有試過 |
+| `DeskKit.Platform` | 執行過 | 目標是支援，還沒有試過 | 還沒有做，會丟 `PlatformNotSupportedException` |
 
 ## 目前的限制
 
-- 還沒有在 macOS 上執行過任何一個套件。
+- 只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。
 - `DeskKit.Platform` 只有 Windows。其他系統會丟例外，不會假裝成功。
 - 插件不能帶原生 DLL，也就是不是 .NET 寫的 DLL。
 - 畫面不會跟著 Windows 的「文字大小」設定變，因為 Avalonia 12.2.1 不支援。螢幕的縮放比例有效。

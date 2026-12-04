@@ -9,6 +9,7 @@ public class EncryptNotes : ReadmeExample
 {
     private void Run()
     {
+        #region README
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "notes.bin");
 
         // 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
@@ -28,6 +29,7 @@ public class EncryptNotes : ReadmeExample
         }
 
         notes.Write(Encoding.UTF8.GetBytes("今天的筆記"));
+        #endregion
     }
 
     [Fact]

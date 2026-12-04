@@ -10,6 +10,7 @@ internal static class StartOnce
 {
     public static void Example()
     {
+        #region README
         if (!OperatingSystem.IsWindows())
         {
             Console.WriteLine("目前只支援 Windows");
@@ -38,5 +39,6 @@ internal static class StartOnce
 
         Console.WriteLine("按 Enter 結束");
         Console.ReadLine();
+        #endregion
     }
 }

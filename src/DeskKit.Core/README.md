@@ -16,7 +16,7 @@ dotnet add package DeskKit.Core
 |---|---|
 | 存程式的設定 | `JsonStore<T>` |
 | 存任何檔案，而且寫到一半當機時舊的還在 | `AtomicFile` |
-| 存別人看不懂也改不了的檔案 | `EncryptedFile` |
+| 存別人看不懂的檔案，被改過也會發現 | `EncryptedFile` |
 | 寫 log | `FileLog` |
 | 讓背景工作一直活著 | `Supervisor` |
 | 載入別人寫的功能 | `PluginLoader<T>` |
@@ -43,11 +43,21 @@ sealed record Settings(string Name, int Starts);
 ```
 
 - `JsonStore` 用 `AtomicFile` 存檔：先寫到旁邊的暫存檔，確定寫進磁碟，再換掉原本的檔案。當機或斷電之後，讀到的是完整的舊內容或新內容。
-- 設定檔壞掉時，`JsonStore` 把檔案改名成 `settings.broken.json` 留著，用預設值繼續。記得告訴使用者，不然他只會看到設定不見了。
+- 設定檔壞掉時，`JsonStore` 把檔案改名成 `settings.broken.json` 留著，用預設值繼續。只留最近一次壞掉的。記得告訴使用者，不然他只會看到設定不見了。
 - 新版程式多了欄位，舊的設定檔照樣讀得進來，缺的欄位用預設值。
 - 密碼不要放進設定檔，用下面的 `ISecretStore`。
-- `FileLog` 每天一個檔案，預設保留 7 天。內容裡的換行會變成 `⏎`，所以別人不能靠換行假造另一筆紀錄。
-- `FileLog` 寫不進去的時候不會丟例外，會改寫到 `Trace`。
+- `FileLog` 每天一個檔案，預設留下今天和前 7 天的。內容裡的換行會變成 `⏎`，所以別人不能靠換行假造另一筆紀錄。
+
+**`FileLog` 寫不進去的時候不會丟例外**，會改寫到 `Trace`。**`JsonStore` 會丟例外，要自己接住：**
+
+| 什麼時候 | 丟什麼 | 這時候的狀況 |
+|---|---|---|
+| 建立的時候讀不到檔案，或壞掉的檔案改不了名 | `IOException` 或 `UnauthorizedAccessException` | 檔案沒有變 |
+| `Update` 的時候寫不進去 | `IOException` 或 `UnauthorizedAccessException` | 檔案和 `Current` 都沒有變 |
+
+最常見的原因是別的程式正開著設定檔。建立的時候丟例外的話，告訴使用者原因，不要改用預設值繼續執行，不然下次存檔會蓋掉他原本的設定。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)有示範。
+
+其他例外代表程式要改，例如設定的型別沒辦法從 JSON 讀回來。
 
 ## 背景工作
 
@@ -62,7 +72,7 @@ var options = new SupervisorOptions
     {
         IOException => FailureKind.Retry, // 暫時的問題，等一下再試，不限次數
         UnauthorizedAccessException => FailureKind.GiveUp, // 再試也沒用，停下來等人處理
-        _ => FailureKind.Crash, // 沒有想到的錯誤，連續 5 次就停下來
+        _ => FailureKind.Crash, // 沒有想到的錯誤，等一下再試，當掉 5 次就停下來
     },
 };
 var supervisor = new Supervisor(ReadStatusAsync, options, TimeProvider.System);
@@ -96,19 +106,27 @@ async Task ReadStatusAsync(IWorkSignal signal, CancellationToken stopping)
 | `Running` | 正常運作 | 工作失敗 |
 | `Waiting` | 失敗了，等一下會再試 | 時間到，或呼叫 `RetryNow()` 馬上試 |
 | `GaveUp` | 失敗了，再試也沒用 | 呼叫 `Start()` 重新開始 |
-| `Crashed` | 連續當掉太多次 | 呼叫 `Start()` 重新開始 |
+| `Crashed` | 當掉太多次 | 呼叫 `Start()` 重新開始 |
 | `Stopped` | 還沒開始，或已經要求停止 | 呼叫 `Start()` |
+
+在任何狀態呼叫 `StopAsync()`，都會變成 `Stopped`。
+
+**當掉 5 次就會停下來，不會自己恢復。** 次數不會因為工作成功一次就歸零，要在 `Running` 待滿 10 分鐘才會。例如工作每次都正常執行 9 分鐘才當掉，第五次當掉就停了。
+
+- 預期會發生的錯誤，例如斷線，要在 `Classify` 判斷成 `Retry`。這種失敗不算次數，會一直重試。
+- 次數和時間可以用 `MaxCrashes` 和 `HealthyAfter` 改。
+- 變成 `Crashed` 的時候要告訴使用者，或自己決定什麼時候再呼叫 `Start()`。
 
 **工作要做到的事：**
 
 - 一直執行，直到收到的 `CancellationToken` 取消。自己提早結束算當掉。
 - 把 token 傳給每個會等的呼叫，例如網路、檔案和 `Task.Delay`。`Supervisor` 沒辦法強制結束不理會 token 的工作。
-- 開始正常運作時呼叫 `ReportRunning()`。不呼叫的話，每次失敗都會越等越久。
+- 開始正常運作時呼叫 `ReportRunning()`。不呼叫的話，每次失敗都會越等越久，最久等 5 分鐘。
 
 **`StopAsync` 保證的事：**
 
 - 完成的時候，工作已經結束，或是等滿 `StopTimeout` 而被放棄。
-- 完成之後，不會再開始呼叫 `StateChanged` 的 handler。
+- 完成之後，不會再開始呼叫 `StateChanged` 的 handler。又呼叫 `Start()` 的話，新的工作會照常通知。
 - 工作丟的例外不會從 `StopAsync` 丟出來。
 
 被放棄的工作可能還在背景跑，只是不再理會它回報的事。所以 token 一定要處理。
@@ -117,6 +135,7 @@ async Task ReadStatusAsync(IWorkSignal signal, CancellationToken stopping)
 
 - 不要在工作裡面 `await` 自己的 `StopAsync`，會等到時限。要從裡面停下來，就丟一個會判斷成 `GiveUp` 的例外。
 - `StateChanged` 在背景執行緒觸發。要更新畫面，用 `Dispatcher.UIThread.Post` 這種不等的方式。用會等的 `Invoke`，關閉程式時可能和畫面執行緒互等到時限。
+- `StateChanged` 的 handler 丟例外，預設會讓程式結束。不想這樣的話，設定 `HandlerFailed`。
 
 ## 加密的檔案
 
@@ -147,15 +166,20 @@ catch (CryptographicException)
 notes.Write(Encoding.UTF8.GetBytes("今天的筆記"));
 ```
 
-這個範例每次執行都會換一把金鑰，所以第二次會印出「以前的筆記打不開了」。真的程式也會遇到，因為使用者可以刪掉密碼庫裡的金鑰。金鑰不見就救不回來，所以只能拿來存可以重新取得的資料。
+這個範例每次執行都會換一把金鑰，所以第二次會印出「以前的筆記打不開了」。真的程式也會遇到，因為使用者可以刪掉密碼庫裡的金鑰。金鑰不見，檔案就救不回來，所以不要只把唯一的一份資料存在這裡。
 
 `EncryptedFile` 用 AES-GCM，這種加密方式會同時檢查內容有沒有被改過。改掉一個 byte 就會丟例外，不會回傳錯的內容。
+
+密碼庫裡有金鑰但格式不對時，`SecretKey.GetOrCreate` 會丟 `CryptographicException`，不會自動換一把新的。
 
 ## 插件
 
 插件是放在資料夾裡的 DLL，主程式執行時才載入。主程式和插件先約定一個介面，放在自己的專案，兩邊都參考：
 
 ```csharp
+namespace Contract;
+
+// 主程式和插件之間的約定
 public interface IGreeter
 {
     string Greet();
@@ -170,20 +194,44 @@ using DeskKit.Core.Plugins;
 
 var plugins = new PluginLoader<IGreeter>().LoadAll(Path.Combine(AppContext.BaseDirectory, "plugins"));
 foreach (var (folder, greeter, error) in plugins)
-    Console.WriteLine(greeter is null ? error!.Message : $"{folder}：{greeter.Greet()}");
+{
+    if (greeter is null)
+    {
+        Console.WriteLine(error!.Message); // 寫了是哪個資料夾、哪裡有問題
+        continue;
+    }
+
+    try
+    {
+        Console.WriteLine($"{folder}：{greeter.Greet()}");
+    }
+    catch (Exception ex)
+    {
+        // 插件可能丟任何例外，一個插件壞掉不能讓整支程式結束
+        Console.WriteLine($"{folder} 執行失敗：{ex.Message}");
+    }
+}
 ```
 
-每個插件一個資料夾，主檔和資料夾同名：
+插件是一般的 class library 專案，參考約定的專案，裡面剛好有一個實作 `IGreeter` 的公開類別，可以不帶參數建立。每個插件一個資料夾，主檔和資料夾同名：
 
 ```text
 plugins/
   Hello/
-    Hello.dll          裡面有一個實作 IGreeter 的公開類別，可以不帶參數建立
+    Hello.dll
     Hello.deps.json
     OtherLibrary.dll   插件自己用的函式庫，兩個插件可以用不同版本
 ```
 
-一個插件載入失敗不影響其他插件，原因在 `Error`，訊息可以直接給使用者看。
+**用 `dotnet publish` 產生插件的資料夾，不要複製 `dotnet build` 的輸出：**
+
+```bash
+dotnet publish Hello -c Release -o 主程式的資料夾/plugins/Hello
+```
+
+class library 編譯的時候，不會把 NuGet 套件的 DLL 複製到輸出資料夾，`publish` 才會全部放在一起。少了 DLL 的插件，`LoadAll` 看不出來，會當作載入成功，第一次用到那個 DLL 才丟 `FileNotFoundException`。所以範例呼叫插件的時候也要接住例外。
+
+一個插件載入失敗不影響其他插件，原因在 `Error`。訊息是寫給人看的，後半段可能是插件自己的文字，所以放到畫面上之前先經過 `DisplayText.Clean`。
 
 **插件能做主程式能做的任何事，包含讀密碼和刪檔案。** `PluginLoader` 只分開函式庫的版本，擋不住惡意的插件。只能載入你確認過來源的插件。
 
@@ -203,6 +251,6 @@ Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
 
 ## 其他規定
 
-- 每個公開的類別都有寫能不能從多個執行緒使用，看 IDE 顯示的說明。
+- 能不能從多個執行緒使用，寫在類別的說明，IDE 會顯示。
 - `Toast`、`IToastService` 和 `Appearance` 放在這裡，沒有畫面的程式碼才能要求跳通知和存外觀。實際做事的類別在 DeskKit.UI。
-- 還沒有在 macOS 上執行過。
+- 只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。

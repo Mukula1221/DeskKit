@@ -25,11 +25,11 @@
 - 超出這張表，`Architecture.Tests` 會失敗。真的需要新的套件，先開 issue 討論。
 - 套件版本寫在 `Directory.Packages.props`，只能用固定的版本，不能寫 `1.*`。
 - 只從 nuget.org 下載。任何一個套件有已知漏洞，編譯就會失敗。
-- 升級 Avalonia 之後測試失敗，訊息提到 `AvaloniaStats` 的話，是它送統計的步驟改名了。照訊息改 `Directory.Build.targets`。
+- 升級 Avalonia 之後 `BuildStatisticsTests` 失敗的話，是 Avalonia 在編譯時送統計的步驟改名了，或多了一個。照失敗訊息裡的名稱，在 `Directory.Build.targets` 加上同名的空 target。
 
 ## 編譯和測試
 
-需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。`global.json` 指定用 10.0，只裝 .NET 11 的不行，大家和 CI 用的版本才會一樣。
 
 ```bash
 dotnet build DeskKit.slnx
@@ -43,13 +43,13 @@ dotnet test --project tests/DeskKit.Core.Tests
 dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 ```
 
-| 測試專案 | 檢查什麼 |
-|---|---|
-| `Architecture.Tests` | 依賴規則、文件的範例、打包好的套件 |
-| `DeskKit.Forms.Tests` | 欄位和檢查規則 |
-| `DeskKit.Core.Tests` | 存檔、log、背景工作、插件 |
-| `DeskKit.Platform.Tests` | Windows 的功能，會用到真正的認證管理員和 registry |
-| `DeskKit.UI.Tests` | 畫面，不會真的打開視窗 |
+每個測試專案檢查的事：
+
+- `Architecture.Tests`：依賴規則、文件的範例，以及打包好的套件。
+- `DeskKit.Forms.Tests`：欄位和檢查規則。
+- `DeskKit.Core.Tests`：存檔、log、背景工作和插件。
+- `DeskKit.Platform.Tests`：Windows 的功能。會用到真正的認證管理員和 registry。
+- `DeskKit.UI.Tests`：畫面。不會真的打開視窗。
 
 `tests/TestPlugins` 是測試用的假插件，不是測試。
 
@@ -57,7 +57,7 @@ dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 
 - 檢查其他作業系統的測試。
 - 檢查檔案連結的測試，在 Windows 上需要打開「開發人員模式」，或用系統管理員執行。CI 上不會略過，沒有權限就算失敗。
-- 檢查資料夾權限的測試，從 Git Bash 執行會略過。改用 PowerShell 就會執行。
+- 檢查資料夾權限的測試，從 Git Bash 執行可能會略過，因為那樣啟動的程式可以不受權限限制。改用 PowerShell 執行。
 - `PackedPackages_AreReadyToPublish`，打包之後才要執行，看下面的發布步驟。
 
 測試要動到 registry、認證管理員或有名稱的系統物件時，用隨機的名稱，而且失敗時也要清乾淨。
@@ -71,7 +71,7 @@ dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 - 時間一律透過 `TimeProvider`，測試才能自己控制時間。
 - 密碼不能出現在 `ToString()`、例外訊息和 log。
 - 呼叫 Windows 的函式要加 `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`。
-- 警告會讓編譯失敗，不要關掉警告，改掉原因。
+- C# 的警告會讓編譯失敗。XAML 的警告不會，但是也要改掉。不要關掉警告，改掉原因。
 
 ## 發現 bug 的時候，先寫測試
 
@@ -90,11 +90,14 @@ dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 
 ## 文件裡的程式碼
 
-README 的 C# 和 XAML 都要編譯過，`Architecture.Tests` 的 `ReadmeTests` 會檢查。
+README 裡標成 `csharp` 和 `xml` 的程式碼，都要是編譯過的，`Architecture.Tests` 的 `ReadmeTests` 會檢查。
 
-1. 先改真正的程式碼：測試專案的 `ReadmeExamples` 資料夾，或 `samples/DeskKitSample`。
-2. 再抄進 README。縮排和空白行可以不一樣，其他要一模一樣。
-3. 區塊的語言只能寫 `csharp`、`xml`、`bash` 或 `text`。
+1. 先改真正的程式碼，再抄進 README。縮排和空白行可以不一樣，其他要一模一樣。
+2. 從測試專案的 `ReadmeExamples` 抄，要抄完整的範例：所有的 `using`，加上每一段 `#region README`。沒有這種區段就抄整個檔案。
+3. 從 `samples/DeskKitSample` 抄，可以只抄連續的幾行，但是要抄到一句結束。
+4. 程式碼前後各放一行三個反引號，開頭那行接著寫 `csharp`、`xml`、`bash` 或 `text`。Markdown 還有其他寫法，測試會擋下來。
+
+`bash` 和 `text` 的內容不會檢查，所以不要把 C# 標成這兩種。
 
 文件用繁體中文。先講結論，句子短一點。技術名詞保留英文，不常見的第一次出現時解釋一下。
 
@@ -129,7 +132,14 @@ README 的 C# 和 XAML 都要編譯過，`Architecture.Tests` 的 `ReadmeTests` 
    dotnet test --project tests/Architecture.Tests --explicit on --filter-method "*PackedPackages*"
    ```
 
-   會檢查每個檔案裡有沒有你的帳號名稱、家目錄和 repo 的路徑，也會檢查授權、README、用途、repo 網址和依賴。帳號剛好是常見的英文字時會誤報，看訊息列出的檔案再判斷。
+   會檢查這些事：
+   - 每個檔案裡有沒有你的帳號名稱、家目錄和 repo 的路徑，包含短檔名（例如 `PROGRA~1`）和 Git Bash 的寫法。
+   - 每個檔案裡有沒有任何人的家目錄，也就是 `C:\Users\`、`/Users/` 或 `/home/` 底下的路徑。
+   - 授權、README、用途、repo 網址和依賴對不對。
+
+   會誤報的情況：帳號剛好是常見的英文字，或文件裡有 `https://example.com/users/1` 這種網址。看訊息列出的檔案再判斷。
+
+   **檢查不到的：套件裡壓縮過的內容**，例如圖片或另一個壓縮檔。要放這種檔案進套件，先自己打開看過。
 
 5. 編譯並執行範例，確認套件真的能用：
 

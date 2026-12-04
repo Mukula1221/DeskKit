@@ -30,7 +30,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 
 再替每個視窗建立一個 `LookManager`，用 `Apply` 換外觀。有兩個視窗就建立兩個。
 
-**`LookManager` 一定要在 `InitializeComponent()` 之後建立。** 載入視窗的 XAML 會換掉視窗的資源，先建立的話顏色會不見，而且沒有錯誤訊息。下面的表單範例有示範。
+**`LookManager` 一定要在 `InitializeComponent()` 之後建立。** 載入 XAML 可能會換掉視窗的資源，先建立的話顏色會跟著不見，而且沒有錯誤訊息。下面的表單範例有示範。
 
 可以選的外觀：
 
@@ -89,6 +89,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 `SettingsWindow.axaml.cs`：
 
 ```csharp
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using DeskKit.Core.Look;
@@ -120,9 +121,16 @@ internal sealed partial class SettingsWindow : Window
         _settings = settings;
         _secrets = secrets;
 
-        // 一定要在 InitializeComponent 之後，不然顏色會不見，而且沒有錯誤訊息
+        // 一定要在 InitializeComponent 之後，不然顏色可能會不見，而且沒有錯誤訊息
         new LookManager(this).Apply(settings.Current.Look);
         ShowSavedSettings();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // 沒有儲存就關掉視窗，輸入過的密碼也要清掉，不然會留在記憶體裡
+        ((FormModel)DataContext!).ForgetTypedSecrets();
+        base.OnClosed(e);
     }
 
     // FormView 沒有自己的 DataContext，所以會用視窗的
@@ -130,7 +138,17 @@ internal sealed partial class SettingsWindow : Window
         DataContext = new FormModel(Fields, _settings.Current.Values, hasSavedSecret: HasSavedSecret, loadChoices: LoadChoicesAsync);
 
     // 表單只需要知道有沒有存過，不會拿到密碼
-    private bool HasSavedSecret(string field) => _secrets.Read(field) is not null;
+    private bool HasSavedSecret(string field)
+    {
+        try
+        {
+            return _secrets.Read(field) is not null;
+        }
+        catch (Win32Exception)
+        {
+            return false; // Windows 認證管理員讀不到，當作沒有存過，請使用者重新輸入
+        }
+    }
 
     // 使用者按「載入清單」時呼叫。丟例外的話，訊息會顯示在欄位下面
     private async Task<IReadOnlyList<FieldChoice>> LoadChoicesAsync(string field, CancellationToken cancelled)
@@ -145,22 +163,43 @@ internal sealed partial class SettingsWindow : Window
 
         // 這次有輸入密碼，或以前存過，都算有填
         var problems = FormRules.Check(Fields, form.Values, field => form.TypedSecrets.ContainsKey(field) || HasSavedSecret(field));
+        if (problems.Count == 0 && Save(form) is { } reason)
+            problems = [new FieldProblem("", $"沒有全部存好。{reason}")];
+
         form.ShowProblems(problems);
         if (problems.Count > 0)
             return;
-
-        _settings.Update(old => old with { Values = form.Values });
-        foreach (var (field, secret) in form.TypedSecrets)
-            _secrets.Write(field, secret);
 
         // 存好之後：先清掉輸入過的密碼，再用存好的值建立新的表單，HasChanges 才會變回 false
         form.ForgetTypedSecrets();
         ShowSavedSettings();
     }
 
+    // 全部存好就回傳 null，不然回傳給使用者看的原因
+    private string? Save(FormModel form)
+    {
+        try
+        {
+            // 先存密碼。密碼太長的話，再按幾次儲存都一樣，要在改到設定之前就停下來。
+            // 設定寫不進去，通常是別的程式暫時開著檔案，再按一次儲存就好
+            foreach (var (field, secret) in form.TypedSecrets)
+                _secrets.Write(field, secret);
+
+            _settings.Update(old => old with { Values = form.Values });
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return "內容太長，或有不能存的字元。"; // 不顯示例外的訊息，畫面上才不可能出現密碼
+        }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return error.Message;
+        }
+    }
+
     private void OnDiscardClick(object? sender, RoutedEventArgs e)
     {
-        // 放棄修改也要清掉，不然輸入過的密碼會留在記憶體裡
         ((FormModel)DataContext!).ForgetTypedSecrets();
         ShowSavedSettings();
     }
@@ -171,13 +210,16 @@ internal sealed partial class SettingsWindow : Window
 
 `FormModel` 的兩個函式：
 
-| 參數 | 做什麼 | 用不到的時候 |
+| 參數 | 做什麼 | 沒有這種欄位的時候給 |
 |---|---|---|
-| `hasSavedSecret` | 告訴表單某個密碼欄位有沒有存過 | 沒有密碼欄位就給 `_ => false` |
-| `loadChoices` | 取得 `LoadsChoices` 欄位的選項 | 沒有這種欄位就不會呼叫 |
+| `hasSavedSecret` | 告訴表單某個密碼欄位有沒有存過 | `_ => false` |
+| `loadChoices` | 取得 `LoadsChoices` 欄位的選項 | `(_, _) => throw new NotSupportedException()`，不會被呼叫 |
 
 - **存好之後**，呼叫 `ForgetTypedSecrets()`，再建立新的 `FormModel`。`HasChanges` 是和建立的時候比，不換的話儲存按鈕會一直可以按。
-- **放棄修改或關掉表單時**，也要呼叫 `ForgetTypedSecrets()`。
+- **放棄修改或關掉視窗時**，也要呼叫 `ForgetTypedSecrets()`。
+- **存檔可能失敗**，要接住例外並告訴使用者，不然程式會結束。例如別的程式正開著設定檔，或密碼超過 Windows 的上限。
+- **先存密碼，再存設定。** 密碼不能存的話，設定還沒有動到，使用者改好再存就好。設定寫不進去的話，新的密碼已經存了，設定還是舊的，所以畫面要留著使用者填的內容，讓他再按一次儲存。
+- **存密碼失敗時，不要顯示 `ArgumentException` 的訊息。** 自己寫一句說明，畫面上才不可能出現密碼。
 - 密碼不會放進 `Values`，只有這次輸入的在 `TypedSecrets`。使用者沒有輸入，代表沿用以前存的。
 - 密碼欄位不能複製、不能復原，也不經過輸入法。
 - 表單自己不會捲動，通常放進 `ScrollViewer`。
@@ -236,6 +278,8 @@ internal sealed partial class SettingsWindow : Window
 | 程式正常結束了 | 沒有反應，也不會啟動程式 |
 | 程式當掉了 | Windows 會啟動程式，再觸發 `Clicked` |
 
+`Id` 超過 200 個字的通知例外，重新啟動之後去點不會觸發 `Clicked`。
+
 上次留下的通知不能用 `Withdraw` 收回，而且會被這次跳的一則一則取代。所以重要的內容要在程式裡也看得到。不想留下舊的，就像上面一樣把 `ClearOnAppClose` 設成 true，程式正常結束時會全部清掉。
 
 ## 關閉程式
@@ -265,7 +309,7 @@ desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
 **畫面**
 
 - 不會跟著 Windows 的「文字大小」設定變，因為 Avalonia 12.2.1 不支援。螢幕的縮放比例有效。
-- 還沒有在 macOS 上執行過。macOS 上的程式要包成 `.app`，系統通知才能用，不然 `ToastService.IsAvailable` 是 false。
+- 只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。macOS 上的程式要包成 `.app`，系統通知才能用，不然 `ToastService.IsAvailable` 是 false。
 
 **編譯**
 

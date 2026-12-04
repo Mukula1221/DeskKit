@@ -6,13 +6,14 @@ public class KeepWorking : ReadmeExample
 {
     private async Task RunAsync()
     {
+        #region README
         var options = new SupervisorOptions
         {
             Classify = error => error switch
             {
                 IOException => FailureKind.Retry, // 暫時的問題，等一下再試，不限次數
                 UnauthorizedAccessException => FailureKind.GiveUp, // 再試也沒用，停下來等人處理
-                _ => FailureKind.Crash, // 沒有想到的錯誤，連續 5 次就停下來
+                _ => FailureKind.Crash, // 沒有想到的錯誤，等一下再試，當掉 5 次就停下來
             },
         };
         var supervisor = new Supervisor(ReadStatusAsync, options, TimeProvider.System);
@@ -36,6 +37,7 @@ public class KeepWorking : ReadmeExample
                 await Task.Delay(TimeSpan.FromSeconds(5), TimeProvider.System, stopping);
             }
         }
+        #endregion
     }
 
     [Fact]

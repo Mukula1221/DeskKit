@@ -4,6 +4,9 @@ namespace DeskKit.Core.Secrets;
 /// 保管密碼和 token 的地方。程式只能把密碼放在這裡，不能放進設定檔、log 或例外訊息。
 /// 實作要能從多個執行緒呼叫。
 /// </summary>
+/// <remarks>
+/// 保管的地方不能用，或不接受密碼的內容時，實作可以丟這裡沒有列出的例外。要寫在實作的說明，而且例外訊息不能有密碼。
+/// </remarks>
 public interface ISecretStore
 {
     /// <summary>讀出密碼。</summary>

@@ -2,7 +2,7 @@
 
 桌面程式要用的作業系統功能：把密碼存在 Windows 認證管理員、開機自動啟動、同時只執行一個，以及電腦醒來或網路恢復時通知。
 
-**目前只支援 Windows。** 在其他系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。
+**目前只支援 Windows。** 在其他系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。只在 Windows 11 上執行過，Windows 10 還沒有試過。
 
 ## 安裝
 
@@ -49,7 +49,7 @@ Console.WriteLine("按 Enter 結束");
 Console.ReadLine();
 ```
 
-範例存的密碼在「認證管理員」的「Windows 認證」，名稱是 `MyApp/password`，試完可以在那裡刪掉。
+範例存的密碼在控制台的「認證管理員」，「Windows 認證」裡的「一般認證」，名稱是 `MyApp/password`。試完可以在那裡刪掉。
 
 ## 密碼和金鑰可能不見
 
@@ -70,22 +70,28 @@ Console.ReadLine();
 
 - 同一個 Windows 帳號執行的其他程式也讀得到，擋不住惡意程式。
 - 名稱不分大小寫，`Password` 和 `password` 是同一筆。
-- 一筆最多 2560 bytes（UTF-8）。
+- 一筆最多 2560 bytes（UTF-8），超過的話 `Write` 丟 `ArgumentException`，原本存的不變。
+- Windows 沒辦法讀寫的時候，丟 `Win32Exception`。
 - 不要用認證管理員的畫面改密碼，格式不一樣，讀回來會是錯的。
 
 **`WindowsStartup`（開機自動啟動）**
 
 - 只影響目前的 Windows 帳號，不需要系統管理員權限。
-- 要給完整路徑。程式換過位置的話，再呼叫一次 `Set(true)`。
 - 使用者可以在工作管理員停用，`IsEnabled` 會看得出來。
+- 要給完整路徑。`IsEnabled` 只看有沒有設定，不看路徑對不對。程式換過位置的話，要呼叫 `Set(true)` 寫入新的路徑。
+- **`Set(true)` 也會解除使用者在工作管理員的停用。** 所以更新路徑之前先看 `IsEnabled`，是 true 才呼叫，不要每次啟動都呼叫。
+- 路徑加上參數超過 260 個字元時，`Set(true)` 丟 `InvalidOperationException`。
 
 **`SingleInstance`（同時只執行一個）**
 
 - 「同時」是指同一次登入 Windows。遠端桌面和坐在電腦前面是兩次登入，可以各執行一個。
 - 收到通知的 callback 在背景執行緒，可能早於視窗建立。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)的 `ShowWindow` 有處理。
+- 在同一次登入裡，有人用另一個帳號執行了同一支程式，`TryStart` 會丟 `UnauthorizedAccessException`。
 
 **`WakeMonitor`（電腦醒來或網路恢復）**
 
 - 事情發生 5 秒後才通知，因為電腦剛醒來時網路通常還沒好。
 - 有些情況 Windows 不會通知電腦醒來了，所以程式自己的定時重試不能拿掉。
 - 用完一定要 `Dispose`，不然會一直留在記憶體裡。
+- **`CameBack` 的 handler 要更新畫面，用 `Dispatcher.UIThread.Post`，不要用會等的 `Invoke`。** `Dispose` 會等正在執行的 handler。畫面執行緒在等 `Dispose`，handler 又在等畫面執行緒，就會互相等到永遠，沒有時限。
+- `CameBack` 的 handler 丟例外，預設會讓程式結束。

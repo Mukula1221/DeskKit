@@ -6,6 +6,7 @@ public class SaveSettings : ReadmeExample
 {
     private void Run()
     {
+        #region README
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp");
         var log = new FileLog(Path.Combine(folder, "logs"), TimeProvider.System);
         var settings = new JsonStore<Settings>(Path.Combine(folder, "settings.json"), new Settings("小明", 0));
@@ -15,9 +16,12 @@ public class SaveSettings : ReadmeExample
 
         settings.Update(old => old with { Starts = old.Starts + 1 });
         Console.WriteLine($"{settings.Current.Name}，這是第 {settings.Current.Starts} 次啟動");
+        #endregion
     }
 
+    #region README
     sealed record Settings(string Name, int Starts);
+    #endregion
 
     [Fact]
     public void Example_KeepsTheSettings_AndLogsABrokenFile()

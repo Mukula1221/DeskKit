@@ -14,6 +14,7 @@ public class CheckSettings
     [Fact]
     public void Example()
     {
+        #region README
         SettingField[] fields =
         [
             new("server", "伺服器網址", FieldKind.Url) { IsRequired = true },
@@ -42,6 +43,7 @@ public class CheckSettings
         var settings = new FieldValues(values, readSecret: key => null);
         Console.WriteLine(settings.Url("server").Host); // example.com
         Console.WriteLine(settings.Toggle("sound")); // True
+        #endregion
 
         Assert.Equal(["server：只接受 https 開頭的網址", "volume：必填", "example.com", "True"], _printed);
     }
