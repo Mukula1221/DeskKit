@@ -9,6 +9,7 @@ namespace DeskKit.Core.Storage;
 /// <summary>
 /// 把紀錄寫進資料夾裡每天一個的 log 檔（<c>yyyy-MM-dd.log</c>），一筆紀錄一行，並刪掉太舊的檔案。
 /// 寫不進去時改寫到 <see cref="Trace"/>，不會丟例外，因為 log 失敗不該讓程式跟著壞掉。
+/// 程式自己加的 <see cref="TraceListener"/> 丟的例外不會被接住。
 /// 可以從多個執行緒使用。一個資料夾只用一個 <see cref="FileLog"/>，兩個剛好同時寫的話，有一個會寫不進去。
 /// </summary>
 /// <remarks>

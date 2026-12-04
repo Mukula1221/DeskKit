@@ -163,7 +163,8 @@ nuget.org 上的名稱是先到先得。先公開 repo 的話，別人可以搶�
 2. 把四個套件都發布到 nuget.org。發布之後，從 nuget.org 的網頁確認擁有者是自己。
 3. 改這些地方，改完再跑一次 `Architecture.Tests`：
    - `README.md` 最上面的提醒，拿掉「nuget.org 上現在沒有 DeskKit 的套件」。
-   - `README.md` 的「安裝」，加上從 nuget.org 安裝的指令。自己打包的方法留著，改 DeskKit 的人會用到。
+   - `README.md` 的「安裝」，加上從 nuget.org 安裝的指令，並拿掉「現在只有一種方法」。
+   - `README.md` 的「用自己打包的套件」留著，改 DeskKit 的人會用到。拿掉「可能裝到別人放的」和「不要改成從 nuget.org 安裝」這兩句。
    - `CHANGELOG.md` 的「還沒有發布」，換成日期。
 4. 最後才公開 repo 和告訴別人。
 

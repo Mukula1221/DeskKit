@@ -22,12 +22,15 @@ internal static class StartOnce
         if (instance is null)
             return;
 
+        // 名稱要包含伺服器。只叫 password 的話，設定裡的伺服器被換掉時，存過的密碼會送到新的那一台
+        const string passwordName = "password@chat.example.com:443";
+
         // 密碼隨時可能不見，例如使用者自己到認證管理員刪掉，所以每次都要準備好重新問
         var secrets = new WindowsSecretStore("MyApp");
-        if (secrets.Read("password") is null)
+        if (secrets.Read(passwordName) is null)
         {
             Console.Write("請輸入密碼：");
-            secrets.Write("password", Console.ReadLine() ?? "");
+            secrets.Write(passwordName, Console.ReadLine() ?? "");
         }
 
         // 每次都重新讀，因為使用者可以在工作管理員改。要開啟的話呼叫 startup.Set(true)
