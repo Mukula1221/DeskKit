@@ -6,8 +6,10 @@
   <ItemGroup>
     <PackageVersion Include="Avalonia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Labs.Notifications" Version="12.2.0" />
     <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Win32.SystemEvents" Version="11.0.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />

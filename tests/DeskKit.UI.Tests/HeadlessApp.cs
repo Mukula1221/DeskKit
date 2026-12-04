@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
 
 namespace DeskKit.UI.Tests;
 
@@ -24,6 +26,30 @@ internal sealed class HeadlessApp : Application
 
     /// <summary>在畫面執行緒上執行測試。</summary>
     public static Task Run(Action test) => Session.Dispatch(test, TestContext.Current.CancellationToken);
+
+    /// <summary>在畫面執行緒上執行有 await 的測試，await 之後會回到畫面執行緒。</summary>
+    public static Task RunAsync(Func<Task> test) => Session.Dispatch(async () =>
+    {
+        await test();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// 讓排進畫面執行緒的工作做完，直到條件成立。只能在 <see cref="RunAsync"/> 裡面用。
+    /// 不是等固定的時間，測試的電腦很忙的時候才不會失敗。
+    /// </summary>
+    public static async Task Until(Func<bool> isDone)
+    {
+        var watch = Stopwatch.StartNew();
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+        }
+        while (!isDone() && watch.Elapsed < TimeSpan.FromSeconds(30));
+
+        Assert.True(isDone(), "等了 30 秒還沒好。");
+    }
 
     /// <summary>打開放了所有樣式的視窗來測試，失敗時也會關掉。</summary>
     public static Task OnGallery(Action<GalleryWindow> test) => Run(() =>

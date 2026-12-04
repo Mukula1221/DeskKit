@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Labs.Notifications" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DeskKit.Core/DeskKit.Core.csproj" />
+    <ProjectReference Include="../DeskKit.Forms/DeskKit.Forms.csproj" />
+    <InternalsVisibleTo Include="DeskKit.UI.Tests" />
   </ItemGroup>
 </Project>

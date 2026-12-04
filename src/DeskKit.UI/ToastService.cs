@@ -1,0 +1,178 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Avalonia.Labs.Notifications;
+using Avalonia.Threading;
+using DeskKit.Core.Text;
+using DeskKit.Core.Toasts;
+
+namespace DeskKit.UI;
+
+/// <summary>
+/// 用 Avalonia.Labs.Notifications 跳出作業系統的通知。標題最多 100 字，內文最多 300 字，都先經過 <see cref="DisplayText.Clean"/>。
+/// </summary>
+/// <remarks>
+/// <para>程式啟動時要先打開系統通知，不然 <see cref="IsAvailable"/> 是 false：</para>
+/// <code>
+/// AppBuilder.Configure&lt;App&gt;()
+///     .UsePlatformDetect()
+///     .WithAppNotifications(new AppNotificationOptions { AppName = "我的程式", AppUserModelId = "MyCompany.MyApp" })
+/// </code>
+/// <para>
+/// <c>AppName</c> 是通知上顯示的程式名稱。<c>AppUserModelId</c> 是 Windows 用來認程式的名稱，要固定。
+/// 沒有指定的話是用執行檔的路徑算出來的，程式換位置就變成另一支程式。
+/// 之後在 <c>Application.OnFrameworkInitializationCompleted</c> 建立一個 <see cref="ToastService"/>，整支程式共用。
+/// </para>
+/// <para>
+/// <see cref="Show"/> 和 <see cref="Withdraw"/> 可以從任何執行緒呼叫，會馬上返回，再到畫面執行緒（UI thread）照呼叫的順序執行。
+/// <see cref="Clicked"/> 和 <see cref="Failed"/> 都在畫面執行緒觸發。
+/// </para>
+/// <para>程式重新啟動之後，上次留在通知中心的通知（Windows，Avalonia.Labs.Notifications 12.2.0）：</para>
+/// <list type="bullet">
+/// <item>程式正在執行時去點，會觸發 <see cref="Clicked"/>。<see cref="Toast.Id"/> 超過 200 個字的例外，不會觸發。</item>
+/// <item>程式正常結束之後去點，沒有反應，也不會啟動程式。</item>
+/// <item>程式當掉之後去點，Windows 會用參數 <c>-Embedding</c> 啟動程式，接著觸發 <see cref="Clicked"/>。</item>
+/// <item>不能用 <see cref="Withdraw"/> 收回，而且會被這次跳的通知一則一則取代。</item>
+/// </list>
+/// <para>不想留下舊的通知，就把 <c>AppNotificationOptions.ClearOnAppClose</c> 設成 true，程式正常結束時會全部清掉。</para>
+/// </remarks>
+public sealed class ToastService : IToastService
+{
+    private const int MaxTitle = 100;
+    private const int MaxBody = 300;
+    private const int MaxPlainId = 200;
+    private const string PlainId = "id:";
+    private const string HashedId = "hash:";
+
+    private readonly INativeNotificationManager? _system;
+
+    // 只在畫面執行緒上使用
+    private readonly Dictionary<string, INativeNotification> _toasts = [];
+
+    /// <summary>在 Avalonia 啟動之後建立，太早建立的話 <see cref="IsAvailable"/> 會一直是 false。</summary>
+    public ToastService() : this(NativeNotificationManager.Current)
+    {
+    }
+
+    // 給測試傳假的系統通知進來，null 代表不能用
+    internal ToastService(INativeNotificationManager? system)
+    {
+        _system = system;
+        if (system is not null)
+            system.NotificationCompleted += OnCompleted;
+    }
+
+    /// <summary>使用者點了一則通知，參數是 <see cref="Toast.Id"/>。在畫面執行緒觸發。</summary>
+    public event Action<string>? Clicked;
+
+    /// <summary>
+    /// 有一則通知跳不出來，或是收不回來。使用者可能因此漏掉訊息，所以程式應該用別的方式告訴他。在畫面執行緒觸發。
+    /// 沒有人訂閱的話，寫到 <see cref="Trace"/>。
+    /// </summary>
+    public event Action<Exception>? Failed;
+
+    /// <summary>
+    /// 系統通知能不能用。false 的原因是程式啟動時沒有呼叫 <c>WithAppNotifications</c>，或是這個作業系統不支援，
+    /// 例如 macOS 上沒有包成 .app。使用者自己在系統設定裡關掉通知的話，還是 true。
+    /// </summary>
+    public bool IsAvailable => _system is not null;
+
+    /// <summary>
+    /// 跳出一則通知。同一個 <see cref="Toast.Id"/> 再呼叫一次，就是換掉原本那則的內容。<see cref="IsAvailable"/> 是 false 時不做任何事。
+    /// 可以從任何執行緒呼叫。
+    /// </summary>
+    /// <param name="toast">通知的內容。標題和內文可以直接放外面來的文字。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="toast"/>，或裡面的任何一項是 null。</exception>
+    /// <exception cref="ArgumentException"><see cref="Toast.Id"/> 是空字串。</exception>
+    public void Show(Toast toast)
+    {
+        ArgumentNullException.ThrowIfNull(toast);
+        ArgumentException.ThrowIfNullOrEmpty(toast.Id);
+        var title = Clean(toast.Title, MaxTitle);
+        var body = Clean(toast.Body, MaxBody);
+
+        RunInOrder(system =>
+        {
+            if (!_toasts.TryGetValue(toast.Id, out var native))
+            {
+                native = system.CreateNotification(category: null) ?? throw new InvalidOperationException("系統沒有建立通知。");
+                native.Tag = TagOf(toast.Id);
+            }
+
+            native.Title = title;
+            native.Message = body;
+            native.Show();
+            _toasts[toast.Id] = native;
+        });
+    }
+
+    /// <summary>
+    /// 收回一則通知，畫面上和通知中心裡的都拿掉。沒有這則通知時不做任何事。可以從任何執行緒呼叫。
+    /// </summary>
+    /// <param name="id">要收回的 <see cref="Toast.Id"/>。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> 是 null。</exception>
+    /// <exception cref="ArgumentException"><paramref name="id"/> 是空字串。</exception>
+    public void Withdraw(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+
+        RunInOrder(_ =>
+        {
+            if (_toasts.TryGetValue(id, out var native))
+            {
+                native.Close();
+                _toasts.Remove(id);
+            }
+        });
+    }
+
+    // XML 不能有這兩個字元，Windows 會拒絕整則通知，寄信的人就能讓使用者收不到通知
+    private static string Clean(string text, int maxLength) =>
+        DisplayText.Clean(text, maxLength).Replace('\uFFFE', '\uFFFD').Replace('\uFFFF', '\uFFFD');
+
+    /// <summary>
+    /// 系統會把標籤放進通知，點擊時還回來。程式重新啟動後也要認得出是哪一則，所以直接放 Id。
+    /// 太長的 Id 會讓整則通知超過 Windows 的限制，壞掉的字元還回來會變成別的，這兩種改放 hash。
+    /// </summary>
+    private static string TagOf(string id) =>
+        id.Length <= MaxPlainId && Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(id)) == id
+            ? PlainId + id
+            : HashedId + Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(id.AsSpan())));
+
+    private void OnCompleted(object? sender, NativeNotificationCompletedEventArgs e)
+    {
+        if (e is { IsActivated: true, NotificationTag: { } tag })
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                var id = tag.StartsWith(PlainId, StringComparison.Ordinal) ? tag[PlainId.Length..] : _toasts.Keys.FirstOrDefault(i => TagOf(i) == tag);
+                if (id is not null)
+                    Clicked?.Invoke(id);
+            });
+        }
+    }
+
+    private void RunInOrder(Action<INativeNotificationManager> action)
+    {
+        if (_system is not { } system)
+            return;
+
+        // 已經在畫面執行緒上也要排隊。直接執行的話，Withdraw 會跑到別的執行緒先呼叫的 Show 前面，通知就收不回來了
+        Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                action(system);
+            }
+            catch (Exception e)
+            {
+                // 通知跳不出來不能讓程式中斷，也不能沒有人知道
+                if (Failed is { } failed)
+                    failed(e);
+                else
+                    Trace.TraceError($"系統通知失敗：{e}");
+            }
+        });
+    }
+}
