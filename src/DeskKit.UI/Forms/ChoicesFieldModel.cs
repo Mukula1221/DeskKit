@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeskKit.Core.Text;
@@ -40,6 +41,8 @@ internal abstract class ChoicesFieldModel(
     SettingField field, string value, Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices)
     : ValueFieldModel(field, value)
 {
+    private const int MaxChoices = 10_000;
+
     private IReadOnlyList<OptionModel> _options = [];
     private CancellationTokenSource? _loading;
     private int? _loadedCount;
@@ -82,6 +85,10 @@ internal abstract class ChoicesFieldModel(
             var choices = await load.WaitAsync(loading.Token);
             if (_loading == loading)
             {
+                // 伺服器壞掉或有惡意時，清單可能大到畫面停住，所以先看有幾個
+                if (choices.Count > MaxChoices)
+                    throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"清單有 {choices.Count:N0} 個，最多只能有 {MaxChoices:N0} 個。"));
+
                 ShowOptions(choices);
                 _loadedCount = choices.Count;
             }
@@ -116,13 +123,17 @@ internal abstract class ChoicesFieldModel(
     /// <summary>換成固定的選項加上 <paramref name="loaded"/>，現在選的值不能變。內容有問題時要丟例外，而且維持原樣。</summary>
     protected abstract void ShowOptions(IReadOnlyList<FieldChoice> loaded);
 
-    /// <summary>做出選項。<paramref name="keep"/> 是不能不見的值，不在清單裡的放最上面，清單很長時使用者才看得到。</summary>
+    /// <summary>
+    /// 做出選項。<paramref name="keep"/> 是不能不見的值，不在清單裡的放最上面，清單很長時使用者才看得到。
+    /// 欄位給的選項和載入的一樣時，位置照欄位的，名稱用載入的，因為欄位給的可能是程式以前存的舊名稱。
+    /// </summary>
     protected List<OptionModel> CreateOptions(IReadOnlyList<FieldChoice> loaded, IEnumerable<string> keep)
     {
-        var listed = Definition.Choices.Concat(loaded).DistinctBy(c => c.Value).ToList();
-        if (listed.Any(c => c.Value is null || c.Label is null))
+        if (loaded.Concat(Definition.Choices).Any(c => c.Value is null || c.Label is null))
             throw new InvalidDataException("清單裡有空的選項。");
 
+        var loadedByValue = loaded.DistinctBy(c => c.Value).ToDictionary(c => c.Value);
+        var listed = Definition.Choices.Concat(loaded).DistinctBy(c => c.Value).Select(c => loadedByValue.GetValueOrDefault(c.Value, c)).ToList();
         var known = listed.Select(c => c.Value).ToHashSet();
         return
         [

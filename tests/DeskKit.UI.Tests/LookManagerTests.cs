@@ -162,6 +162,31 @@ public sealed class LookManagerTests
     });
 
     [Fact]
+    public Task ApplyInsideAnotherApply_LeavesNothingBehind_AndTheLastOneWins() => HeadlessApp.OnGallery(gallery =>
+    {
+        // 程式可以在顏色改變的時候又換外觀
+        gallery.Look.Apply(LightTeal);
+        var before = gallery.Resources.MergedDictionaries.Count;
+        var nested = 0;
+        gallery.ResourcesChanged += (_, _) =>
+        {
+            if (nested++ == 0)
+                gallery.Look.Apply(DarkCoral);
+        };
+
+        gallery.Look.Apply(LightTeal with { Accent = AccentColor.Blue });
+
+        Assert.InRange(nested, 2, int.MaxValue);
+        Assert.Equal(before, gallery.Resources.MergedDictionaries.Count);
+        Assert.Equal(Palette.Get(dark: true, AccentColor.Coral), gallery.Look.Colors);
+        Assert.Equal(gallery.Look.Colors.Accent, ColorOf(gallery.Primary.Background));
+
+        gallery.Look.Apply(LightTeal);
+        Assert.Equal(before, gallery.Resources.MergedDictionaries.Count);
+        Assert.Equal(gallery.Look.Colors.Accent, ColorOf(gallery.Primary.Background));
+    });
+
+    [Fact]
     public Task Fonts_AreTheOnesOfTheSystem() => HeadlessApp.OnGallery(gallery =>
     {
         // 只看指定的名稱，不管這台電腦有沒有安裝

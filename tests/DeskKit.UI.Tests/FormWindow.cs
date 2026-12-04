@@ -53,7 +53,7 @@ internal sealed class FormWindow : Window, IDisposable
     public static FormModel Model(
         Dictionary<string, string>? values = null, Func<string, bool>? hasSavedSecret = null,
         Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>>? loadChoices = null, IReadOnlyList<SettingField>? fields = null) =>
-        new(fields ?? Fields, values ?? [], hasSavedSecret ?? (_ => false), loadChoices ?? ((_, _) => throw new NotSupportedException()));
+        new(fields ?? Fields, values ?? [], (key, _) => hasSavedSecret?.Invoke(key) ?? false, loadChoices ?? ((_, _) => throw new NotSupportedException()));
 
     /// <summary>用螢幕報讀程式會讀到的名稱找，所以找得到就代表名稱是對的。</summary>
     public T Input<T>(string name) where T : Control => Assert.Single(VisibleInputs().OfType<T>(), c => AutomationProperties.GetName(c) == name);

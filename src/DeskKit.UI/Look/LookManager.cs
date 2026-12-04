@@ -33,13 +33,21 @@ namespace DeskKit.UI.Look;
 /// 只有 <see cref="Colors"/> 可以從別的執行緒讀，讀到的可能是換之前的顏色。
 /// </para>
 /// <para>視窗關閉後就不再管理，也不會讓關閉的視窗留在記憶體裡，所以可以留著 <see cref="LookManager"/> 不處理。</para>
+/// <para>
+/// 下拉選單、提示這些從視窗裡打開的小視窗，會跟著視窗的外觀。用 <c>Show</c> 或 <c>ShowDialog</c> 另外打開的 <see cref="Window"/> 不會，
+/// 要替它建立自己的 <see cref="LookManager"/>。
+/// </para>
+/// <para>視窗裡的文字固定用灰階平滑，不會照 Windows 的 ClearType 設定。彩色平滑會讓小字帶一點橘色或藍色。</para>
 /// </remarks>
 public sealed class LookManager
 {
     private Window? _window;
     private Appearance _appearance = Appearance.Default;
 
-    /// <summary>開始管理視窗的外觀，馬上套用 <see cref="Appearance.Default"/>。在視窗顯示之前或之後建立都可以。</summary>
+    /// <summary>
+    /// 開始管理視窗的外觀，馬上套用 <see cref="Appearance.Default"/>。在視窗顯示之前或之後建立都可以，
+    /// 但是<b>一定要在 <c>InitializeComponent()</c> 之後</b>。載入 XAML 可能會換掉視窗的資源，先建立的話顏色會跟著不見，而且沒有錯誤訊息。
+    /// </summary>
     /// <param name="window">要管理的視窗。</param>
     /// <exception cref="ArgumentNullException"><paramref name="window"/> 是 null。</exception>
     /// <exception cref="InvalidOperationException">不是在畫面執行緒上呼叫。</exception>
@@ -101,9 +109,10 @@ public sealed class LookManager
         // 先加新的再拿掉舊的，中間才不會閃過 Fluent 原本的顏色。
         // 舊的從視窗裡找，不記在欄位：程式可能在建立 LookManager 之後才載入 XAML，把整個 Resources 換掉
         var dictionaries = window.Resources.MergedDictionaries;
-        var old = dictionaries.OfType<LookResources>().FirstOrDefault();
         dictionaries.Add(new LookResources(Colors, Palette.Problem(dark)));
-        if (old is not null)
+
+        // 加的時候會通知顏色變了，程式可能在裡面又換一次外觀，所以可能不只一份。最後面的是最新的
+        foreach (var old in dictionaries.OfType<LookResources>().SkipLast(1).ToList())
             dictionaries.Remove(old);
     }
 

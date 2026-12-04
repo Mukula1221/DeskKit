@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -89,7 +90,7 @@ public sealed class FormModelTests
         var saved = new HashSet<string>();
         var form = new FormModel(
             [new("on", "開", FieldKind.Toggle), new("a", "A", FieldKind.Secret), new("b", "B", FieldKind.Secret) { VisibleWhen = new("on", "true") }],
-            new Dictionary<string, string> { ["on"] = "true" }, saved.Contains, NoChoices);
+            new Dictionary<string, string> { ["on"] = "true" }, (key, _) => saved.Contains(key), NoChoices);
         var (a, b) = (Field<SecretFieldModel>(form, "a"), Field<SecretFieldModel>(form, "b"));
         Assert.Null(a.Placeholder);
         a.Typed = "1";
@@ -113,7 +114,7 @@ public sealed class FormModelTests
         var fails = false;
         var form = new FormModel(
             [new("a", "A", FieldKind.Secret), new("b", "B", FieldKind.Secret)], new Dictionary<string, string>(),
-            _ => fails ? throw new InvalidOperationException("密碼庫壞了") : false, NoChoices);
+            (_, _) => fails ? throw new InvalidOperationException("密碼庫壞了") : false, NoChoices);
         Field<SecretFieldModel>(form, "a").Typed = "1";
         Field<SecretFieldModel>(form, "b").Typed = "2";
 
@@ -121,6 +122,56 @@ public sealed class FormModelTests
         Assert.Throws<InvalidOperationException>(form.ForgetTypedSecrets);
 
         Assert.Empty(form.TypedSecrets);
+    }
+
+    [Fact]
+    public void SavedSecret_IsAskedForAgain_WhenAnotherFieldChanges()
+    {
+        // 密碼跟著伺服器存。改了網址還寫「已儲存」的話，使用者會以為不用再輸入
+        var asked = new List<string>();
+        var form = new FormModel(
+            [new("server", "伺服器", FieldKind.Url), new("password", "密碼", FieldKind.Secret), new("note", "備註", FieldKind.Text)],
+            new Dictionary<string, string> { ["server"] = "https://a.example" },
+            (key, values) =>
+            {
+                asked.Add($"{key} {values["server"]}");
+                return values["server"] == "https://a.example";
+            }, NoChoices);
+        var (server, password) = (Field<TextFieldModel>(form, "server"), Field<SecretFieldModel>(form, "password"));
+        Assert.Equal(["password https://a.example"], asked);
+        Assert.Equal("已儲存，要換才需要輸入", password.Placeholder);
+
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)password).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        server.Text = "https://b.example";
+        Assert.Null(password.Placeholder);
+        Assert.Equal("", password.Description);
+        Assert.Equal(["Description", "Placeholder"], changed.Intersect(["Description", "Placeholder"]).Order());
+
+        server.Text = "https://a.example";
+        Assert.Equal("已儲存，要換才需要輸入", password.Placeholder);
+        Assert.False(form.HasChanges);
+
+        // 輸入密碼不會改變有沒有存過，不用每個字都去問密碼庫
+        asked.Clear();
+        password.Typed = "abc";
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public void SavedSecret_ThatCannotBeAskedFor_DoesNotLoseTheEdit()
+    {
+        var fails = false;
+        var form = new FormModel(
+            [new("server", "伺服器", FieldKind.Url), new("password", "密碼", FieldKind.Secret), new("shown", "開了才有", FieldKind.Text) { VisibleWhen = new("server", "b") }],
+            new Dictionary<string, string> { ["server"] = "a" }, (_, _) => fails ? throw new InvalidOperationException("密碼庫壞了") : true, NoChoices);
+
+        fails = true;
+        Assert.Throws<InvalidOperationException>(() => Field<TextFieldModel>(form, "server").Text = "b");
+
+        Assert.Equal("b", form.Values["server"]);
+        Assert.True(form.HasChanges);
+        Assert.True(Field<TextFieldModel>(form, "shown").IsVisible);
     }
 
     [Fact]
@@ -135,10 +186,10 @@ public sealed class FormModelTests
     public void NullArguments_AreRejected()
     {
         var values = new Dictionary<string, string>();
-        Assert.Throws<ArgumentNullException>(() => new FormModel(null!, values, _ => false, NoChoices));
-        Assert.Throws<ArgumentNullException>(() => new FormModel([], null!, _ => false, NoChoices));
+        Assert.Throws<ArgumentNullException>(() => new FormModel(null!, values, (_, _) => false, NoChoices));
+        Assert.Throws<ArgumentNullException>(() => new FormModel([], null!, (_, _) => false, NoChoices));
         Assert.Throws<ArgumentNullException>(() => new FormModel([], values, null!, NoChoices));
-        Assert.Throws<ArgumentNullException>(() => new FormModel([], values, _ => false, null!));
+        Assert.Throws<ArgumentNullException>(() => new FormModel([], values, (_, _) => false, null!));
         Assert.Throws<ArgumentNullException>(() => Create([]).ShowProblems(null!));
     }
 
@@ -257,6 +308,67 @@ public sealed class FormModelTests
     }
 
     [Fact]
+    public async Task KnownNames_AreShownBeforeLoading_AndReplacedByTheLoadedOnes()
+    {
+        // 程式把選過的名稱存起來，下次放進 Choices
+        var form = Create(
+            [
+                LoadedRoom with { Choices = [new("b", "B 的舊名稱"), new("gone", "已經刪掉的頻道")] },
+                LoadedRooms with { Choices = [new("b", "B 的舊名稱"), new("gone", "已經刪掉的頻道")] },
+            ],
+            new() { ["room"] = "b", ["rooms"] = """["gone","b"]""" },
+            (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("a", "A"), new("b", "B 的新名稱"), new("b", "重複的"), new("c", "C")]));
+        var (room, rooms) = (Field<ChoiceFieldModel>(form, "room"), Field<MultiChoiceFieldModel>(form, "rooms"));
+        Assert.Equal("B 的舊名稱", room.Selected!.Label);
+        Assert.Equal(["B 的舊名稱", "已經刪掉的頻道"], rooms.Options.Select(o => o.Label));
+
+        await room.LoadAsync();
+        await rooms.LoadAsync();
+
+        // 位置還是 Choices 裡的，使用者才不用重新找
+        string[] expected = ["B 的新名稱", "已經刪掉的頻道", "A", "C"];
+        Assert.Equal("B 的新名稱", room.Selected!.Label);
+        Assert.Equal(["（不選）", .. expected], room.Options.Select(o => o.Label));
+        Assert.Equal(expected, rooms.Options.Select(o => o.Label));
+        Assert.Equal(["b", "gone"], rooms.Options.Where(o => o.IsChecked).Select(o => o.Value));
+        Assert.False(form.HasChanges);
+        Assert.Equal(("b", """["gone","b"]"""), (form.Values["room"], form.Values["rooms"]));
+    }
+
+    [Fact]
+    public async Task TooManyChoices_AreAProblem_AndChangeNothing()
+    {
+        IReadOnlyList<FieldChoice> loaded = [new("a", "A"), new("b", "B")];
+        var form = Create([LoadedRoom, LoadedRooms], new() { ["room"] = "a", ["rooms"] = """["a"]""" }, (_, _) => Task.FromResult(loaded));
+        var fields = new ChoicesFieldModel[] { Field<ChoiceFieldModel>(form, "room"), Field<MultiChoiceFieldModel>(form, "rooms") };
+        foreach (var field in fields)
+            await field.LoadAsync();
+        var before = fields.Select(f => f.Options).ToList();
+
+        loaded = new ManyChoices(1_000_000);
+        foreach (var field in fields)
+        {
+            // 伺服器壞掉或有惡意的時候會這樣。ManyChoices 只能問有幾個，一個一個看就會丟例外
+            await field.LoadAsync();
+            Assert.Equal("載入失敗：清單有 1,000,000 個，最多只能有 10,000 個。", field.Problem);
+            Assert.True(field.CanLoad);
+            Assert.Equal("重新載入（共 2 個）", field.LoadText);
+        }
+
+        Assert.Equal(before, fields.Select(f => f.Options));
+        Assert.False(form.HasChanges);
+
+        loaded = new ManyChoices(10_001);
+        await fields[0].LoadAsync();
+        Assert.StartsWith("載入失敗", fields[0].Problem);
+
+        loaded = [.. Enumerable.Range(0, 10_000).Select(i => new FieldChoice($"{i}", $"頻道 {i}"))];
+        await fields[0].LoadAsync();
+        Assert.Null(fields[0].Problem);
+        Assert.Equal(10_002, fields[0].Options.Count); // 加上（不選）和以前選的
+    }
+
+    [Fact]
     public async Task SavedChoices_CanBeRemoved_BeforeAndAfterLoading()
     {
         foreach (var isRequired in new[] { false, true })
@@ -352,6 +464,15 @@ public sealed class FormModelTests
         form.ShowProblems([new("text", evil), new("不認識的", evil)]);
         Assert.Equal("ab c", Field<TextFieldModel>(form, "text").Problem);
         Assert.Equal("ab c", form.OtherProblems);
+    }
+
+    [Fact]
+    public void OptionWhoseNameIsInvisible_IsStillShown()
+    {
+        // 名稱和值都只有看不見的字元
+        const string invisible = "\u200B\u2800\u3164\u00AD ";
+        Assert.Equal("（沒有名稱）", new OptionModel(invisible, invisible).Label);
+        Assert.Equal("a", new OptionModel("a", invisible).Label);
     }
 
     [Fact]
@@ -605,7 +726,7 @@ public sealed class FormModelTests
     private static FormModel Create(
         SettingField[] fields, Dictionary<string, string>? values = null,
         Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>>? loadChoices = null) =>
-        new(fields, values ?? [], _ => false, loadChoices ?? NoChoices);
+        new(fields, values ?? [], (_, _) => false, loadChoices ?? NoChoices);
 
     private static Task<IReadOnlyList<FieldChoice>> NoChoices(string key, CancellationToken cancellation) => throw new NotSupportedException();
 
@@ -620,6 +741,17 @@ public sealed class FormModelTests
         await room.LoadAsync();
         Assert.True(room.CanLoad);
         return room.Problem;
+    }
+
+    private sealed class ManyChoices(int count) : IReadOnlyList<FieldChoice>
+    {
+        public int Count => count;
+
+        public FieldChoice this[int index] => throw new NotSupportedException("太多了，不能一個一個看。");
+
+        public IEnumerator<FieldChoice> GetEnumerator() => throw new NotSupportedException("太多了，不能一個一個看。");
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class FaultyException(Func<string> message) : Exception

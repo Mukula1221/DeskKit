@@ -4,14 +4,13 @@ Avalonia 桌面程式的畫面：三種風格和配色、依欄位清單產生�
 
 ## 安裝
 
+先看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。裝好之後再加上 `Avalonia.Desktop`，它負責在桌面上打開視窗，版本要和 Avalonia 一樣：
+
 ```bash
-dotnet add package DeskKit.UI
 dotnet add package Avalonia.Desktop --version 12.2.1
 ```
 
-會一起裝進 `DeskKit.Core`、`DeskKit.Forms`、Avalonia 12.2.1 和 `CommunityToolkit.Mvvm`。`Avalonia.Desktop` 負責在桌面上打開視窗，要自己裝，版本要和 Avalonia 一樣。
-
-要用還沒有發布的版本，看[用自己打包的套件](https://github.com/Mukula1221/deskkit#用自己打包的套件)。
+裝 `DeskKit.UI` 會一起裝進 `DeskKit.Core`、`DeskKit.Forms`、Avalonia 12.2.1 和 `CommunityToolkit.Mvvm`。
 
 ## 完整的程式
 
@@ -28,7 +27,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 </Application.Styles>
 ```
 
-再替每個視窗建立一個 `LookManager`，用 `Apply` 換外觀。有兩個視窗就建立兩個。
+再替每個視窗建立一個 `LookManager`，用 `Apply` 換外觀。有兩個視窗就建立兩個，用 `ShowDialog` 打開的視窗也算。下拉選單這種從視窗裡打開的小視窗不用，會跟著視窗變。
 
 **`LookManager` 一定要在 `InitializeComponent()` 之後建立。** 載入 XAML 可能會換掉視窗的資源，先建立的話顏色會跟著不見，而且沒有錯誤訊息。下面的表單範例有示範。
 
@@ -57,6 +56,8 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 - `Button.item` 裡的 `title` 和 `preview` 要放在同一個 `DockPanel`，`Compact` 風格才能排成一行。
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。
 - Fluent 的 `TextBox`、`ComboBox`、`CheckBox`、`ToggleSwitch` 和捲軸也會跟著配色，不用指定樣式。**其他 Fluent 控制項還是原本的顏色**，例如沒有指定樣式的 `Button`、`RadioButton` 和 `Slider`。
+- **不支援可以打字的 `ComboBox`（`IsEditable`）。** 用鍵盤移到上面的時候沒有焦點外框，看不出現在在哪裡。
+- 文字固定用灰階平滑，不會照 Windows 的 ClearType 設定，因為彩色平滑會讓小字帶一點橘色或藍色。
 - `CheckBox` 和 `ToggleSwitch` 的焦點外框會超出控制項 4 個單位。放在 `ScrollViewer` 裡時，內容四周要留 4 以上，外框才不會被切掉。
 
 ## 設定表單
@@ -101,7 +102,10 @@ using DeskKit.UI.Look;
 
 namespace MyApp;
 
-internal sealed record Settings(IReadOnlyDictionary<string, string> Values, Appearance Look);
+internal sealed record Settings(IReadOnlyDictionary<string, string> Values, Appearance Look, FieldChoice? Room = null);
+
+// 向伺服器要聊天室的清單
+internal delegate Task<IReadOnlyList<FieldChoice>> LoadRooms(Uri server, string password, CancellationToken cancelled);
 
 internal sealed partial class SettingsWindow : Window
 {
@@ -114,12 +118,16 @@ internal sealed partial class SettingsWindow : Window
 
     private readonly JsonStore<Settings> _settings;
     private readonly ISecretStore _secrets;
+    private readonly LoadRooms _loadRooms;
+    private IReadOnlyDictionary<string, string> _shown = new Dictionary<string, string>();
+    private IReadOnlyList<FieldChoice> _loadedRooms = [];
 
-    public SettingsWindow(JsonStore<Settings> settings, ISecretStore secrets)
+    public SettingsWindow(JsonStore<Settings> settings, ISecretStore secrets, LoadRooms loadRooms)
     {
         InitializeComponent();
         _settings = settings;
         _secrets = secrets;
+        _loadRooms = loadRooms;
 
         // 一定要在 InitializeComponent 之後，不然顏色可能會不見，而且沒有錯誤訊息
         new LookManager(this).Apply(settings.Current.Look);
@@ -134,15 +142,42 @@ internal sealed partial class SettingsWindow : Window
     }
 
     // FormView 沒有自己的 DataContext，所以會用視窗的
-    private void ShowSavedSettings() =>
-        DataContext = new FormModel(Fields, _settings.Current.Values, hasSavedSecret: HasSavedSecret, loadChoices: LoadChoicesAsync);
+    private void ShowSavedSettings()
+    {
+        _shown = _settings.Current.Values;
 
-    // 表單只需要知道有沒有存過，不會拿到密碼
-    private bool HasSavedSecret(string field)
+        // 設定裡只有聊天室的代號。把存過的名稱也給表單，還沒按「載入清單」的時候看到的才是名稱
+        FieldChoice[] knownRooms = _settings.Current.Room is { } room ? [room] : [];
+        var fields = Fields.Select(f => f.Key == "room" ? f with { Choices = knownRooms } : f).ToList();
+        DataContext = new FormModel(fields, _shown, hasSavedSecret: HasSavedSecret, loadChoices: LoadChoicesAsync);
+    }
+
+    // 密碼的名稱包含伺服器，例如 password@chat.example.com:443。換了伺服器就是另一個名稱，
+    // 所以匯入別人給的設定檔，或網址被改掉的時候，存過的密碼不會送到新的伺服器。
+    // 連線的程式也要用這個方法，拿存好的設定去找密碼
+    internal static string? SecretName(string field, IReadOnlyDictionary<string, string> values)
     {
         try
         {
-            return _secrets.Read(field) is not null;
+            var server = new FieldValues(values, readSecret: _ => null).Url("server");
+            return $"{field}@{server.IdnHost}:{server.Port}";
+        }
+        catch (FormatException)
+        {
+            return null; // 網址還沒填好，不知道是哪一台伺服器
+        }
+    }
+
+    // values 是表單裡現在填的，不是存過的設定
+    private string? ReadSecret(string field, IReadOnlyDictionary<string, string> values) =>
+        SecretName(field, values) is { } name ? _secrets.Read(name) : null;
+
+    // 表單只需要知道有沒有存過，不會拿到密碼
+    private bool HasSavedSecret(string field, IReadOnlyDictionary<string, string> values)
+    {
+        try
+        {
+            return ReadSecret(field, values) is not null;
         }
         catch (Win32Exception)
         {
@@ -153,16 +188,20 @@ internal sealed partial class SettingsWindow : Window
     // 使用者按「載入清單」時呼叫。丟例外的話，訊息會顯示在欄位下面
     private async Task<IReadOnlyList<FieldChoice>> LoadChoicesAsync(string field, CancellationToken cancelled)
     {
-        await Task.Delay(TimeSpan.FromSeconds(1), TimeProvider.System, cancelled); // 換成向伺服器要清單
-        return [new("general", "大家聊天"), new("help", "問問題")];
+        var form = (FormModel)DataContext!;
+        var values = new FieldValues(form.Values, readSecret: key => form.TypedSecrets.GetValueOrDefault(key) ?? ReadSecret(key, form.Values));
+        if (SecretName("password", form.Values) is null || values.Secret("password") is not { } password)
+            throw new InvalidOperationException("要先填好伺服器網址和密碼。");
+
+        return _loadedRooms = await _loadRooms(values.Url("server"), password, cancelled);
     }
 
     private void OnSaveClick(object? sender, RoutedEventArgs e)
     {
         var form = (FormModel)DataContext!;
 
-        // 這次有輸入密碼，或以前存過，都算有填
-        var problems = FormRules.Check(Fields, form.Values, field => form.TypedSecrets.ContainsKey(field) || HasSavedSecret(field));
+        // 這次有輸入密碼，或這一台伺服器以前存過，都算有填
+        var problems = FormRules.Check(Fields, form.Values, field => form.TypedSecrets.ContainsKey(field) || HasSavedSecret(field, form.Values));
         if (problems.Count == 0 && Save(form) is { } reason)
             problems = [new FieldProblem("", $"沒有全部存好。{reason}")];
 
@@ -183,14 +222,20 @@ internal sealed partial class SettingsWindow : Window
             // 先存密碼。密碼太長的話，再按幾次儲存都一樣，要在改到設定之前就停下來。
             // 設定寫不進去，通常是別的程式暫時開著檔案，再按一次儲存就好
             foreach (var (field, secret) in form.TypedSecrets)
-                _secrets.Write(field, secret);
+                _secrets.Write(SecretName(field, form.Values)!, secret); // 網址檢查過了，所以一定有名稱
 
-            _settings.Update(old => old with { Values = form.Values });
+            var room = _loadedRooms.Append(_settings.Current.Room).FirstOrDefault(r => r?.Value == form.Values["room"]);
+            _settings.Update(old => old with { Values = form.Values, Room = room });
+
+            // 換了伺服器，舊伺服器的密碼就用不到了。要等設定存好才能刪，不然存不成功的時候，舊的設定會少了密碼
+            var oldName = SecretName("password", _shown);
+            if (oldName is not null && oldName != SecretName("password", form.Values))
+                _secrets.Delete(oldName);
             return null;
         }
         catch (ArgumentException)
         {
-            return "內容太長，或有不能存的字元。"; // 不顯示例外的訊息，畫面上才不可能出現密碼
+            return "密碼太長，或有不能存的字元。"; // 不顯示例外的訊息，畫面上才不可能出現密碼
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
         {
@@ -206,14 +251,40 @@ internal sealed partial class SettingsWindow : Window
 }
 ```
 
-建立這個視窗要給兩樣東西。`JsonStore<Settings>` 存設定，看 [DeskKit.Core](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Core/README.md)。`ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`。
+建立這個視窗要給三樣東西：
+
+- `JsonStore<Settings>` 存設定，看 [DeskKit.Core](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Core/README.md)。
+- `ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`。
+- 向伺服器要聊天室清單的方法，這要自己寫。收到的密碼一定是那一台伺服器的。
 
 `FormModel` 的兩個函式：
 
 | 參數 | 做什麼 | 沒有這種欄位的時候給 |
 |---|---|---|
-| `hasSavedSecret` | 告訴表單某個密碼欄位有沒有存過 | `_ => false` |
+| `hasSavedSecret` | 告訴表單某個密碼欄位，在現在填的內容下有沒有存過密碼 | `(_, _) => false` |
 | `loadChoices` | 取得 `LoadsChoices` 欄位的選項 | `(_, _) => throw new NotSupportedException()`，不會被呼叫 |
+
+### 密碼要跟著伺服器
+
+**不要只用欄位名稱存密碼。** 使用者匯入別人給的設定檔，裡面的伺服器網址可能被改過。密碼只叫 `password` 的話，程式會把存過的密碼送到那一台伺服器。
+
+範例的 `SecretName` 把伺服器的主機和 port 放進名稱，例如 `password@chat.example.com:443`。所以：
+
+- 表單、檢查、存檔和載入清單，都是用表單裡現在填的伺服器去找密碼。換了伺服器就找不到，會顯示「必填」。
+- 使用者改網址的時候，「已儲存，要換才需要輸入」會跟著消失，改回來又會出現。使用者每次改了密碼以外的欄位，表單都會重新呼叫 `hasSavedSecret`，所以這個函式要很快返回，也不要丟例外。
+- 換了伺服器並存好之後，刪掉舊伺服器的密碼。
+- 連線的程式也要呼叫 `SecretName`，拿存好的設定去找密碼。讀不到就請使用者輸入，不要改用別的名稱找。
+- 同一台伺服器可以用不同帳號登入的話，把帳號也放進名稱。
+
+### 載入的選項要記住名稱
+
+設定裡只存選項的值，通常是一串代號。存好之後會建立新的表單，載入過的清單就不見了，使用者只看得到代號。
+
+範例把選過的聊天室（`FieldChoice`，有值也有名稱）存在 `Settings.Room`，建立表單的時候放進那個欄位的 `Choices`。多選也是一樣，把選過的每一項都存起來。之後重新載入清單，會換成新載入的名稱，位置不變。
+
+只存現在選的就好。放進 `Choices` 的選項，在伺服器上刪掉了也還是會出現在表單裡。
+
+### 存檔和關閉
 
 - **存好之後**，呼叫 `ForgetTypedSecrets()`，再建立新的 `FormModel`。`HasChanges` 是和建立的時候比，不換的話儲存按鈕會一直可以按。
 - **放棄修改或關掉視窗時**，也要呼叫 `ForgetTypedSecrets()`。
@@ -224,6 +295,7 @@ internal sealed partial class SettingsWindow : Window
 - 密碼欄位不能複製、不能復原，也不經過輸入法。
 - 表單自己不會捲動，通常放進 `ScrollViewer`。
 - `loadChoices` 在畫面執行緒上呼叫，要等的事情用 `await` 或 `Task.Run`。
+- 載入的清單最多 10,000 個。超過的話表單會說明有幾個，選項維持原樣。
 
 ## 系統通知
 
@@ -254,7 +326,7 @@ internal sealed partial class SettingsWindow : Window
    ```csharp
    // 通知跳不出來的時候，使用者要在別的地方看得到
    toasts.Failed += error => ShowNotice($"系統通知跳不出來：{error.Message}");
-   toasts.Clicked += _ => BringToFront();
+   toasts.Clicked += _ => App.BringToFront(this);
    ```
 
 4. 跳通知和收回通知。可以從任何執行緒呼叫。
@@ -269,6 +341,8 @@ internal sealed partial class SettingsWindow : Window
 - 同一個 `Id` 再呼叫一次 `Show`，會換掉原本那則的內容。
 - 標題和內文可以直接放外面來的文字，`ToastService` 會先整理。標題最多 100 字，內文最多 300 字。
 - 使用者在程式裡看過內容之後，要呼叫 `Withdraw`，不然通知會留在通知中心。點過的通知不用。
+- 只記得最近跳的 100 則。再多的話，最舊的會自動收回。
+- **標題和內文別人可能看得到。** Windows 預設會在鎖定畫面顯示通知，也會把內容存在自己的資料庫，沒有加密。內容不能給別人看的話，通知只寫「有新訊息」。
 
 **程式重新啟動之後，上次留下的通知（Windows）：**
 
@@ -279,6 +353,10 @@ internal sealed partial class SettingsWindow : Window
 | 程式當掉了 | Windows 會啟動程式，再觸發 `Clicked` |
 
 `Id` 超過 200 個字的通知例外，重新啟動之後去點不會觸發 `Clicked`。
+
+程式當掉之後，Windows 用參數 `-Embedding` 啟動程式。自己處理啟動參數的話要認得，不能當成錯誤的參數。
+
+**程式要裝在別人不能寫入的資料夾**，例如使用者自己的資料夾或 `Program Files`。上面說的啟動，是照登記的路徑，而通知套件登記時沒有加引號。資料夾名稱有空白，別人又能在上一層放檔案的話，Windows 可能會啟動別的程式。
 
 上次留下的通知不能用 `Withdraw` 收回，而且會被這次跳的一則一則取代。所以重要的內容要在程式裡也看得到。不想留下舊的，就像上面一樣把 `ClearOnAppClose` 設成 true，程式正常結束時會全部清掉。
 

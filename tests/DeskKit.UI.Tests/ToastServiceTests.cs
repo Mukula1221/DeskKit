@@ -22,6 +22,41 @@ public sealed class ToastServiceTests
     });
 
     [Fact]
+    public Task TextWithNothingVisible_StillShowsTheToast() => HeadlessApp.Run(() =>
+    {
+        // 標題是空的時候，Windows 把內文放在標題的位置。兩個都是空的就顯示程式名稱和「新通知」。在 Windows 11 用真的通知試過
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+
+        service.Show(new Toast("1", "\u200B\u3164", "內文"));
+        service.Show(new Toast("2", "", "\u2800"));
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["", ""], system.Shown.Select(s => s.Title));
+        Assert.Equal(["內文", ""], system.Shown.Select(s => s.Body));
+    });
+
+    [Theory]
+    [InlineData("ms-resource:abc")]
+    [InlineData("MS-Resource://x/y")]
+    [InlineData(" \u200Bms-resource:")]
+    public Task TextThatWindowsWouldLookUp_IsShownAsText(string text) => HeadlessApp.Run(() =>
+    {
+        // ms-resource: 開頭的是「去程式的資源裡找這個名稱」。找不到的話，Windows 把標題和內文都換成「新通知」，
+        // 別人寄一封這種標題的信，使用者就看不到任何內容。前面加一個看不見的字元就當作一般文字，在 Windows 11 用真的通知試過
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+
+        service.Show(new Toast("1", text, text));
+        service.Show(new Toast("2", "x " + text.Trim(), "{abc}"));
+        Dispatcher.UIThread.RunJobs();
+
+        var visible = text.Trim(' ', '\u200B');
+        Assert.Equal(["\u200B" + visible, "x " + visible], system.Shown.Select(s => s.Title));
+        Assert.Equal(["\u200B" + visible, "{abc}"], system.Shown.Select(s => s.Body));
+    });
+
+    [Fact]
     public Task CharactersThatWindowsRejects_DoNotStopTheToast() => HeadlessApp.Run(() =>
     {
         // XML 不能有 U+FFFE 和 U+FFFF，Windows 會拒絕整則通知。不處理的話，別人在標題放一個，使用者就收不到
@@ -51,6 +86,56 @@ public sealed class ToastServiceTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(["show 1 一", "show 2 二", "show 1 三", "close 1", "show 3 四"], system.Log);
+    });
+
+    [Fact]
+    public Task OnlyTheLast100Toasts_AreKept() => HeadlessApp.Run(() =>
+    {
+        // 從來不點通知的話，標題和內文會一直留在記憶體裡
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+        for (var i = 1; i <= 100; i++)
+            service.Show(new Toast($"{i}", $"{i}", ""));
+        service.Show(new Toast("1", "1 又跳一次", "")); // 變成最新的，所以最舊的是 2
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(system.Log, l => l.StartsWith("close"));
+
+        service.Show(new Toast("101", "101", ""));
+        service.Show(new Toast("102", "102", ""));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["close 2", "close 3"], system.Log.Where(l => l.StartsWith("close")));
+
+        // 忘記的就收不回來，再跳一次是新的。還記得的照常
+        service.Withdraw("2");
+        service.Withdraw("1");
+        service.Show(new Toast("3", "3 又來了", ""));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["close 1", "show 103 3 又來了"], system.Log.TakeLast(2));
+    });
+
+    [Fact]
+    public Task OldestToast_IsForgotten_EvenWhenItCannotBeClosed() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+        var failures = new List<Exception>();
+        service.Failed += failures.Add;
+        for (var i = 1; i <= 100; i++)
+            service.Show(new Toast($"{i}", $"{i}", ""));
+        Dispatcher.UIThread.RunJobs();
+
+        system.CloseError = new InvalidOperationException("現在不能收回");
+        service.Show(new Toast("101", "101", ""));
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("101", system.Shown[^1].Title);
+        Assert.Equal([system.CloseError], failures);
+
+        // 沒有忘記的話，之後每跳一則都會再失敗一次，而且越記越多
+        system.CloseError = null;
+        service.Show(new Toast("102", "102", ""));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["close 2"], system.Log.Where(l => l.StartsWith("close")));
     });
 
     [Fact]
@@ -306,6 +391,8 @@ public sealed class ToastServiceTests
 
         public Exception? Error { get; set; }
 
+        public Exception? CloseError { get; set; }
+
         public bool CreatesNothing { get; init; }
 
         public IReadOnlyDictionary<uint, INativeNotification> ActiveNotifications => throw new NotSupportedException();
@@ -353,7 +440,12 @@ public sealed class ToastServiceTests
             // 套件把標籤轉成 %XX 放進通知，點擊時再轉回來
             public void Show() => owner.Do($"show {id} {Title}", () => owner.Shown.Add((Uri.UnescapeDataString(Uri.EscapeDataString(Tag!)), Title, Message)));
 
-            public void Close() => owner.Do($"close {id}", () => { });
+            public void Close()
+            {
+                if (owner.CloseError is not null)
+                    throw owner.CloseError;
+                owner.Do($"close {id}", () => { });
+            }
         }
     }
 }

@@ -32,7 +32,7 @@ internal sealed partial class MainWindow : Window
 
         // 通知跳不出來的時候，使用者要在別的地方看得到
         toasts.Failed += error => ShowNotice($"系統通知跳不出來：{error.Message}");
-        toasts.Clicked += _ => BringToFront();
+        toasts.Clicked += _ => App.BringToFront(this);
 
         if (!toasts.IsAvailable)
             ShowNotice("這台電腦不能跳系統通知，請看這個視窗。");
@@ -40,17 +40,10 @@ internal sealed partial class MainWindow : Window
             ShowNotice("設定檔壞了，先改用預設值。舊的檔案改名成 settings.broken.json。");
     }
 
-    public void BringToFront()
-    {
-        if (WindowState == WindowState.Minimized)
-            WindowState = WindowState.Normal;
-        Activate();
-    }
-
     private void ShowSettings()
     {
         _look.Apply(_settings.Current.Look);
-        DataContext = new FormModel(SampleSettings.Fields, _settings.Current.ToForm(), hasSavedSecret: _ => false, LoadDisksAsync);
+        DataContext = new FormModel(SampleSettings.Fields, _settings.Current.ToForm(), hasSavedSecret: (_, _) => false, LoadDisksAsync);
     }
 
     // 查網路磁碟可能要等很久，不能在畫面執行緒上做

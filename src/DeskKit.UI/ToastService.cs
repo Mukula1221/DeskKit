@@ -36,6 +36,20 @@ namespace DeskKit.UI;
 /// <item>不能用 <see cref="Withdraw"/> 收回，而且會被這次跳的通知一則一則取代。</item>
 /// </list>
 /// <para>不想留下舊的通知，就把 <c>AppNotificationOptions.ClearOnAppClose</c> 設成 true，程式正常結束時會全部清掉。</para>
+/// <para>
+/// 程式自己處理啟動參數的話，要認得 <c>-Embedding</c>，那是 Windows 因為使用者點了通知而啟動的，不是使用者打的。不能當成錯誤的參數結束程式。
+/// </para>
+/// <para>
+/// <b>標題和內文別人可能看得到。</b>Windows 預設會在鎖定畫面顯示通知，坐在電腦前面的人不用登入就看得到。
+/// Windows 還會把通知的內容存在自己的資料庫，沒有加密，<see cref="Core.Storage.EncryptedFile"/> 保護不到那一份。
+/// 內容不能給別人看的話，通知只寫「有新訊息」，讓使用者打開程式再看。
+/// </para>
+/// <para>
+/// <b>程式要裝在別人不能寫入的資料夾。</b>程式當掉之後點通知，是 Windows 照登記的路徑啟動程式，而 Avalonia.Labs.Notifications 登記路徑時沒有加引號。
+/// 路徑是 <c>C:\Shared\My App\app.exe</c> 的話，Windows 會先試 <c>C:\Shared\My.exe</c>，能在那裡放檔案的人就能讓使用者執行別的程式。
+/// 裝在使用者自己的資料夾或 <c>Program Files</c> 就沒有問題。
+/// </para>
+/// <para>只記得最近跳的 100 則。再多的話，最舊的會收回並忘記，不然一直沒有點的通知會越積越多。</para>
 /// </remarks>
 public sealed class ToastService : IToastService
 {
@@ -44,11 +58,12 @@ public sealed class ToastService : IToastService
     private const int MaxPlainId = 200;
     private const string PlainId = "id:";
     private const string HashedId = "hash:";
+    private const int MaxToasts = 100;
 
     private readonly INativeNotificationManager? _system;
 
-    // 只在畫面執行緒上使用
-    private readonly Dictionary<string, INativeNotification> _toasts = [];
+    // 照跳出來的順序，最舊的在前面。只在畫面執行緒上使用
+    private readonly OrderedDictionary<string, INativeNotification> _toasts = [];
 
     /// <summary>在 Avalonia 啟動之後建立，太早建立的話 <see cref="IsAvailable"/> 會一直是 false。</summary>
     public ToastService() : this(NativeNotificationManager.Current)
@@ -103,7 +118,17 @@ public sealed class ToastService : IToastService
             native.Title = title;
             native.Message = body;
             native.Show();
-            _toasts[toast.Id] = native;
+
+            // 拿掉再放回去，才會排到最後面
+            _toasts.Remove(toast.Id);
+            _toasts.Add(toast.Id, native);
+            if (_toasts.Count > MaxToasts)
+            {
+                // 先忘記再收回：收回失敗也要忘記，不然之後每跳一則都會再失敗一次，而且越積越多
+                var oldest = _toasts.GetAt(0).Value;
+                _toasts.RemoveAt(0);
+                oldest.Close();
+            }
         });
     }
 
@@ -121,9 +146,15 @@ public sealed class ToastService : IToastService
         RunInOrder(_ => Close(id));
     }
 
-    // XML 不能有這兩個字元，Windows 會拒絕整則通知，寄信的人就能讓使用者收不到通知
-    private static string Clean(string text, int maxLength) =>
-        DisplayText.Clean(text, maxLength).Replace('\uFFFE', '\uFFFD').Replace('\uFFFF', '\uFFFD');
+    // 寄信的人不能用標題讓使用者收不到通知，所以要避開 Windows 會特別處理的內容
+    private static string Clean(string text, int maxLength)
+    {
+        // XML 不能有這兩個字元，Windows 會拒絕整則通知
+        var clean = DisplayText.Clean(text, maxLength).Replace('\uFFFE', '\uFFFD').Replace('\uFFFF', '\uFFFD');
+
+        // Windows 會把這個開頭當成資源的名稱去找，找不到就把整則的標題和內文都拿掉。前面多一個看不見的字元就是一般文字
+        return clean.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? "\u200B" + clean : clean;
+    }
 
     /// <summary>
     /// 系統會把標籤放進通知，點擊時還回來。程式重新啟動後也要認得出是哪一則，所以直接放 Id。

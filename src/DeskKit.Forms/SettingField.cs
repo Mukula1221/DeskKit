@@ -45,10 +45,22 @@ public sealed record SettingField(string Key, string Label, FieldKind Kind)
     /// <summary>是否屬於個人身分。分享設定時可以拿掉這類欄位。</summary>
     public bool IsIdentity { get; init; }
 
-    /// <summary>單選或多選的選項，預設是空的。</summary>
+    /// <summary>單選或多選的選項，預設是空的。<see cref="LoadsChoices"/> 為 true 時，放載入之前就知道名稱的選項，看那裡的說明。</summary>
     public IReadOnlyList<FieldChoice> Choices { get; init; } = [];
 
     /// <summary>選項是否要在執行時才取得。為 true 時 <see cref="FormRules.Check"/> 不檢查選項。</summary>
+    /// <remarks>
+    /// <para>
+    /// 設定裡只存選項的 <see cref="FieldChoice.Value"/>，沒有存名稱。下次打開表單，還沒載入清單之前，只看得到值，例如一串頻道代號。
+    /// 想看到名稱的話，存檔時把選過的選項（<see cref="FieldChoice"/>，有值也有名稱）一起存起來，下次放進 <see cref="Choices"/>：
+    /// </para>
+    /// <code>
+    /// var field = new SettingField("room", "聊天室", FieldKind.Choice) { LoadsChoices = true, Choices = savedChoices };
+    /// </code>
+    /// <para>
+    /// 載入之後，值一樣的選項會換成新載入的名稱，位置照 <see cref="Choices"/> 的。只放現在選的就好，放進去的選項在伺服器上刪掉了也還是會出現。
+    /// </para>
+    /// </remarks>
     public bool LoadsChoices { get; init; }
 
     /// <summary>欄位顯示的條件，null 代表一律顯示。</summary>

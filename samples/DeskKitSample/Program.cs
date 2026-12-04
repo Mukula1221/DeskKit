@@ -9,12 +9,25 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // SingleInstance 只有 Windows 能用，其他系統照樣啟動，只是可以開好幾個
         if (!OperatingSystem.IsWindows())
             return Run(args);
 
-        // 兩個一起執行的話，會互相蓋掉設定，也會各跳一次通知
-        using var instance = SingleInstance.TryStart("DeskKitSample", App.ShowWindow);
-        return instance is null ? 0 : Run(args);
+        SingleInstance? instance;
+        try
+        {
+            // 兩個一起執行的話，會互相蓋掉設定，也會各跳一次通知。要在建立 AppBuilder 之前，第二個才能什麼都不準備就結束
+            instance = SingleInstance.TryStart("DeskKitSample", App.ShowWindow);
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            // 有人用另一個帳號執行了同一支程式。不說的話，使用者只會看到程式打不開
+            App.StartProblem = error.Message;
+            return Run(args);
+        }
+
+        using (instance)
+            return instance is null ? 0 : Run(args);
     }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()

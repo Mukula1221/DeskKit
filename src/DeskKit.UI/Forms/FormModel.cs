@@ -29,7 +29,7 @@ namespace DeskKit.UI.Forms;
 /// </remarks>
 public sealed class FormModel : ObservableObject
 {
-    private readonly Func<string, bool> _hasSavedSecret;
+    private readonly Func<string, IReadOnlyDictionary<string, string>, bool> _hasSavedSecret;
     private readonly List<FieldProblem> _unplacedProblems = [];
     private string? _otherProblems;
     private bool _hasChanges;
@@ -40,7 +40,11 @@ public sealed class FormModel : ObservableObject
     /// 以前存的值。沒有存過的用 <see cref="SettingField.Default"/>。密碼欄位不會用到，多出來的 key 會略過。
     /// </param>
     /// <param name="hasSavedSecret">
-    /// 某個密碼欄位（key）有沒有存過密碼。表單只需要知道有沒有，不會拿到密碼。丟的例外會直接丟給呼叫端。
+    /// 某個密碼欄位（key）有沒有存過密碼。第二個參數是表單現在填的 <see cref="Values"/>。表單只需要知道有沒有，不會拿到密碼。
+    /// 密碼通常只給某一台伺服器用，所以要看現在填的伺服器有沒有存過，不能只看 key。不然使用者換了伺服器，畫面還是寫「已儲存」。
+    /// 建立時、<see cref="ForgetTypedSecrets"/>，以及使用者每次改了密碼以外的欄位都會呼叫，所以要很快返回。
+    /// 丟的例外會直接丟給呼叫端。使用者改欄位的時候呼叫端是 Avalonia，會把例外當成正在改的那個輸入框的錯誤，
+    /// 使用者看不懂，所以讀不到密碼庫時要自己接住例外，當作沒有存過。
     /// </param>
     /// <param name="loadChoices">
     /// 使用者按「載入清單」時，取得 <see cref="SettingField.LoadsChoices"/> 欄位（key）的選項。
@@ -50,7 +54,8 @@ public sealed class FormModel : ObservableObject
     /// <exception cref="ArgumentNullException">任何參數是 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="fields"/> 裡有兩個欄位的 key 一樣。</exception>
     public FormModel(
-        IReadOnlyList<SettingField> fields, IReadOnlyDictionary<string, string> values, Func<string, bool> hasSavedSecret,
+        IReadOnlyList<SettingField> fields, IReadOnlyDictionary<string, string> values,
+        Func<string, IReadOnlyDictionary<string, string>, bool> hasSavedSecret,
         Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices)
     {
         ArgumentNullException.ThrowIfNull(fields);
@@ -65,7 +70,7 @@ public sealed class FormModel : ObservableObject
         AskForSavedSecrets();
         Refresh();
         foreach (var field in Fields)
-            field.Edited += OnEdited;
+            field.Edited += field is SecretFieldModel ? OnEdited : OnValueEdited;
 
         FieldModel Create(SettingField field)
         {
@@ -113,7 +118,7 @@ public sealed class FormModel : ObservableObject
 
     /// <summary>
     /// 清掉所有輸入過的密碼，包含隱藏的欄位，使用者按「復原」也叫不回來。存好密碼之後要呼叫，使用者放棄修改的時候也要。
-    /// 接著重新問一次有沒有存過密碼，更新提示文字。
+    /// 接著重新問一次有沒有存過密碼，更新「已儲存」的提示文字。
     /// </summary>
     /// <remarks>如果 <c>hasSavedSecret</c> 丟例外，例外會直接丟出來，但是密碼已經清掉了。</remarks>
     public void ForgetTypedSecrets()
@@ -169,8 +174,16 @@ public sealed class FormModel : ObservableObject
 
     private void AskForSavedSecrets()
     {
+        var values = Values;
         foreach (var field in Fields.OfType<SecretFieldModel>())
-            field.IsSaved = _hasSavedSecret(field.Key);
+            field.IsSaved = _hasSavedSecret(field.Key, values);
+    }
+
+    // 最後才問：問的時候丟例外的話，其他的都已經更新好了
+    private void OnValueEdited()
+    {
+        OnEdited();
+        AskForSavedSecrets();
     }
 
     private void OnEdited()
