@@ -117,6 +117,60 @@ public sealed class ToastServiceTests
     });
 
     [Fact]
+    public Task ClickedToast_IsClosedAndForgotten_BeforeClickedIsRaised() => HeadlessApp.Run(() =>
+    {
+        // 套件會一直留著標題和內文，直到呼叫 Close，使用者點過了也一樣
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+        var closedBefore = new List<bool>();
+        service.Clicked += _ => closedBefore.Add(system.Log[^1] == "close 1");
+        service.Show(new Toast("a", "一", ""));
+        Dispatcher.UIThread.RunJobs();
+
+        system.Click(system.Shown[0].Tag);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal([true], closedBefore);
+
+        service.Show(new Toast("a", "二", ""));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["show 1 一", "close 1", "show 2 二"], system.Log);
+    });
+
+    [Fact]
+    public Task ToastShownAgainByTheClickHandler_StaysOnTheScreen() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+        service.Clicked += id => service.Show(new Toast(id, "還有一則", ""));
+        service.Show(new Toast("a", "一", ""));
+        Dispatcher.UIThread.RunJobs();
+
+        system.Click(system.Shown[0].Tag);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["show 1 一", "close 1", "show 2 還有一則"], system.Log);
+    });
+
+    [Fact]
+    public Task Click_IsRaised_EvenWhenTheToastCannotBeClosed() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+        var (clicked, failures) = (new List<string>(), new List<Exception>());
+        service.Clicked += clicked.Add;
+        service.Failed += failures.Add;
+        service.Show(new Toast("a", "一", ""));
+        Dispatcher.UIThread.RunJobs();
+
+        system.Error = new InvalidOperationException("現在不能收回");
+        system.Click(system.Shown[0].Tag);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["a"], clicked);
+        Assert.Equal([system.Error], failures);
+    });
+
+    [Fact]
     public Task Tags_AreShort_AndDifferent() => HeadlessApp.Run(() =>
     {
         var system = new FakeNotifications();

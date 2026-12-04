@@ -19,6 +19,7 @@ public sealed class FilePicker : IFilePicker
     private readonly string _extension;
     private readonly int _maxBytes;
 
+    /// <summary>建立只處理一種檔案的選擇器。這時候還不會打開視窗。</summary>
     /// <param name="owner">選擇檔案的視窗要跟著哪一個視窗。</param>
     /// <param name="typeName">這種檔案的名稱，顯示在選擇檔案的視窗，例如 <c>設定檔</c>。</param>
     /// <param name="extension">副檔名，只能有英文字母和數字，不含點，例如 <c>json</c>。</param>

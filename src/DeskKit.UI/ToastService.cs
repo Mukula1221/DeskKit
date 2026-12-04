@@ -63,7 +63,7 @@ public sealed class ToastService : IToastService
             system.NotificationCompleted += OnCompleted;
     }
 
-    /// <summary>使用者點了一則通知，參數是 <see cref="Toast.Id"/>。在畫面執行緒觸發。</summary>
+    /// <summary>使用者點了一則通知，參數是 <see cref="Toast.Id"/>。在畫面執行緒觸發。這次執行跳的通知，觸發之前已經收掉了，不用再 <see cref="Withdraw"/>。</summary>
     public event Action<string>? Clicked;
 
     /// <summary>
@@ -109,6 +109,7 @@ public sealed class ToastService : IToastService
 
     /// <summary>
     /// 收回一則通知，畫面上和通知中心裡的都拿掉。沒有這則通知時不做任何事。可以從任何執行緒呼叫。
+    /// 使用者在別的地方看過內容之後也要呼叫，不然通知會留在通知中心，標題和內文也會一直留在程式的記憶體裡。
     /// </summary>
     /// <param name="id">要收回的 <see cref="Toast.Id"/>。</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> 是 null。</exception>
@@ -117,14 +118,7 @@ public sealed class ToastService : IToastService
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
 
-        RunInOrder(_ =>
-        {
-            if (_toasts.TryGetValue(id, out var native))
-            {
-                native.Close();
-                _toasts.Remove(id);
-            }
-        });
+        RunInOrder(_ => Close(id));
     }
 
     // XML 不能有這兩個字元，Windows 會拒絕整則通知，寄信的人就能讓使用者收不到通知
@@ -140,6 +134,16 @@ public sealed class ToastService : IToastService
             ? PlainId + id
             : HashedId + Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(id.AsSpan())));
 
+    // 先收回再忘記，收回失敗的話通知還在畫面上，之後要能再收回一次
+    private void Close(string id)
+    {
+        if (_toasts.TryGetValue(id, out var native))
+        {
+            native.Close();
+            _toasts.Remove(id);
+        }
+    }
+
     private void OnCompleted(object? sender, NativeNotificationCompletedEventArgs e)
     {
         if (e is { IsActivated: true, NotificationTag: { } tag })
@@ -147,8 +151,13 @@ public sealed class ToastService : IToastService
             Dispatcher.UIThread.Post(() =>
             {
                 var id = tag.StartsWith(PlainId, StringComparison.Ordinal) ? tag[PlainId.Length..] : _toasts.Keys.FirstOrDefault(i => TagOf(i) == tag);
-                if (id is not null)
-                    Clicked?.Invoke(id);
+                if (id is null)
+                    return;
+
+                // 套件會一直留著標題和內文，直到呼叫 Close，點過了也一樣。
+                // 要在 Clicked 之前，訂閱的人在裡面再跳同一個 Id，才不會被收掉
+                ReportFailure(() => Close(id));
+                Clicked?.Invoke(id);
             });
         }
     }
@@ -159,20 +168,22 @@ public sealed class ToastService : IToastService
             return;
 
         // 已經在畫面執行緒上也要排隊。直接執行的話，Withdraw 會跑到別的執行緒先呼叫的 Show 前面，通知就收不回來了
-        Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() => ReportFailure(() => action(system)));
+    }
+
+    private void ReportFailure(Action action)
+    {
+        try
         {
-            try
-            {
-                action(system);
-            }
-            catch (Exception e)
-            {
-                // 通知跳不出來不能讓程式中斷，也不能沒有人知道
-                if (Failed is { } failed)
-                    failed(e);
-                else
-                    Trace.TraceError($"系統通知失敗：{e}");
-            }
-        });
+            action();
+        }
+        catch (Exception e)
+        {
+            // 通知跳不出來不能讓程式中斷，也不能沒有人知道
+            if (Failed is { } failed)
+                failed(e);
+            else
+                Trace.TraceError($"系統通知失敗：{e}");
+        }
     }
 }

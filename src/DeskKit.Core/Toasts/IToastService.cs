@@ -12,6 +12,7 @@ public sealed record Toast(string Id, string Title, string Body);
 /// </summary>
 /// <remarks>
 /// 實作要先用 <see cref="Text.DisplayText.Clean"/> 整理標題和內文。通知跳不出來的時候，<see cref="Show"/> 不能因此丟例外。
+/// 觸發 <see cref="Clicked"/> 之前要先收掉那則通知。
 /// </remarks>
 public interface IToastService
 {
@@ -24,7 +25,10 @@ public interface IToastService
     /// <exception cref="ArgumentException"><see cref="Toast.Id"/> 是空字串。</exception>
     void Show(Toast toast);
 
-    /// <summary>收回一則通知，畫面上和通知中心裡的都拿掉。沒有這則通知時不做任何事。</summary>
+    /// <summary>
+    /// 收回一則通知，畫面上和通知中心裡的都拿掉。沒有這則通知時不做任何事。
+    /// 使用者在別的地方看過內容之後要呼叫，例如直接打開程式看了那則訊息，不然通知會留在通知中心。點過的通知不用。
+    /// </summary>
     /// <param name="id">要收回的 <see cref="Toast.Id"/>。</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> 是 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="id"/> 是空字串。</exception>
