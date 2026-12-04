@@ -1,10 +1,21 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace DeskKit.Platform.Tests;
 
 public class NativeCallTests
 {
+    // 沒有標的話，在別的系統上編譯得過，執行到那裡才當掉
+    [Fact]
+    public void EveryClass_TellsTheCompilerThatItNeedsWindows()
+    {
+        var classes = typeof(WindowsSecretStore).Assembly.GetExportedTypes().Where(type => type.IsClass).ToList();
+
+        Assert.Equal(["SingleInstance", "WakeMonitor", "WindowsSecretStore", "WindowsStartup"], classes.Select(type => type.Name).Order());
+        Assert.All(classes, type => Assert.Equal("windows", type.GetCustomAttribute<SupportedOSPlatformAttribute>()?.PlatformName));
+    }
+
     // 沒有這個限制的話，Windows 會先找程式旁邊的 DLL，別人放一個同名的就會被載入
     [Fact]
     public void SystemDlls_AreOnlyLoadedFromTheSystemFolder()

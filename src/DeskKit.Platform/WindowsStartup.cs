@@ -54,9 +54,9 @@ public sealed class WindowsStartup : IStartupRegistration
         ArgumentException.ThrowIfNullOrEmpty(appName);
         ArgumentNullException.ThrowIfNull(executablePath);
         ArgumentNullException.ThrowIfNull(arguments);
-        ThrowIfCutOff(appName, nameof(appName));
-        ThrowIfCutOff(executablePath, nameof(executablePath));
-        ThrowIfCutOff(arguments, nameof(arguments));
+        NativeText.ThrowIfCutOff(appName, nameof(appName));
+        NativeText.ThrowIfCutOff(executablePath, nameof(executablePath));
+        NativeText.ThrowIfCutOff(arguments, nameof(arguments));
         if (executablePath.Contains('"'))
             throw new ArgumentException("路徑不能有雙引號，會自動加上。", nameof(executablePath));
         if (!Path.IsPathFullyQualified(executablePath))
@@ -127,11 +127,5 @@ public sealed class WindowsStartup : IStartupRegistration
     {
         using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
         key?.DeleteValue(_appName, throwOnMissingValue: false);
-    }
-
-    // registry 把 NUL 當作結尾，後面的內容會不見
-    private static void ThrowIfCutOff(string value, string paramName)
-    {
-        if (value.Contains('\0')) throw new ArgumentException($"{paramName} 不能有 NUL 字元。", paramName);
     }
 }

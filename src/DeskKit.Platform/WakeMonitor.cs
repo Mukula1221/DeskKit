@@ -6,10 +6,17 @@ using Microsoft.Win32;
 
 namespace DeskKit.Platform;
 
-/// <summary>電腦從睡眠醒來，或網路恢復時通知程式，讓程式馬上重新連線，不用等到下一次重試。</summary>
+/// <summary>電腦從睡眠醒來，或網路恢復時通知程式，讓程式馬上重新連線，不用等到下一次重試。實作要能從任何執行緒呼叫。</summary>
+/// <remarks>
+/// <see cref="IDisposable.Dispose"/> 返回之後，不能再開始呼叫 <see cref="CameBack"/> 的 handler。可以重複呼叫，也可以在 handler 裡面呼叫。
+/// 返回之前可能會等正在執行的 handler，所以 handler 不能同步等待呼叫 Dispose 的執行緒。
+/// </remarks>
 public interface IWakeMonitor : IDisposable
 {
-    /// <summary>電腦剛醒來或網路剛恢復，而且現在有網路。只代表值得再試一次，不保證連得到。</summary>
+    /// <summary>
+    /// 電腦剛醒來或網路剛恢復，而且現在有網路。只代表值得再試一次，不保證連得到。
+    /// 在背景執行緒觸發，要動畫面的話自己切換到 UI 執行緒。handler 丟出例外時怎麼辦由實作決定，通常會讓程式結束，所以要在 handler 裡自己處理。
+    /// </summary>
     event Action? CameBack;
 }
 
@@ -33,6 +40,8 @@ public interface IWakeMonitor : IDisposable
 /// 有些筆電用的 Modern Standby 也可能不送。這些情況只能靠網路改變的通知，所以程式自己的定時重試不能拿掉。
 /// </para>
 /// </remarks>
+// 標出只有 Windows 能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
+[SupportedOSPlatform("windows")]
 public sealed class WakeMonitor : IWakeMonitor
 {
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(5);
@@ -43,6 +52,7 @@ public sealed class WakeMonitor : IWakeMonitor
     // 呼叫 handler 的時候一直鎖著
     private readonly object _raising = new();
     private bool _windowIsOpen;
+    private bool _isWaiting;
     private volatile bool _disposed;
 
     /// <summary>開始聽電腦醒來和網路改變。</summary>
@@ -74,6 +84,7 @@ public sealed class WakeMonitor : IWakeMonitor
     /// <remarks>
     /// <para>
     /// handler 一個一個呼叫，不會同時呼叫。前一次的 handler 還沒做完，下一次會等它，所以 handler 要很快做完。
+    /// 做得再慢也最多只有一次在等，等到了才看有沒有網路，所以不會連續通知好幾次。
     /// </para>
     /// <para>
     /// handler 丟的例外不會影響其他 handler 和之後的通知，也不會被藏起來：會在 thread pool 重新丟出，
@@ -97,7 +108,7 @@ public sealed class WakeMonitor : IWakeMonitor
     public void Dispose()
     {
         _disposed = true;
-        if (OperatingSystem.IsWindows()) StopListening();
+        StopListening();
         _windowTimer.Dispose();
 
         // 等正在執行的 handler。同一個執行緒可以重複進入 lock，所以在 handler 裡呼叫不會等自己
@@ -106,7 +117,6 @@ public sealed class WakeMonitor : IWakeMonitor
         }
     }
 
-    [SupportedOSPlatform("windows")]
     internal void Listen()
     {
         try
@@ -121,14 +131,12 @@ public sealed class WakeMonitor : IWakeMonitor
         }
     }
 
-    [SupportedOSPlatform("windows")]
     private void StopListening()
     {
         WithoutCallersContext(() => SystemEvents.PowerModeChanged -= OnPowerModeChanged);
         NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
     }
 
-    [SupportedOSPlatform("windows")]
     internal void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
         if (e.Mode == PowerModes.Resume) StartWindow();
@@ -146,10 +154,18 @@ public sealed class WakeMonitor : IWakeMonitor
     {
         // 要在查網路之前：查的途中發生的事情不在結果裡，要開始新的 5 秒
         Interlocked.Exchange(ref _windowIsOpen, false);
-        if (!HasNetwork()) return;
+
+        // 已經有一個在等就夠了，它輪到的時候才查網路，這一次的事情也算在裡面
+        if (Interlocked.Exchange(ref _isWaiting, true)) return;
 
         lock (_raising)
         {
+            // 要在查網路之前放開，之後才發生的事情才能再排一個
+            Interlocked.Exchange(ref _isWaiting, false);
+
+            // 可能等了很久，網路要現在查，等之前查的不準
+            if (_disposed || !HasNetwork()) return;
+
             // 分開呼叫，一個 handler 壞掉時其他的還是收得到
             foreach (var handler in Delegate.EnumerateInvocationList(CameBack))
             {

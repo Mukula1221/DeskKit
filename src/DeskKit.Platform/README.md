@@ -2,7 +2,7 @@
 
 桌面程式要用的作業系統功能：把密碼存在 Windows 認證管理員、開機自動啟動、同時只執行一個，以及電腦醒來或網路恢復時通知。
 
-**目前只支援 Windows。** 在其他系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。只在 Windows 11 上執行過，Windows 10 還沒有試過。
+**目前只支援 Windows。** 在其他系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。每個類別都標了只支援 Windows，所以要先用 `OperatingSystem.IsWindows()` 判斷，不然編譯時會有警告。只在 Windows 11 上執行過，Windows 10 還沒有試過。
 
 ## 安裝
 
@@ -62,7 +62,8 @@ Console.ReadLine();
 
 - `Read` 回傳 null 的時候，請使用者重新輸入密碼，不要當成錯誤讓程式結束。
 - 用 `SecretKey.GetOrCreate` 保管加密金鑰的話，金鑰不見時會產生新的一把，以前加密的檔案就打不開了。做法看 [DeskKit.Core 的加密檔案範例](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Core/README.md#加密的檔案)。
-- 用 `SingleInstance` 讓自己的程式只有一個在執行，比較不會同時寫入。
+- 不能請使用者再輸入一次的東西，存進去之後要讀回來比對。`SecretKey.GetOrCreate` 已經會這樣做。
+- 用 `SingleInstance` 讓自己的程式只有一個在執行，比較不會同時寫入。只能降低機會，因為別的程式也會用認證管理員。
 
 ## 各個類別要注意的事
 
@@ -86,11 +87,14 @@ Console.ReadLine();
 
 - 「同時」是指同一次登入 Windows。遠端桌面和坐在電腦前面是兩次登入，可以各執行一個。
 - 收到通知的 callback 在背景執行緒，可能早於視窗建立。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)的 `ShowWindow` 有處理。
-- 在同一次登入裡，有人用另一個帳號執行了同一支程式，`TryStart` 會丟 `UnauthorizedAccessException`。
+- **有畫面的程式，要在建立 `AppBuilder` 之前呼叫 `TryStart`。** 第二個程式才能在碰到畫面和系統通知之前就結束。
+- 在同一次登入裡，有人用另一個帳號執行了同一支程式，`TryStart` 會丟 `UnauthorizedAccessException`。要接住並告訴使用者，不然程式會沒有任何說明就結束。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/Program.cs)有示範。
+- **不是安全機制。** 同一個帳號的惡意程式可以先占住名稱，你的程式就會安靜地結束。也可以一直通知你的程式。
 
 **`WakeMonitor`（電腦醒來或網路恢復）**
 
 - 事情發生 5 秒後才通知，因為電腦剛醒來時網路通常還沒好。
+- handler 做超過 5 秒的話，後面的通知最多只有一次在等，不會累積。
 - 有些情況 Windows 不會通知電腦醒來了，所以程式自己的定時重試不能拿掉。
 - 用完一定要 `Dispose`，不然會一直留在記憶體裡。
 - **`CameBack` 的 handler 要更新畫面，用 `Dispatcher.UIThread.Post`，不要用會等的 `Invoke`。** `Dispose` 會等正在執行的 handler。畫面執行緒在等 `Dispose`，handler 又在等畫面執行緒，就會互相等到永遠，沒有時限。

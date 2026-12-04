@@ -266,43 +266,81 @@ public sealed class WakeMonitorTests : IDisposable
     [Fact]
     public async Task SlowHandler_IsNeverCalledTwiceAtTheSameTime()
     {
-        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var finish = new ManualResetEventSlim();
-        var checkedAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var checks = 0;
-        var calls = 0;
-        var monitor = Create(() =>
-        {
-            if (Interlocked.Increment(ref checks) == 2) checkedAgain.SetResult();
-            return true;
-        });
-        monitor.CameBack += () =>
-        {
-            if (Interlocked.Increment(ref calls) > 1) return;
-            running.SetResult();
-            finish.Wait(Soon);
-        };
+        using var slow = await SlowHandler.StartAsync(this);
 
-        try
-        {
-            ChangeNetwork(monitor);
-            var first = Task.Run(() => _time.Advance(Window), TestToken);
-            await running.Task.WaitAsync(Soon, TestToken);
-            ChangeNetwork(monitor);
-            // FakeTimeProvider 一次只呼叫一個 timer，所以直接執行 5 秒到了要做的事
-            var second = Task.Run(monitor.EndWindow, TestToken);
-            await checkedAgain.Task.WaitAsync(Soon, TestToken);
-            await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
-            Assert.Equal(1, calls);
+        var second = slow.EndAnotherWindow();
+        await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+        Assert.Equal(1, slow.Calls);
 
-            finish.Set();
-            await Task.WhenAll(first, second).WaitAsync(Soon, TestToken);
-            Assert.Equal(2, calls);
-        }
-        finally
-        {
-            finish.Set();
-        }
+        await slow.FinishAsync(second);
+        Assert.Equal(2, slow.Calls);
+    }
+
+    // 一次通知就夠讓程式重新連線。每 5 秒多排一個的話，handler 做完之後會連續重連好幾次
+    [Fact]
+    public async Task SlowHandler_LetsOnlyOneNotificationWait()
+    {
+        using var slow = await SlowHandler.StartAsync(this);
+
+        var waiting = new[] { slow.EndAnotherWindow(), slow.EndAnotherWindow(), slow.EndAnotherWindow() };
+
+        // 兩個馬上結束，沒有占著 thread pool 的執行緒
+        await HasFinishedAsync(waiting, 2);
+        await slow.FinishAsync(waiting);
+        Assert.Equal(2, slow.Calls);
+
+        // 排過的已經做完，後面再發生的事情還是會通知
+        await slow.EndAnotherWindow().WaitAsync(Soon, TestToken);
+        Assert.Equal(3, slow.Calls);
+    }
+
+    [Fact]
+    public async Task SlowHandler_TheNetworkIsCheckedAfterTheWait()
+    {
+        using var slow = await SlowHandler.StartAsync(this);
+        Assert.Equal(1, slow.NetworkChecks);
+
+        var second = slow.EndAnotherWindow();
+        await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+        Assert.Equal(1, slow.NetworkChecks);
+
+        // 排隊的時候有網路，輪到的時候已經斷了
+        _hasNetwork = false;
+        await slow.FinishAsync(second);
+
+        Assert.Equal(2, slow.NetworkChecks);
+        Assert.Equal(1, slow.Calls);
+    }
+
+    [Fact]
+    public async Task SlowHandler_NothingIsRaisedAfterDispose_ForTheOneThatWaited()
+    {
+        using var slow = await SlowHandler.StartAsync(this);
+        var second = slow.EndAnotherWindow();
+        await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+
+        var disposing = Task.Run(slow.Monitor.Dispose, TestToken);
+        await Assert.ThrowsAsync<TimeoutException>(() => disposing.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+        await slow.FinishAsync(second, disposing);
+
+        Assert.Equal(1, slow.Calls);
+        Assert.Equal(1, slow.NetworkChecks);
+    }
+
+    // 只有查網路之前發生的事情才算進這一次。排隊的時候又發生的，要有新的 5 秒
+    [Fact]
+    public async Task SlowHandler_AnEventWhileOneWaits_StartsANewWindow()
+    {
+        using var slow = await SlowHandler.StartAsync(this);
+        var second = slow.EndAnotherWindow();
+        await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromMilliseconds(300), TestToken));
+
+        ChangeNetwork(slow.Monitor);
+        await slow.FinishAsync(second);
+        Assert.Equal(2, slow.Calls);
+        _time.Advance(Window);
+
+        Assert.Equal(3, slow.Calls);
     }
 
     [Fact]
@@ -447,6 +485,14 @@ public sealed class WakeMonitorTests : IDisposable
     private static void SkipUnlessWindows() =>
         Assert.SkipUnless(OperatingSystem.IsWindows(), "WakeMonitor 目前只支援 Windows");
 
+    private static async Task HasFinishedAsync(Task[] tasks, int count)
+    {
+        var left = tasks.ToList();
+        for (var i = 0; i < count; i++) left.Remove(await Task.WhenAny(left).WaitAsync(Soon, TestToken));
+        await Task.Delay(TimeSpan.FromMilliseconds(100), TimeProvider.System, TestToken);
+        Assert.Equal(count, tasks.Count(task => task.IsCompleted));
+    }
+
     private WakeMonitor Create(Func<bool>? isNetworkAvailable = null)
     {
         SkipUnlessWindows();
@@ -490,5 +536,55 @@ public sealed class WakeMonitorTests : IDisposable
         public override void Send(SendOrPostCallback d, object? state) => Interlocked.Increment(ref _calls);
 
         public override void Post(SendOrPostCallback d, object? state) => Interlocked.Increment(ref _calls);
+    }
+
+    /// <summary>第一次呼叫會一直執行到 <see cref="FinishAsync"/>，之後的都馬上做完。</summary>
+    private sealed class SlowHandler : IDisposable
+    {
+        private readonly ManualResetEventSlim _finish = new();
+        private int _calls;
+        private int _networkChecks;
+        private Task _first = Task.CompletedTask;
+
+        private SlowHandler(WakeMonitorTests test) => Monitor = test.Create(() =>
+        {
+            Interlocked.Increment(ref _networkChecks);
+            return test._hasNetwork;
+        });
+
+        public WakeMonitor Monitor { get; }
+
+        public int Calls => _calls;
+
+        public int NetworkChecks => _networkChecks;
+
+        public static async Task<SlowHandler> StartAsync(WakeMonitorTests test)
+        {
+            var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slow = new SlowHandler(test);
+            slow.Monitor.CameBack += () =>
+            {
+                if (Interlocked.Increment(ref slow._calls) > 1) return;
+                running.SetResult();
+                slow._finish.Wait(Soon);
+            };
+            test.ChangeNetwork(slow.Monitor);
+
+            // 不用 _time.Advance：FakeTimeProvider 一次只呼叫一個 timer，後面的測試就不能再讓時間前進
+            slow._first = Task.Run(slow.Monitor.EndWindow, TestToken);
+            await running.Task.WaitAsync(Soon, TestToken);
+            return slow;
+        }
+
+        /// <summary>又過了 5 秒，直接執行時間到了要做的事。</summary>
+        public Task EndAnotherWindow() => Task.Run(Monitor.EndWindow, TestToken);
+
+        public Task FinishAsync(params Task[] others)
+        {
+            _finish.Set();
+            return Task.WhenAll([_first, .. others]).WaitAsync(Soon, TestToken);
+        }
+
+        public void Dispose() => _finish.Set();
     }
 }

@@ -16,9 +16,20 @@ namespace DeskKit.Platform;
 /// 用另一個帳號執行的看不到，看 <see cref="TryStart"/> 的 <see cref="UnauthorizedAccessException"/>。
 /// </para>
 /// <para>
+/// <b>這不是安全機制。</b>同一個帳號的其他程式都能用同一個名稱，包含 Windows 限制了權限的（low integrity）。
+/// 惡意程式可以先占住名稱，這時候 <see cref="TryStart"/> 回傳 null，程式會安靜地結束。
+/// 也可以一直通知，讓 onStartedAgain 一直被呼叫。所以裡面只做把視窗叫到前面這種重複做也沒關係的事。
+/// </para>
+/// <para>
+/// 有畫面的程式，要在建立 <c>AppBuilder</c> 之前呼叫 <see cref="TryStart"/>。
+/// 第二個程式才能在準備畫面和登記系統通知之前就結束。
+/// </para>
+/// <para>
 /// 把 <see cref="TryStart"/> 回傳的物件留到程式結束。程式結束時（包含當掉）Windows 會自動讓出名稱，不會卡住下一次啟動。
 /// </para>
 /// </remarks>
+// 標出只有 Windows 能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
+[SupportedOSPlatform("windows")]
 public sealed class SingleInstance : IDisposable
 {
     // 總共看 1 秒
@@ -104,7 +115,6 @@ public sealed class SingleInstance : IDisposable
     internal static string NameFor(string appName) =>
         $"DeskKit.SingleInstance.{Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(appName.AsSpan())))}";
 
-    [SupportedOSPlatform("windows")]
     private static EventWaitHandle Open(string appName, out bool isFirst)
     {
         // 預設的 NamedWaitHandleOptions 是只在這次登入、只給這個使用者，而且不管是不是以系統管理員身分執行都打得開

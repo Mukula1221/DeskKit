@@ -20,8 +20,12 @@ namespace DeskKit.Platform;
 /// </para>
 /// <para>
 /// 同一個程序裡的呼叫會排隊，一次做一件。不同的程序之間沒有排隊：兩個程序剛好在同一瞬間寫入或刪除，
-/// 就算名稱不同，Windows 也可能回報成功卻漏掉其中一筆。之前就存好的密碼不受影響。
-/// 所以不要讓好幾個程序同時改密碼，可以用 <see cref="SingleInstance"/> 確保自己的程式只有一個在執行。
+/// 就算名稱不同，Windows 也可能回報成功卻漏掉其中一筆。試的時候沒有看過以前存好的密碼跟著不見，但是 Windows 沒有保證。
+/// </para>
+/// <para>
+/// 用 <see cref="SingleInstance"/> 讓自己的程式只有一個在執行，只能降低漏掉的機會，因為別的程式也會用認證管理員。
+/// 密碼漏掉了可以請使用者再輸入一次。不能再輸入一次的東西，例如自己產生的加密金鑰，存進去之後一定要讀回來比對，
+/// <see cref="SecretKey.GetOrCreate"/> 已經會這樣做。
 /// </para>
 /// <para>
 /// 同一個 Windows 帳號執行的其他程式也讀得到，擋不住惡意程式。
@@ -65,7 +69,7 @@ public sealed class WindowsSecretStore : ISecretStore
         ArgumentException.ThrowIfNullOrEmpty(appName);
         if (appName.Contains('/'))
             throw new ArgumentException("appName 不能有斜線「/」，不然兩個程式可能會用到同一筆密碼。", nameof(appName));
-        ThrowIfCutOff(appName, nameof(appName));
+        NativeText.ThrowIfCutOff(appName, nameof(appName));
 
         _appName = appName;
         _windows = windows;
@@ -153,14 +157,8 @@ public sealed class WindowsSecretStore : ISecretStore
     private string TargetFor(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        ThrowIfCutOff(name, nameof(name));
+        NativeText.ThrowIfCutOff(name, nameof(name));
         return $"{_appName}/{name}";
-    }
-
-    // Windows 把 NUL 當作名稱的結尾，後面不一樣的名稱會變成同一筆
-    private static void ThrowIfCutOff(string value, string paramName)
-    {
-        if (value.Contains('\0')) throw new ArgumentException($"{paramName} 不能有 NUL 字元。", paramName);
     }
 
     private static void ThrowIfFailed(int error, string action, string target)
