@@ -81,6 +81,12 @@ internal static class PackageCheck
         if ((string?)repository?.Attribute("url") != RepositoryUrl)
             yield return $"的 repo 網址不是 {RepositoryUrl}";
 
+        // nuget.org 的頁面會顯示這兩項，讓人搜尋得到套件，也找得到說明
+        if (package.Text("projectUrl") != RepositoryUrl)
+            yield return $"的專案網址（PackageProjectUrl）不是 {RepositoryUrl}";
+        if (package.Text("tags") is "")
+            yield return "沒有寫標籤（PackageTags）";
+
         // 標題要是套件名稱，才不會放到別的套件的 README
         var readme = package.Files.TryGetValue(package.Text("readme"), out var content) ? Encoding.UTF8.GetString(content) : "";
         if (!readme.TrimStart('\uFEFF').StartsWith($"# {package.Id}\n", StringComparison.Ordinal))

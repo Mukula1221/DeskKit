@@ -164,6 +164,9 @@ public class PackageCheckTests
         AssertProblem("用途", p => p.Description = "Package Description");
         AssertProblem("repo", p => p.Repository = "");
         AssertProblem("repo", p => p.Repository = "<repository type=\"git\" url=\"https://github.com/someone/else\" />");
+        AssertProblem("專案網址", p => p.ProjectUrl = "");
+        AssertProblem("專案網址", p => p.ProjectUrl = "<projectUrl>https://github.com/someone/else</projectUrl>");
+        AssertProblem("標籤", p => p.Tags = "");
         AssertProblem("README", p => p.Readme = "");
         AssertProblem("README", p => p.Files.Remove("README.md"));
         AssertProblem("README", p => p.Files["README.md"] = Encoding.UTF8.GetBytes("# DeskKit.Core\n"));
@@ -226,6 +229,10 @@ public class PackageCheckTests
 
         public string Repository { get; set; } = "<repository type=\"git\" url=\"https://github.com/Mukula1221/deskkit\" commit=\"0\" />";
 
+        public string ProjectUrl { get; set; } = "<projectUrl>https://github.com/Mukula1221/deskkit</projectUrl>";
+
+        public string Tags { get; set; } = "<tags>desktop</tags>";
+
         public Dictionary<string, string> Dependencies { get; } = DependencyTests.Table.GetValueOrDefault(id) is { } allowed
             ? allowed.Projects.Select(p => (p, "0.1.0")).Concat(allowed.Packages.Select(p => (p, "1.2.3"))).ToDictionary()
             : [];
@@ -249,6 +256,8 @@ public class PackageCheckTests
                     {Readme}
                     <description>{Description}</description>
                     {Repository}
+                    {ProjectUrl}
+                    {Tags}
                     <dependencies>
                       <group targetFramework="net10.0">
                         {string.Concat(Dependencies.Select(d => $"<dependency id=\"{d.Key}\" version=\"{d.Value}\" exclude=\"Build,Analyzers\" />"))}

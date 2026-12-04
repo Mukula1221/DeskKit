@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>桌面程式的基本功能：安全存檔、設定檔、加密檔、log、背景工作的重試和停止，以及載入插件。沒有依賴其他套件。</Description>
+    <PackageTags>$(PackageTags);json;log;encryption;retry;plugins</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DeskKit.Core.Tests" />

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Avalonia 桌面程式的畫面：三種風格和配色、依欄位清單產生的設定表單、系統通知、常駐圖示，以及選擇檔案。</Description>
+    <PackageTags>$(PackageTags);avalonia;theme;forms;notifications</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

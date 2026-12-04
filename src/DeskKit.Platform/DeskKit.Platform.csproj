@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>桌面程式要用的作業系統功能：存密碼、開機自動啟動、同時只執行一個、電腦喚醒時通知。目前只支援 Windows。</Description>
+    <PackageTags>$(PackageTags);windows;credential-manager;startup;single-instance</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Win32.SystemEvents" />
