@@ -442,13 +442,27 @@ public sealed class FileLogTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => log.Write("s", (Exception)null!));
     }
 
-    private sealed class ForwardingListener(FileLog log) : TraceListener
+    // Trace 是整個程式共用的，同時執行的其他測試也會寫。所以只看建立 listener 的執行緒寫的
+    private abstract class OwnThreadListener : TraceListener
     {
-        public int Calls { get; private set; }
+        private readonly int _thread = Environment.CurrentManagedThreadId;
 
         public override void Write(string? message) => WriteLine(message);
 
         public override void WriteLine(string? message)
+        {
+            if (Environment.CurrentManagedThreadId == _thread)
+                Receive(message);
+        }
+
+        protected abstract void Receive(string? message);
+    }
+
+    private sealed class ForwardingListener(FileLog log) : OwnThreadListener
+    {
+        public int Calls { get; private set; }
+
+        protected override void Receive(string? message)
         {
             Calls++;
             // 沒有擋住的話會 stack overflow，整個測試程式直接結束，看不到是哪個測試
@@ -457,11 +471,9 @@ public sealed class FileLogTests : IDisposable
         }
     }
 
-    private sealed class ActionListener(Action<string?> action) : TraceListener
+    private sealed class ActionListener(Action<string?> action) : OwnThreadListener
     {
-        public override void Write(string? message) => action(message);
-
-        public override void WriteLine(string? message) => action(message);
+        protected override void Receive(string? message) => action(message);
     }
 
     private sealed class UnreadableException(Func<string> text) : Exception
