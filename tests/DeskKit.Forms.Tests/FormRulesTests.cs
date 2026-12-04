@@ -58,6 +58,27 @@ public class FormRulesTests
         Assert.Equal("只接受 https 開頭的網址", problem.Message);
     }
 
+    [Theory]
+    [MemberData(nameof(FieldValuesTests.AddressesWithUserInfo), MemberType = typeof(FieldValuesTests))]
+    public void Check_RejectsAddressesWithAUserNameOrPassword(string address)
+    {
+        var problem = Assert.Single(Check(Dict(("login", "token"), ("server", address)), hasSecret: true));
+
+        Assert.Equal("server", problem.FieldKey);
+        Assert.Equal("網址不能包含帳號或密碼", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/@user")]
+    [InlineData("https://example.com/?mail=a@example.com")]
+    [InlineData("https://example.com#a@b")]
+    [InlineData("https://example.com:8443/path")]
+    public void Check_AcceptsAtSignsAfterTheServer(string address)
+    {
+        Assert.Empty(Check(Dict(("login", "token"), ("server", address)), hasSecret: true));
+        Assert.Equal("example.com", new FieldValues(Dict(("server", address)), _ => null).Url("server").Host);
+    }
+
     [Fact]
     public void Check_RejectsAChoiceThatDoesNotExist()
     {

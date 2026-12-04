@@ -39,7 +39,39 @@ public class FieldValuesTests
 
     [Fact] public void Url_RejectsHttp() => Assert.Throws<FormatException>(() => Values(("a", "http://example.com")).Url("a"));
 
-    [Fact] public void ToString_DoesNotShowSecrets() => Assert.DoesNotContain("s3cret", Values(("a", "b")).ToString());
+    // 網址裡的帳號和密碼，以及會讓人看錯伺服器的寫法
+    public static TheoryData<string> AddressesWithUserInfo =>
+    [
+        "https://user:hunter2@host/", "https://user@host/", "https://:hunter2@host/", "https://@host/", "https://:@host/",
+        "https://chat.example.com@evil.example/", "https://chat.example.com:443@evil.example/", @"https:\\user@host/", " HTTPS://USER@HOST/ ",
+    ];
+
+    [Theory, MemberData(nameof(AddressesWithUserInfo))]
+    public void Url_RejectsUserInfo(string address) => Assert.Throws<FormatException>(() => Values(("a", address)).Url("a"));
+
+    [Theory]
+    [InlineData("https://user:hunter2@host/")]
+    [InlineData("http://user:hunter2@host/")]
+    [InlineData("user:hunter2@host")]
+    public void Url_TheMessageDoesNotShowTheValue(string address)
+    {
+        // 例外會寫進 log，網址裡可能有密碼
+        var error = Assert.Throws<FormatException>(() => Values(("server-field", address)).Url("server-field")).ToString();
+
+        Assert.DoesNotContain("hunter2", error);
+        Assert.DoesNotContain("user", error);
+        Assert.Contains("server-field", error);
+    }
+
+    [Fact]
+    public void ToString_DoesNotShowSecrets()
+    {
+        // 密碼從 readSecret 來，也可能被放錯地方或寫在網址裡
+        var text = Values(("password", "in-the-values"), ("server", "https://user:in-the-address@host/"), ("account", "ming")).ToString();
+
+        Assert.All(["s3cret", "in-the-values", "in-the-address", "ming", "host"], secret => Assert.DoesNotContain(secret, text));
+        Assert.Contains("3", text);
+    }
 
     [Fact] public void Text_ReturnsTheValue_OrEmptyWhenMissing()
     {

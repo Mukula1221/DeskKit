@@ -54,7 +54,7 @@ Console.WriteLine(settings.Toggle("sound")); // True
 | `FieldKind` | 畫面 | 存的值 |
 |---|---|---|
 | `Text` | 輸入框 | 使用者打的文字 |
-| `Url` | 輸入框 | 網址，只接受 https |
+| `Url` | 輸入框 | 網址，只接受 https，不能包含帳號或密碼 |
 | `Secret` | 密碼輸入框 | 不放在值裡，要另外存進密碼庫 |
 | `Choice` | 下拉選單 | 選項的 `Value` |
 | `Toggle` | 勾選框 | `"true"` 或 `"false"` |

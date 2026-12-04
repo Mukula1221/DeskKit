@@ -21,14 +21,9 @@ public sealed class FieldValues(IReadOnlyDictionary<string, string> values, Func
     public IReadOnlyList<string> List(string key) => ReadList(Text(key));
 
     /// <summary>讀出網址。</summary>
-    /// <exception cref="FormatException">沒有這個欄位、不是合法網址，或不是 https。</exception>
-    public Uri Url(string key)
-    {
-        var raw = Text(key);
-        if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new FormatException($"欄位 {key} 只接受 https 開頭的網址。");
-        return uri;
-    }
+    /// <exception cref="FormatException">沒有這個欄位、不是合法網址、不是 https，或網址裡有帳號或密碼。例外訊息不含欄位的值。</exception>
+    public Uri Url(string key) =>
+        HttpsAddress.FindProblem(Text(key), out var address) is { } problem ? throw new FormatException($"欄位 {key} 的內容不能用：{problem}。") : address!;
 
     /// <summary>用 <c>readSecret</c> 讀出密碼，沒有就回傳 null。</summary>
     public string? Secret(string key) => readSecret(key);

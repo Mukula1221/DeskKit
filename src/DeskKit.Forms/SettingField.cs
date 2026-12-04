@@ -5,7 +5,7 @@ public enum FieldKind
 {
     /// <summary>一般文字。</summary>
     Text,
-    /// <summary>網址，只接受 https。</summary>
+    /// <summary>網址，只接受 https，而且不能包含帳號或密碼。</summary>
     Url,
     /// <summary>密碼或 token，值不放在欄位值裡，由密碼庫保管。</summary>
     Secret,
