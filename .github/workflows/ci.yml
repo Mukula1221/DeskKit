@@ -31,6 +31,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # 執行 CI 的電腦已經裝了更新的 SDK。global.json 指定 10.0，這裡確認 repo 和範例都真的用到 10.0，不是就失敗
+      - name: 確認 SDK 版本
+        shell: bash
+        run: |
+          dotnet --version | grep '^10[.]0[.]'
+          cd samples/DeskKitSample
+          dotnet --version | grep '^10[.]0[.]'
+
       - name: 編譯
         shell: bash
         run: dotnet build DeskKit.slnx
