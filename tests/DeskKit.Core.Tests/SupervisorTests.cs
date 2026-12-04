@@ -414,6 +414,24 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ClassifyThatThrows_AnUnreadableException_DoesNotEndTheRetries()
+    {
+        // 例外的 ToString 可能是插件的程式碼。讀的時候又丟例外的話，重試會停掉，State 卻一直是 Running
+        var (supervisor, work, states) = Create(new SupervisorOptions
+        {
+            MaxCrashes = 2,
+            Classify = _ => throw new UnreadableException(),
+        });
+        supervisor.Start();
+        await states.NextAsync(WorkCondition.Starting);
+        await FailAndWaitAsync(work, states, seconds: 5);
+
+        (await work.NextAsync()).Fail(new IOException("offline"));
+
+        await states.NextAsync(WorkCondition.Crashed);
+    }
+
+    [Fact]
     public async Task Stop_ReturnsWithinTheTimeout_EvenIfTheWorkIgnoresIt()
     {
         var (supervisor, work, _) = Create(ignoresCancellation: true);
@@ -1651,6 +1669,11 @@ public sealed class SupervisorTests : IAsyncDisposable
     }
 
     private sealed class MarkedException(string message) : Exception(message);
+
+    private sealed class UnreadableException : Exception
+    {
+        public override string ToString() => throw new NotSupportedException("broken exception");
+    }
 
     // 每次執行都交給測試決定什麼時候結束、怎麼結束
     private sealed class FakeWork(bool ignoresCancellation)

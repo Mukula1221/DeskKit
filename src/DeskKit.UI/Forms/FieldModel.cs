@@ -147,6 +147,10 @@ internal sealed class SecretFieldModel(SettingField field) : FieldModel(field)
         {
             if (SetProperty(ref _isSaved, value))
             {
+                // 找到存過的密碼了，上次按儲存時說的「必填」就不對了
+                if (value)
+                    Problem = null;
+
                 OnPropertyChanged(nameof(Placeholder));
                 OnPropertyChanged(nameof(Description));
             }

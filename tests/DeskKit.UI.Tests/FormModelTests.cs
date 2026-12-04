@@ -159,6 +159,25 @@ public sealed class FormModelTests
     }
 
     [Fact]
+    public void ProblemOfASecret_DisappearsWhenASavedOneIsFoundAgain()
+    {
+        // 換了伺服器按儲存會說密碼「必填」。改回來就找得到存過的密碼，這時候再說「必填」會互相矛盾
+        var form = new FormModel(
+            [new("server", "伺服器", FieldKind.Url), new("password", "密碼", FieldKind.Secret) { IsRequired = true }],
+            new Dictionary<string, string> { ["server"] = "https://a.example" }, (_, values) => values["server"] == "https://a.example", NoChoices);
+        var (server, password) = (Field<TextFieldModel>(form, "server"), Field<SecretFieldModel>(form, "password"));
+
+        server.Text = "https://b.example";
+        form.ShowProblems([new("password", "必填")]);
+        server.Text = "https://c.example";
+        Assert.Equal("必填", password.Problem);
+
+        server.Text = "https://a.example";
+        Assert.Null(password.Problem);
+        Assert.Equal("已儲存，要換才需要輸入", password.Placeholder);
+    }
+
+    [Fact]
     public void SavedSecret_ThatCannotBeAskedFor_DoesNotLoseTheEdit()
     {
         var fails = false;

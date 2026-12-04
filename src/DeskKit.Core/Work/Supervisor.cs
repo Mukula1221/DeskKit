@@ -308,7 +308,9 @@ public sealed class Supervisor : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"DeskKit 的 Supervisor 呼叫 Classify 失敗，這次失敗當成 Crash：{ex}");
+            // 這個例外可能來自插件，直接印出來又丟例外的話，重試會停掉，State 卻一直是 Running
+            var text = ForeignException.TryRead(ex, e => e.ToString()) ?? ex.GetType().ToString();
+            Trace.WriteLine($"DeskKit 的 Supervisor 呼叫 Classify 失敗，這次失敗當成 Crash：{text}");
             return FailureKind.Crash;
         }
     }
