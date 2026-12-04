@@ -1,6 +1,8 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Threading;
 using DeskKit.Core.Storage;
 using DeskKit.Core.Work;
@@ -24,22 +26,46 @@ internal sealed partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskKitSample");
-            var settings = new JsonStore<SampleSettings>(Path.Combine(folder, "settings.json"), SampleSettings.Default);
-            var toasts = new ToastService();
-            var check = new DiskCheck(settings, toasts);
-            var supervisor = new Supervisor(check.RunAsync, DiskCheck.Options, TimeProvider.System);
-
-            _window = new MainWindow(settings, toasts, check, supervisor);
-            desktop.MainWindow = _window;
-
-            // 視窗都關掉之後才會到這裡。要等檢查真的停下來，程式才能繼續收掉通知和其他東西。
-            // 檢查不會等畫面執行緒，所以在這裡等不會卡死，最久等到 StopTimeout
-            desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
-            supervisor.Start();
-        }
+            Start(desktop);
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    private static void Start(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var file = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskKitSample", "settings.json");
+        JsonStore<SampleSettings> settings;
+        try
+        {
+            settings = new JsonStore<SampleSettings>(file, SampleSettings.Default);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 不能改用預設值繼續執行，不然下次存檔會蓋掉使用者原本的設定
+            desktop.MainWindow = CreateMessage(
+                $"讀不到設定檔，所以沒有啟動。可能有別的程式正開著這個檔案，關掉之後再啟動一次。\n\n{file}\n\n{error.Message}");
+            return;
+        }
+
+        var toasts = new ToastService();
+        var check = new DiskCheck(settings, toasts);
+        var supervisor = new Supervisor(check.RunAsync, DiskCheck.Options, TimeProvider.System);
+
+        _window = new MainWindow(settings, toasts, check, supervisor);
+        desktop.MainWindow = _window;
+
+        // 視窗都關掉之後才會到這裡。要等檢查真的停下來，程式才能繼續收掉通知和其他東西。
+        // 檢查不會等畫面執行緒，所以在這裡等不會卡死，最久等到 StopTimeout
+        desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
+        supervisor.Start();
+    }
+
+    private static Window CreateMessage(string text) => new()
+    {
+        Title = "DeskKit 範例",
+        Width = 520,
+        SizeToContent = SizeToContent.Height,
+        Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 20) },
+    };
 }

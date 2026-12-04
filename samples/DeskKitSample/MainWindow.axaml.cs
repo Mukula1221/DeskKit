@@ -22,7 +22,7 @@ internal sealed partial class MainWindow : Window
         _settings = settings;
         _supervisor = supervisor;
 
-        // 一定要在 InitializeComponent 之後。視窗的內容載入時會換掉資源，先建立的話顏色會不見
+        // 一定要在 InitializeComponent 之後。載入 XAML 可能會換掉視窗的資源，先建立的話顏色會跟著不見
         _look = new LookManager(this);
         ShowSettings();
 
