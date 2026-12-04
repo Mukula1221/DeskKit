@@ -4,11 +4,7 @@
 
 ## 安裝
 
-```bash
-dotnet add package DeskKit.Core
-```
-
-要用還沒有發布的版本，看[用自己打包的套件](https://github.com/Mukula1221/deskkit#用自己打包的套件)。
+看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。
 
 ## 要用哪個類別
 

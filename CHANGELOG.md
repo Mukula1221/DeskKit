@@ -16,8 +16,8 @@
 
 - `AtomicFile`：寫檔寫到一半當機或斷電，舊的檔案不會壞。
 - `JsonStore<T>`：設定檔。檔案壞掉時改名留著，用預設值繼續。
-- `EncryptedFile`、`SecretKey`：加密的檔案和金鑰。
-- `FileLog`：每天一個檔案的 log，自動刪掉太舊的。
+- `EncryptedFile`、`SecretKey`：加密的檔案和金鑰。每個檔案綁著自己的用途，不能對調。
+- `FileLog`：每天一個檔案的 log，自動刪掉太舊的，大小有上限。
 - `ISecretStore`、`MemorySecretStore`：保管密碼的介面，以及測試用的實作。
 - `Supervisor`：讓背景工作一直活著，失敗時重試，要求停止時在時限內停下來。
 - `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。

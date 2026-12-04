@@ -24,7 +24,9 @@
 
 - 超出這張表，`Architecture.Tests` 會失敗。真的需要新的套件，先開 issue 討論。
 - 套件版本寫在 `Directory.Packages.props`，只能用固定的版本，不能寫 `1.*`。
-- 只從 nuget.org 下載。任何一個套件有已知漏洞，編譯就會失敗。
+- 只從 nuget.org 下載。任何一個套件有已知漏洞，編譯就會失敗。關掉這些設定的話，`Architecture.Tests` 的 `BuildSettingsTests` 會失敗。
+- CI 每週自己跑一次，沒有人改程式也會發現新公布的漏洞。Dependabot 每週檢查有沒有新版，會開 PR。
+- `samples/DeskKitSample` 的套件版本寫在自己的 `csproj`，Dependabot 不會改。升級 Avalonia 的時候要自己改成一樣的版本，不然 CI 的「編譯範例」會失敗。
 - 升級 Avalonia 之後 `BuildStatisticsTests` 失敗的話，是 Avalonia 在編譯時送統計的步驟改名了，或多了一個。照失敗訊息裡的名稱，在 `Directory.Build.targets` 加上同名的空 target。
 
 ## 編譯和測試
@@ -45,7 +47,7 @@ dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 
 每個測試專案檢查的事：
 
-- `Architecture.Tests`：依賴規則、文件的範例，以及打包好的套件。
+- `Architecture.Tests`：依賴規則、安全相關的編譯設定、文件的範例，以及打包好的套件。
 - `DeskKit.Forms.Tests`：欄位和檢查規則。
 - `DeskKit.Core.Tests`：存檔、log、背景工作和插件。
 - `DeskKit.Platform.Tests`：Windows 的功能。會用到真正的認證管理員和 registry。
@@ -120,6 +122,10 @@ README 裡標成 `csharp` 和 `xml` 的程式碼，都要是編譯過的，`Arch
 - 四個套件用同一個版本號，寫在 `src/Directory.Build.props`。
 - 1.0 之前，次版本號增加（0.1 到 0.2）代表可能有不相容的改動。只修 bug 就增加最後一個數字。
 - 拿掉或改變公開的方法、改變存檔的格式，都算不相容。
+- **`DeskKit.Forms` 比其他三個嚴格：只能增加，不能改變或拿掉。** 主程式和插件可能是不同人在不同時候編譯的，兩邊用 `SettingField` 這些型別交換欄位清單，執行時只會有主程式那一份。改了或拿掉一個成員，以前編譯的插件就不能用，而且到執行的時候才知道。
+  - 可以加新的類別、新的 `init` 屬性和新的方法。新的屬性要有預設值，舊插件不會設定它。
+  - 不能替 `record` 的位置參數加一個或改順序，建構式會變成另一個。
+  - `FieldKind` 只能加在最後面，因為編譯過的插件裡存的是數字。
 
 ## 發布前的檢查
 
@@ -148,3 +154,17 @@ README 裡標成 `csharp` 和 `xml` 的程式碼，都要是編譯過的，`Arch
    ```
 
 CI 每次都會做第 3 步到第 5 步，只是不會執行範例的視窗。
+
+## 第一次發布
+
+nuget.org 上的名稱是先到先得。先公開 repo 的話，別人可以搶先用 `DeskKit.Core` 這個名稱放惡意的套件，照著文件做的人就會裝到。所以順序不能反過來：
+
+1. 做完上面的檢查。
+2. 把四個套件都發布到 nuget.org。發布之後，從 nuget.org 的網頁確認擁有者是自己。
+3. 改這些地方，改完再跑一次 `Architecture.Tests`：
+   - `README.md` 最上面的提醒，拿掉「nuget.org 上現在沒有 DeskKit 的套件」。
+   - `README.md` 的「安裝」，加上從 nuget.org 安裝的指令。自己打包的方法留著，改 DeskKit 的人會用到。
+   - `CHANGELOG.md` 的「還沒有發布」，換成日期。
+4. 最後才公開 repo 和告訴別人。
+
+四個套件自己的 README 不用改，裡面只有連到上面那個「安裝」的連結。那些檔案在套件裡，發布之後就不能改了，所以不要在裡面寫現在有沒有發布。

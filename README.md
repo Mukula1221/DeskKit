@@ -2,7 +2,9 @@
 
 DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都會遇到的事：設定存到一半斷電、密碼放哪裡、斷線之後多久重試、關閉時怎麼停、深淺色怎麼切換。
 
-> **還沒有發布到 nuget.org。** 現在要用的話，先照[用自己打包的套件](#用自己打包的套件)做。
+> **nuget.org 上現在沒有 DeskKit 的套件。** 那裡如果有 `DeskKit.Core` 這類名稱的套件，不是我們放的，不要安裝。
+>
+> 現在要用的話，照[用自己打包的套件](#用自己打包的套件)做。
 >
 > 目前是 0.1.0，介面還可能改變。只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。
 
@@ -42,17 +44,9 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 ## 安裝
 
-需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。發布之後這樣裝：
-
-```bash
-dotnet add package DeskKit.Core
-```
-
-四個套件用同一個版本號，一起裝的時候要裝同一版。
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。現在只有一種方法：自己打包，再從自己的電腦安裝。四個套件用同一個版本號，一起裝的時候要裝同一版。
 
 ### 用自己打包的套件
-
-發布到 nuget.org 之前，要自己打包。
 
 1. 下載原始碼，打包四個套件：
 
@@ -65,13 +59,17 @@ dotnet add package DeskKit.Core
    dotnet pack src/DeskKit.UI -c Release -o artifacts/packages
    ```
 
-2. 把 [`samples/DeskKitSample/nuget.config`](samples/DeskKitSample/nuget.config) 複製到自己的專案旁邊。檔案裡有兩個 `../../artifacts` 開頭的路徑，把 `../..` 改成 `deskkit` 資料夾的位置。這個設定檔讓 `DeskKit.*` 只從那個資料夾安裝，其他套件只從 nuget.org 安裝。
+2. **一定要先做這一步。** 把 [`samples/DeskKitSample/nuget.config`](samples/DeskKitSample/nuget.config) 複製到自己的專案旁邊。檔案裡有兩個 `../../artifacts` 開頭的路徑，把 `../..` 改成 `deskkit` 資料夾的位置。
 
-3. 安裝：
+   這個設定檔讓 `DeskKit.*` 只從那個資料夾安裝，其他套件只從 nuget.org 安裝。沒有這個檔案的話，NuGet 會去 nuget.org 找 `DeskKit.Core`，可能裝到別人放的。
+
+3. 從那個資料夾安裝：
 
    ```bash
    dotnet add package DeskKit.Core --version 0.1.0
    ```
+
+   找不到套件的話，代表第 2 步的路徑不對。不要改成從 nuget.org 安裝。
 
 改了 DeskKit 之後，再打包一次，自己的專案重新編譯就會用到新的。NuGet 平常看到一樣的版本號會繼續用舊的，所以打包時會順便刪掉 `artifacts/sample-packages` 裡解開的 DeskKit。
 
@@ -89,8 +87,8 @@ dotnet run --project samples/DeskKitSample
 
 每個檔案示範的事：
 
-- `Program.cs`：讓程式同時只執行一個，並打開系統通知。
-- `App.axaml.cs`：啟動時建立東西的順序、讀不到設定檔時怎麼辦，以及關閉時先等背景工作停下來。
+- `Program.cs`：讓程式同時只執行一個、沒辦法確認的時候怎麼告訴使用者，並打開系統通知。
+- `App.axaml.cs`：啟動時建立東西的順序、讀不到設定檔時怎麼辦、再啟動一次時把視窗叫到前面，以及關閉時先等背景工作停下來。
 - `DiskCheck.cs`：背景工作怎麼寫，哪些錯誤要重試。
 - `SampleSettings.cs`：設定有哪些欄位、怎麼檢查，以及存檔的型別。
 - `MainWindow.axaml.cs`：表單、存檔、換外觀，以及通知跳不出來時怎麼告訴使用者。
