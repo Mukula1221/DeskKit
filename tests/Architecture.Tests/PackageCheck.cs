@@ -6,30 +6,35 @@ using System.Xml.Linq;
 namespace Architecture.Tests;
 
 /// <summary>檢查打包好的 .nupkg 能不能公開：裡面沒有編譯那台電腦的資訊，授權、說明和依賴也都對。</summary>
+/// <remarks>
+/// 套件裡如果還有壓縮過的內容，例如圖片或另一個壓縮檔，裡面的文字檢查不到。pdb 就是因為這樣才整個不准放。
+/// </remarks>
 internal static class PackageCheck
 {
     private const string RepositoryUrl = "https://github.com/Mukula1221/deskkit";
+
+    private static readonly Encoding[] Encodings = [Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode];
 
     /// <summary>
     /// 回傳所有問題，沒問題就是空的。問題的說明不含帳號和路徑，因為結果會出現在公開的 CI log。
     /// </summary>
     /// <param name="packages">檔名和內容。</param>
-    /// <param name="account">目前的帳號名稱。出現在任何地方都算，所以帳號剛好是常見的字時會誤報。</param>
-    /// <param name="home">家目錄。</param>
-    /// <param name="repo">repo 的資料夾。</param>
-    public static IReadOnlyList<string> FindProblems(IReadOnlyDictionary<string, byte[]> packages, string account, string home, string repo)
+    /// <param name="machine">編譯套件的電腦。帳號出現在任何地方都算，所以帳號剛好是常見的字時會誤報。</param>
+    public static IReadOnlyList<string> FindProblems(IReadOnlyDictionary<string, byte[]> packages, BuildMachine machine)
     {
-        // 空的文字在每個檔案裡都找得到，會看不出真正的問題
-        ArgumentException.ThrowIfNullOrEmpty(account);
-        ArgumentException.ThrowIfNullOrEmpty(home);
-        ArgumentException.ThrowIfNullOrEmpty(repo);
-
-        var privateTexts = new (string What, List<byte[]> Forms)[]
+        var rules = new[]
         {
-            ("目前的帳號名稱", FormsOf(account)),
-            ("家目錄的路徑", FormsOf(home)),
-            ("repo 的路徑", FormsOf(repo)),
+            Rule("目前的帳號名稱", [machine.Account]),
+            Rule("這台電腦的家目錄", machine.Homes),
+            Rule("repo 的路徑", machine.Repos),
         };
+
+        // 不用知道是誰：套件可能是在別台電腦打包的
+        var anyHome = (What: "某個人的家目錄，也就是 Users 或 home 底下的路徑", Spellings: new[] { "/Users/", "/home/" }.SelectMany(SpellingsOf).ToList());
+        var searches = rules.Append(anyHome)
+            .Select(r => (r.What, Bytes: r.Spellings.SelectMany(s => Encodings.Select(e => ToLowerAscii(e.GetBytes(s)))).ToList())).ToList();
+        var privateTexts = rules.SelectMany(r => r.Spellings).OrderByDescending(s => s.Length).ToList();
+
         var opened = packages.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => Open(p.Key, p.Value)).ToList();
 
         var problems = new List<string>();
@@ -38,13 +43,12 @@ internal static class PackageCheck
             foreach (var (name, content) in package.Files)
             {
                 var searched = ToLowerAscii([.. Encoding.UTF8.GetBytes(name), 0, .. content]);
-                problems.AddRange(privateTexts
-                    .Where(t => t.Forms.Any(f => searched.AsSpan().IndexOf(f) >= 0))
-                    .Select(t => $"{package.FileName} 的 {name.Replace(account, "（帳號）", StringComparison.OrdinalIgnoreCase)} 裡有{t.What}"));
+                var file = $"{package.FileName} 的 {privateTexts.Aggregate(name, (n, text) => n.Replace(text, "（不公開）", StringComparison.OrdinalIgnoreCase))}";
+                problems.AddRange(searches.Where(s => s.Bytes.Any(b => searched.AsSpan().IndexOf(b) >= 0)).Select(s => $"{file} 裡有{s.What}"));
 
-                // pdb 會把原始碼的路徑拆開存，放進 DLL 時還會壓縮（開頭是 MPDB），上面找不到，所以乾脆不能有
+                // pdb 會把原始碼的路徑拆開存，放進 DLL 時還會壓縮（開頭是 MPDB），上面找不到
                 if (name.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) || (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && content.AsSpan().IndexOf("MPDB"u8) >= 0))
-                    problems.Add($"{package.FileName} 的 {name} 是 pdb，或裡面有 pdb，沒辦法確認有沒有編譯電腦的路徑");
+                    problems.Add($"{file} 是 pdb，或裡面有 pdb，沒辦法確認有沒有編譯電腦的路徑");
             }
 
             problems.AddRange(FindWrongDetails(package).Select(p => $"{package.FileName} {p}"));
@@ -79,7 +83,7 @@ internal static class PackageCheck
 
         // 標題要是套件名稱，才不會放到別的套件的 README
         var readme = package.Files.TryGetValue(package.Text("readme"), out var content) ? Encoding.UTF8.GetString(content) : "";
-        if (!readme.TrimStart('﻿').StartsWith($"# {package.Id}\n", StringComparison.Ordinal))
+        if (!readme.TrimStart('\uFEFF').StartsWith($"# {package.Id}\n", StringComparison.Ordinal))
             yield return $"沒有 README，或標題不是「# {package.Id}」";
 
         var actual = package.Details.Descendants().Where(e => e.Name.LocalName == "dependency")
@@ -108,21 +112,32 @@ internal static class PackageCheck
         return new Package(fileName, files, XDocument.Load(nuspec).Root!.Elements().Single(e => e.Name.LocalName == "metadata"));
     }
 
-    /// <summary>同一段文字可能出現的樣子：兩種斜線、JSON 和網址的寫法，各有 UTF-8 和 UTF-16。</summary>
-    private static List<byte[]> FormsOf(string text)
+    private static (string What, List<string> Spellings) Rule(string what, IReadOnlyList<string> texts)
     {
-        var slashes = text.Replace('\\', '/').TrimEnd('/');
-        var backslashes = slashes.Replace('/', '\\');
-        string[] forms =
-        [
-            slashes,
-            backslashes,
-            backslashes.Replace(@"\", @"\\"),
-            JavaScriptEncoder.Default.Encode(slashes),
-            JavaScriptEncoder.Default.Encode(backslashes),
-            string.Join('/', slashes.Split('/').Select(Uri.EscapeDataString)).Replace("%3A", ":"),
-        ];
-        return [.. forms.Distinct().SelectMany(f => new[] { Encoding.UTF8.GetBytes(f), Encoding.Unicode.GetBytes(f) }).Select(ToLowerAscii)];
+        // 空的文字在每個檔案裡都找得到，會看不出真正的問題
+        var trimmed = texts.Select(t => t.TrimEnd('/', '\\')).ToList();
+        if (trimmed.Count == 0 || trimmed.Contains(""))
+            throw new ArgumentException($"不知道{what}是什麼，沒辦法檢查。", nameof(texts));
+        return (what, trimmed.SelectMany(SpellingsOf).Distinct().ToList());
+    }
+
+    /// <summary>同一段文字可能出現的寫法：兩種斜線、JSON 和網址，以及 Git Bash 的 <c>/d/</c>。</summary>
+    private static IEnumerable<string> SpellingsOf(string text)
+    {
+        var slashes = text.Replace('\\', '/');
+        string[] paths = slashes is [_, ':', '/', ..] ? [slashes, $"/{slashes[0]}{slashes[2..]}"] : [slashes];
+        foreach (var path in paths)
+        {
+            var backslashes = path.Replace('/', '\\');
+            yield return path;
+            yield return backslashes;
+            yield return backslashes.Replace(@"\", @"\\");
+            yield return JavaScriptEncoder.Default.Encode(path);
+            yield return JavaScriptEncoder.Default.Encode(backslashes);
+            yield return string.Join('/', path.Split('/').Select(Uri.EscapeDataString)).Replace("%3A", ":");
+            yield return Uri.EscapeDataString(path);
+            yield return Uri.EscapeDataString(backslashes);
+        }
     }
 
     // Windows 的帳號和路徑不分大小寫。直接在 byte 上轉換，DLL 裡的 UTF-16 文字從奇數的位置開始也找得到
