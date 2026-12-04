@@ -4,6 +4,10 @@ on:
   push:
   # fork 來的 PR 只有讀取權限，也拿不到 secret。不要改成 pull_request_target，那會讓別人的程式碼拿到寫入權限
   pull_request:
+  # 每週一跑一次。沒有人改程式的時候，用到的套件也可能公布新的漏洞，編譯就會失敗。
+  # GitHub 只在預設分支跑，而且公開的 repo 60 天沒有活動會自動停掉，要到 Actions 頁面重新打開
+  schedule:
+    - cron: "17 3 * * 1"
 
 permissions:
   contents: read

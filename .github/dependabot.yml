@@ -1,0 +1,26 @@
+# 每週檢查有沒有新版，有就開 PR。CI 過了再由人決定要不要合併
+version: 2
+updates:
+  # 版本寫在最上層的 Directory.Packages.props。
+  # samples/DeskKitSample 不在裡面：它的 DeskKit.* 只能從自己打包的資料夾裝，Dependabot 沒有那個資料夾。
+  # 所以升級 Avalonia 的 PR 要自己把範例的版本改成一樣，忘了的話 CI 的「編譯範例」會失敗
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      # 這幾個的版本要一樣，所以放在同一個 PR
+      avalonia:
+        patterns:
+          - "Avalonia*"
+      tests:
+        patterns:
+          - "xunit*"
+          - "Microsoft.NET.Test.Sdk"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2

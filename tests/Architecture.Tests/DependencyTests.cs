@@ -41,10 +41,12 @@ public class DependencyTests
     };
 
     internal static IEnumerable<string> ProductFiles(string folder) =>
+        FilesIn(folder).Where(f => f.EndsWith(".cs") || f.EndsWith(".axaml") || f.EndsWith(".md"));
+
+    internal static IEnumerable<string> FilesIn(string folder) =>
         !Directory.Exists(Path.Combine(RepoRoot(), folder))
             ? []
             : Directory.EnumerateFiles(Path.Combine(RepoRoot(), folder), "*", AllFolders)
-                .Where(f => f.EndsWith(".cs") || f.EndsWith(".axaml") || f.EndsWith(".md"))
                 .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
                          && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
 
