@@ -25,6 +25,10 @@ public static class Palette
     /// <summary>「狀態正常」的圓點用的綠色。不跟著主題色變，不然選橘色時會看起來像警告。</summary>
     public static Color Ok { get; } = Color.Parse("#1D9E75");
 
+    /// <summary>問題說明的顏色。每一種主題色都用同一個，放在任何一種底色上對比都在 4.5 以上。</summary>
+    /// <param name="dark">深色是 true，淺色是 false。</param>
+    internal static Color Problem(bool dark) => Color.Parse(dark ? "#FF9AA2" : "#B3122B");
+
     /// <summary>取得一組配色。</summary>
     /// <param name="dark">深色是 true，淺色是 false。</param>
     /// <param name="accent">主題色。</param>

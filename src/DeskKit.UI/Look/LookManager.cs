@@ -95,13 +95,14 @@ public sealed class LookManager
 
     private void ShowColors(Window window)
     {
-        Colors = Palette.Get(IsDark(window.ActualThemeVariant), _appearance.Accent);
+        var dark = IsDark(window.ActualThemeVariant);
+        Colors = Palette.Get(dark, _appearance.Accent);
 
         // 先加新的再拿掉舊的，中間才不會閃過 Fluent 原本的顏色。
         // 舊的從視窗裡找，不記在欄位：程式可能在建立 LookManager 之後才載入 XAML，把整個 Resources 換掉
         var dictionaries = window.Resources.MergedDictionaries;
         var old = dictionaries.OfType<LookResources>().FirstOrDefault();
-        dictionaries.Add(new LookResources(Colors));
+        dictionaries.Add(new LookResources(Colors, Palette.Problem(dark)));
         if (old is not null)
             dictionaries.Remove(old);
     }

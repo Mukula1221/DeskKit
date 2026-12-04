@@ -10,7 +10,7 @@ namespace DeskKit.UI.Look;
 /// </summary>
 internal sealed class LookResources : ResourceDictionary
 {
-    public LookResources(PaletteColors colors)
+    public LookResources(PaletteColors colors, Color problem)
     {
         // 往文字的顏色靠，和 Background 的對比只會更高，所以放在主題色上的字不會變得難讀
         var accentHover = Mix(colors.Accent, colors.Text, 0.15);
@@ -29,6 +29,7 @@ internal sealed class LookResources : ResourceDictionary
         SetBrush(colors.AccentBackground, "DeskKitAccentBackgroundBrush");
         SetBrush(accentHover, "DeskKitAccentHoverBrush");
         SetBrush(accentPressed, "DeskKitAccentPressedBrush");
+        SetBrush(problem, "DeskKitProblemBrush");
 
         // 視窗，以及下拉選單這類另外開的小視窗
         SetBrush(colors.Background, "SystemRegionBrush", "SystemControlBackgroundAltHighBrush");

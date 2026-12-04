@@ -1,0 +1,517 @@
+using System.ComponentModel;
+using DeskKit.Forms;
+using DeskKit.UI.Forms;
+
+namespace DeskKit.UI.Tests;
+
+/// <summary>表單裡面的規則，不需要畫面。</summary>
+public sealed class FormModelTests
+{
+    [Fact]
+    public void Values_HoldEveryFieldExceptSecrets_AlsoHiddenOnes()
+    {
+        var form = Create(
+            [
+                new("server", "伺服器", FieldKind.Url) { Default = "https://example.com" },
+                new("mode", "登入方式", FieldKind.Choice) { Choices = [new("a", "A"), new("b", "B")] },
+                new("hidden", "只有 B 才有", FieldKind.Text) { VisibleWhen = new("mode", "b") },
+                new("password", "密碼", FieldKind.Secret) { Default = "不能當成值" },
+                new("sound", "音效", FieldKind.Toggle),
+                new("rooms", "頻道", FieldKind.MultiChoice),
+            ],
+            new() { ["mode"] = "a", ["hidden"] = "還在", ["password"] = "不應該在這裡", ["不認識的"] = "x" });
+
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["server"] = "https://example.com", ["mode"] = "a", ["hidden"] = "還在", ["sound"] = "false", ["rooms"] = "",
+            },
+            form.Values);
+        Assert.Empty(form.TypedSecrets);
+        Assert.False(form.HasChanges);
+
+        // 切過去再切回來，什麼都沒有少
+        var mode = Field<ChoiceFieldModel>(form, "mode");
+        mode.Selected = mode.Options.Single(o => o.Value == "b");
+        mode.Selected = mode.Options.Single(o => o.Value == "a");
+        Assert.Equal("還在", form.Values["hidden"]);
+        Assert.False(form.HasChanges);
+    }
+
+    [Fact]
+    public void Values_AreASnapshot()
+    {
+        var form = Create([new("a", "A", FieldKind.Text)], new() { ["a"] = "1" });
+        var before = form.Values;
+
+        Field<TextFieldModel>(form, "a").Text = "2";
+
+        Assert.Equal("1", before["a"]);
+        Assert.Equal("2", form.Values["a"]);
+    }
+
+    [Fact]
+    public void HiddenSecret_IsNotInTypedSecrets()
+    {
+        var form = Create([new("on", "開", FieldKind.Toggle), new("token", "Token", FieldKind.Secret) { VisibleWhen = new("on", "true") }]);
+        var on = Field<ToggleFieldModel>(form, "on");
+        on.IsOn = true;
+        Field<SecretFieldModel>(form, "token").Typed = "秘密";
+        Assert.Equal("秘密", form.TypedSecrets["token"]);
+
+        on.IsOn = false;
+
+        Assert.Empty(form.TypedSecrets);
+        Assert.False(form.HasChanges); // 看不到的密碼不會被存起來，所以不算有改
+        on.IsOn = true;
+        Assert.Equal("秘密", form.TypedSecrets["token"]);
+    }
+
+    [Fact]
+    public void SecretThatIsDeletedAgain_IsNotTyped()
+    {
+        var form = Create([new("token", "Token", FieldKind.Secret)]);
+        var token = Field<SecretFieldModel>(form, "token");
+
+        token.Typed = "a";
+        Assert.True(form.HasChanges);
+        token.Typed = "";
+
+        Assert.Empty(form.TypedSecrets);
+        Assert.False(form.HasChanges);
+    }
+
+    [Fact]
+    public void ForgetTypedSecrets_ForgetsHiddenOnesToo_AndAsksAgain()
+    {
+        var saved = new HashSet<string>();
+        var form = new FormModel(
+            [new("on", "開", FieldKind.Toggle), new("a", "A", FieldKind.Secret), new("b", "B", FieldKind.Secret) { VisibleWhen = new("on", "true") }],
+            new Dictionary<string, string> { ["on"] = "true" }, saved.Contains, NoChoices);
+        var (a, b) = (Field<SecretFieldModel>(form, "a"), Field<SecretFieldModel>(form, "b"));
+        Assert.Null(a.Placeholder);
+        a.Typed = "1";
+        b.Typed = "2";
+        Field<ToggleFieldModel>(form, "on").IsOn = false;
+
+        saved.Add("a");
+        form.ForgetTypedSecrets();
+
+        Assert.Equal(("", ""), (a.Typed, b.Typed));
+        Assert.Equal("已儲存，要換才需要輸入", a.Placeholder);
+        Assert.Null(b.Placeholder);
+        Field<ToggleFieldModel>(form, "on").IsOn = true;
+        Assert.Empty(form.TypedSecrets);
+        Assert.False(form.HasChanges);
+    }
+
+    [Fact]
+    public void ForgetTypedSecrets_ForgetsEverything_EvenWhenAskingFails()
+    {
+        var fails = false;
+        var form = new FormModel(
+            [new("a", "A", FieldKind.Secret), new("b", "B", FieldKind.Secret)], new Dictionary<string, string>(),
+            _ => fails ? throw new InvalidOperationException("密碼庫壞了") : false, NoChoices);
+        Field<SecretFieldModel>(form, "a").Typed = "1";
+        Field<SecretFieldModel>(form, "b").Typed = "2";
+
+        fails = true;
+        Assert.Throws<InvalidOperationException>(form.ForgetTypedSecrets);
+
+        Assert.Empty(form.TypedSecrets);
+    }
+
+    [Fact]
+    public void SameKeyTwice_IsRejected()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Create([new("same", "A", FieldKind.Text), new("same", "B", FieldKind.Secret)]));
+
+        Assert.Contains("same", error.Message);
+    }
+
+    [Fact]
+    public void NullArguments_AreRejected()
+    {
+        var values = new Dictionary<string, string>();
+        Assert.Throws<ArgumentNullException>(() => new FormModel(null!, values, _ => false, NoChoices));
+        Assert.Throws<ArgumentNullException>(() => new FormModel([], null!, _ => false, NoChoices));
+        Assert.Throws<ArgumentNullException>(() => new FormModel([], values, null!, NoChoices));
+        Assert.Throws<ArgumentNullException>(() => new FormModel([], values, _ => false, null!));
+        Assert.Throws<ArgumentNullException>(() => Create([]).ShowProblems(null!));
+    }
+
+    [Fact]
+    public void SwitchingAToggleBack_IsNotAChange()
+    {
+        // 以前沒有存過這個欄位
+        var form = Create([new("sound", "音效", FieldKind.Toggle), new("shown", "開了才有", FieldKind.Text) { VisibleWhen = new("sound", "false") }]);
+        var sound = Field<ToggleFieldModel>(form, "sound");
+        Assert.True(Field<TextFieldModel>(form, "shown").IsVisible);
+
+        sound.IsOn = true;
+        Assert.True(form.HasChanges);
+        sound.IsOn = false;
+
+        Assert.False(form.HasChanges);
+        Assert.Equal("false", form.Values["sound"]);
+    }
+
+    [Theory]
+    [InlineData("""["a","b"]""")]
+    [InlineData("""[ "b", "a" ]""")]
+    [InlineData("""["a","a","b"]""")]
+    public void SelectingTheSameChoicesAgain_IsNotAChange(string saved)
+    {
+        var form = Create([Rooms], new() { ["rooms"] = saved });
+        var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+
+        Option(rooms, "a").IsChecked = false;
+        Assert.Equal("""["b"]""", form.Values["rooms"]);
+        Assert.True(form.HasChanges);
+        Option(rooms, "a").IsChecked = true;
+
+        Assert.False(form.HasChanges);
+        Assert.Equal(saved, form.Values["rooms"]);
+    }
+
+    [Theory]
+    [InlineData("不是 JSON")]
+    [InlineData("{}")]
+    [InlineData("""["a", 1]""")]
+    [InlineData("""["a", null]""")]
+    [InlineData("\"a\"")]
+    [InlineData("[")]
+    public void BrokenMultiChoice_IsKept_UntilTheUserEdits(string broken)
+    {
+        var form = Create([Rooms, new("other", "其他", FieldKind.Text)], new() { ["rooms"] = broken });
+        var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+        Assert.DoesNotContain(rooms.Options, o => o.IsChecked);
+
+        Field<TextFieldModel>(form, "other").Text = "改別的欄位";
+        Assert.Equal(broken, form.Values["rooms"]);
+
+        Option(rooms, "a").IsChecked = true;
+        Assert.Equal("""["a"]""", form.Values["rooms"]);
+        Option(rooms, "a").IsChecked = false;
+        Assert.Equal("[]", form.Values["rooms"]);
+    }
+
+    [Fact]
+    public async Task SavedChoices_AreKept_BeforeAndAfterLoading()
+    {
+        IReadOnlyList<FieldChoice> loaded = [new("b", "B 頻道"), new("c", "C 頻道")];
+        var form = Create([LoadedRoom, LoadedRooms], new() { ["room"] = "old", ["rooms"] = """["old","b"]""" }, (_, _) => Task.FromResult(loaded));
+        var (room, rooms) = (Field<ChoiceFieldModel>(form, "room"), Field<MultiChoiceFieldModel>(form, "rooms"));
+
+        for (var round = 0; round < 3; round++)
+        {
+            Assert.Equal("old", form.Values["room"]);
+            Assert.Equal("old", room.Selected?.Value);
+            Assert.Equal("""["old","b"]""", form.Values["rooms"]);
+            Assert.Equal(["old", "b"], rooms.Options.Where(o => o.IsChecked).Select(o => o.Value).OrderDescending());
+            Assert.False(form.HasChanges);
+
+            // 第二次載入時，以前在清單裡的也不見了
+            if (round == 1)
+                loaded = [];
+            await room.LoadAsync();
+            await rooms.LoadAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SavedChoices_CanBeRemoved_BeforeAndAfterLoading()
+    {
+        foreach (var isRequired in new[] { false, true })
+        {
+            foreach (var loadFirst in new[] { false, true })
+            {
+                var form = Create(
+                    [LoadedRoom with { IsRequired = isRequired }, LoadedRooms with { IsRequired = isRequired }],
+                    new() { ["room"] = "old", ["rooms"] = """["old"]""" }, (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("b", "B")]));
+                var (room, rooms) = (Field<ChoiceFieldModel>(form, "room"), Field<MultiChoiceFieldModel>(form, "rooms"));
+                if (loadFirst)
+                {
+                    await room.LoadAsync();
+                    await rooms.LoadAsync();
+                }
+
+                room.Selected = room.Options.Single(o => o.Value == "");
+                Option(rooms, "old").IsChecked = false;
+                Assert.Equal(("", "[]"), (form.Values["room"], form.Values["rooms"]));
+
+                // 還沒存之前可以後悔，重新載入之後也一樣
+                await room.LoadAsync();
+                await rooms.LoadAsync();
+                Assert.Equal(("", "[]"), (form.Values["room"], form.Values["rooms"]));
+                room.Selected = room.Options.Single(o => o.Value == "old");
+                Option(rooms, "old").IsChecked = true;
+                Assert.False(form.HasChanges);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ChoicesSelectedNow_SurviveAnotherLoad()
+    {
+        IReadOnlyList<FieldChoice> loaded = [new("a", "A"), new("b", "B")];
+        var form = Create([LoadedRoom, LoadedRooms], [], (_, _) => Task.FromResult(loaded));
+        var (room, rooms) = (Field<ChoiceFieldModel>(form, "room"), Field<MultiChoiceFieldModel>(form, "rooms"));
+        await room.LoadAsync();
+        await rooms.LoadAsync();
+        room.Selected = room.Options.Single(o => o.Value == "a");
+        Option(rooms, "b").IsChecked = true;
+
+        loaded = [];
+        await room.LoadAsync();
+        await rooms.LoadAsync();
+
+        Assert.Equal(("a", """["b"]"""), (form.Values["room"], form.Values["rooms"]));
+        Assert.Equal("a", room.Selected?.Value);
+        Assert.True(Option(rooms, "b").IsChecked);
+    }
+
+    [Fact]
+    public void EmptyChoice_IsOffered_OnlyWhenItMakesSense()
+    {
+        Assert.Equal(["", "a"], OptionsOf(new("x", "X", FieldKind.Choice) { Choices = [new("a", "A")] }, "a"));
+        Assert.Equal(["a"], OptionsOf(new("x", "X", FieldKind.Choice) { Choices = [new("a", "A")], IsRequired = true }, "a"));
+        Assert.Equal(["", "old", "a"], OptionsOf(new("x", "X", FieldKind.Choice) { Choices = [new("a", "A")], IsRequired = true }, "old"));
+        Assert.Equal(["a"], OptionsOf(new("x", "X", FieldKind.Choice) { Choices = [new("a", "A")], IsRequired = true }, "")); // 還沒選過，顯示「請選擇」
+
+        // 欄位自己就有空的選項
+        Assert.Equal(["a", ""], OptionsOf(new("x", "X", FieldKind.Choice) { Choices = [new("a", "A"), new("", "跟著系統")] }, ""));
+
+        static IEnumerable<string> OptionsOf(SettingField field, string saved) =>
+            Field<ChoiceFieldModel>(Create([field], new() { ["x"] = saved }), "x").Options.Select(o => o.Value);
+    }
+
+    [Fact]
+    public async Task TextFromOutside_IsCleaned_ButValuesAreNot()
+    {
+        const string evil = "a\u202Eb\u0007\nc";
+        var form = Create(
+            [LoadedRoom, LoadedRooms, new("text", "文字", FieldKind.Text)], new() { ["room"] = evil, ["rooms"] = """["old\u202E"]""", ["text"] = evil },
+            (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("\u202Ev", evil), new("long", new string('長', 1000))]));
+        var (room, rooms) = (Field<ChoiceFieldModel>(form, "room"), Field<MultiChoiceFieldModel>(form, "rooms"));
+
+        // 還沒載入，畫面上是以前存的值
+        Assert.Equal(evil, room.Selected!.Value);
+        Assert.Equal("ab c", room.Selected.Label);
+        Assert.Equal("old", rooms.Options.Single().Label);
+
+        await room.LoadAsync();
+        await rooms.LoadAsync();
+        foreach (var options in new[] { room.Options, rooms.Options })
+        {
+            Assert.Equal("ab c", options.Single(o => o.Value == "\u202Ev").Label);
+            Assert.InRange(options.Single(o => o.Value == "long").Label.Length, 1, 200);
+        }
+
+        room.Selected = room.Options.Single(o => o.Value == "\u202Ev");
+        Assert.Equal("\u202Ev", form.Values["room"]);
+        Assert.Equal(evil, form.Values["text"]);
+
+        form.ShowProblems([new("text", evil), new("不認識的", evil)]);
+        Assert.Equal("ab c", Field<TextFieldModel>(form, "text").Problem);
+        Assert.Equal("ab c", form.OtherProblems);
+    }
+
+    [Fact]
+    public async Task OptionsWithoutAName_CanStillBeSeenAndRemoved()
+    {
+        var form = Create([LoadedRooms], new() { ["rooms"] = """["","a"]""" }, (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("a", "\u202E"), new("b", " ")]));
+        var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+        Assert.Equal(["（沒有名稱）", "a"], rooms.Options.Select(o => o.Label));
+
+        await rooms.LoadAsync();
+        Assert.Equal(["（沒有名稱）", "a", "b"], rooms.Options.Select(o => o.Label));
+        Option(rooms, "").IsChecked = false;
+
+        Assert.Equal("""["a"]""", form.Values["rooms"]);
+    }
+
+    [Fact]
+    public async Task FailedLoad_ShowsTheMessage()
+    {
+        Assert.Equal("載入失敗：ab c", await ProblemAfter((_, _) => throw new InvalidOperationException("a\u202Eb\u0007\nc")));
+        Assert.Equal("載入失敗：伺服器沒有回應", await ProblemAfter((_, _) => Task.FromException<IReadOnlyList<FieldChoice>>(new IOException("伺服器沒有回應"))));
+        Assert.InRange((await ProblemAfter((_, _) => throw new IOException(new string('長', 100_000))))!.Length, 1, 510);
+
+        // 逾時也是 OperationCanceledException，但不是我們取消的，使用者要知道
+        Assert.Equal("載入失敗：逾時", await ProblemAfter((_, _) => throw new TaskCanceledException("逾時")));
+    }
+
+    [Fact]
+    public async Task FailedLoad_WithoutAUsableMessage_ShowsAGeneralExplanation()
+    {
+        const string general = "載入失敗，沒有說明原因。";
+        Assert.Equal(general, await ProblemAfter((_, _) => throw new FaultyException(() => throw new InvalidOperationException("連說明都壞了"))));
+        Assert.Equal(general, await ProblemAfter((_, _) => throw new FaultyException(() => null!)));
+        Assert.Equal(general, await ProblemAfter((_, _) => throw new FaultyException(() => "\u202E\u0007\n ")));
+    }
+
+    [Fact]
+    public async Task LoadThatReturnsGarbage_IsAFailure_AndChangesNothing()
+    {
+        foreach (var garbage in new IReadOnlyList<FieldChoice>?[] { null, [new("a", "A"), null!], [new("a", "A"), new(null!, "B")], [new("a", null!)] })
+        {
+            var form = Create([LoadedRooms], new() { ["rooms"] = """["old"]""" }, (_, _) => Task.FromResult(garbage!));
+            var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+
+            await rooms.LoadAsync();
+
+            Assert.StartsWith("載入失敗", rooms.Problem);
+            Assert.Equal(["old"], rooms.Options.Select(o => o.Value));
+            Assert.True(rooms.CanLoad);
+        }
+
+        Assert.StartsWith("載入失敗", await ProblemAfter((_, _) => null!));
+    }
+
+    [Fact]
+    public async Task NextLoad_ClearsTheOldProblem()
+    {
+        var fails = true;
+        var form = Create([LoadedRoom], [], (_, _) => fails ? throw new IOException("斷線") : Task.FromResult<IReadOnlyList<FieldChoice>>([new("a", "A")]));
+        var room = Field<ChoiceFieldModel>(form, "room");
+        await room.LoadAsync();
+        Assert.NotNull(room.Problem);
+
+        fails = false;
+        await room.LoadAsync();
+
+        Assert.Null(room.Problem);
+        Assert.Contains(room.Options, o => o.Value == "a");
+    }
+
+    [Fact]
+    public async Task CancelledLoad_IsNotAProblem_AndItsResultIsIgnored()
+    {
+        var loads = new List<(TaskCompletionSource<IReadOnlyList<FieldChoice>> Result, CancellationToken Token)>();
+        var form = Create([LoadedRoom], [], (key, token) =>
+        {
+            Assert.Equal("room", key);
+            loads.Add((new(), token));
+            return loads[^1].Result.Task;
+        });
+        var room = Field<ChoiceFieldModel>(form, "room");
+
+        var first = room.LoadAsync();
+        Assert.False(room.CanLoad);
+        await room.LoadAsync(); // 正在載入，不會再載入一次
+        Assert.Single(loads);
+
+        form.CancelLoading();
+        Assert.True(loads[0].Token.IsCancellationRequested);
+        Assert.True(room.CanLoad);
+
+        // 第一次的還沒結束，就開始第二次
+        var second = room.LoadAsync();
+        loads[0].Result.SetException(new IOException("因為取消才斷線"));
+        await first;
+        Assert.Null(room.Problem);
+        Assert.False(room.CanLoad);
+        Assert.False(loads[1].Token.IsCancellationRequested);
+
+        form.CancelLoading();
+        loads[1].Result.SetResult([new("late", "太晚了")]);
+        await second;
+        Assert.DoesNotContain(room.Options, o => o.Value == "late");
+        Assert.Null(room.Problem);
+    }
+
+    [Fact]
+    public void CancelCallbackThatThrows_DoesNotReachTheForm()
+    {
+        var form = Create([LoadedRoom], [], (_, token) =>
+        {
+            token.Register(() => throw new InvalidOperationException("插件的錯誤"));
+            return new TaskCompletionSource<IReadOnlyList<FieldChoice>>().Task;
+        });
+        _ = Field<ChoiceFieldModel>(form, "room").LoadAsync();
+
+        form.CancelLoading();
+    }
+
+    [Fact]
+    public void Problems_ThatHaveNoVisibleField_AreShownSomewhere()
+    {
+        var form = Create([new("on", "開", FieldKind.Toggle), new("hidden", "隱藏", FieldKind.Text) { VisibleWhen = new("on", "true") }, new("text", "文字", FieldKind.Text)]);
+
+        form.ShowProblems([new("text", "一"), new("text", "二"), new("hidden", "三"), new("", "四"), new("text", "")]);
+
+        Assert.Equal("一\n二\n沒有說明原因。", Field<TextFieldModel>(form, "text").Problem);
+        Assert.Equal("三\n四", form.OtherProblems);
+        Assert.Null(Field<TextFieldModel>(form, "hidden").Problem);
+
+        form.ShowProblems([]);
+        Assert.Null(Field<TextFieldModel>(form, "text").Problem);
+        Assert.Null(form.OtherProblems);
+    }
+
+    [Fact]
+    public void Changes_AreAnnounced()
+    {
+        var form = Create([new("a", "A", FieldKind.Text), new("s", "S", FieldKind.Secret)], new() { ["a"] = "1" });
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)form).PropertyChanged += (_, e) => changed.Add($"{e.PropertyName} {form.HasChanges}");
+
+        Field<TextFieldModel>(form, "a").Text = "2";
+        Assert.Equal(["HasChanges True", "TypedSecrets True", "Values True"], changed.Order());
+
+        // 儲存按鈕可以直接綁 HasChanges，沒變就不用再通知
+        changed.Clear();
+        Field<TextFieldModel>(form, "a").Text = "3";
+        Assert.DoesNotContain(changed, c => c!.StartsWith("HasChanges"));
+
+        changed.Clear();
+        Field<TextFieldModel>(form, "a").Text = "1";
+        Assert.Contains("HasChanges False", changed);
+
+        changed.Clear();
+        Field<SecretFieldModel>(form, "s").Typed = "x";
+        form.ForgetTypedSecrets();
+        Assert.Equal("HasChanges False", changed.Last(c => c!.StartsWith("HasChanges")));
+    }
+
+    [Fact]
+    public void ToString_DoesNotContainTheSecret()
+    {
+        var form = Create([new("s", "S", FieldKind.Secret), new("a", "A", FieldKind.Text)]);
+        Field<SecretFieldModel>(form, "s").Typed = "我的密碼";
+
+        Assert.All(form.Fields.Cast<object>().Append(form), o => Assert.DoesNotContain("我的密碼", o.ToString()));
+    }
+
+    private static SettingField Rooms => new("rooms", "頻道", FieldKind.MultiChoice) { Choices = [new("a", "A"), new("b", "B")] };
+
+    private static SettingField LoadedRoom => new("room", "頻道", FieldKind.Choice) { LoadsChoices = true };
+
+    private static SettingField LoadedRooms => new("rooms", "頻道", FieldKind.MultiChoice) { LoadsChoices = true };
+
+    private static FormModel Create(
+        SettingField[] fields, Dictionary<string, string>? values = null,
+        Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>>? loadChoices = null) =>
+        new(fields, values ?? [], _ => false, loadChoices ?? NoChoices);
+
+    private static Task<IReadOnlyList<FieldChoice>> NoChoices(string key, CancellationToken cancellation) => throw new NotSupportedException();
+
+    private static T Field<T>(FormModel form, string key) where T : FieldModel => Assert.IsType<T>(form.Fields.Single(f => f.Key == key));
+
+    private static OptionModel Option(ChoicesFieldModel field, string value) => field.Options.Single(o => o.Value == value);
+
+    private static async Task<string?> ProblemAfter(Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices)
+    {
+        var form = Create([LoadedRoom], [], loadChoices);
+        var room = Field<ChoiceFieldModel>(form, "room");
+        await room.LoadAsync();
+        Assert.True(room.CanLoad);
+        return room.Problem;
+    }
+
+    private sealed class FaultyException(Func<string> message) : Exception
+    {
+        public override string Message => message();
+    }
+}

@@ -1,4 +1,6 @@
-DeskKit.UI 放 Avalonia 桌面程式的外觀：三種風格、淺色和深色、三種主題色，換外觀不用重開視窗。
+DeskKit.UI 放 Avalonia 桌面程式的畫面：三種風格的外觀、依欄位清單產生的設定表單、系統通知、常駐圖示，以及選擇檔案。
+
+## 外觀
 
 把樣式加進程式，放在 `FluentTheme` 後面：
 
@@ -27,3 +29,30 @@ DeskKit.UI 放 Avalonia 桌面程式的外觀：三種風格、淺色和深色�
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。
 - Fluent 的 `TextBox`、`ComboBox`、`CheckBox`、`ToggleSwitch` 和捲軸也會跟著配色，不用指定樣式。其他 Fluent 控制項還是原本的顏色。
 - `CheckBox` 和 `ToggleSwitch` 的焦點外框會超出控制項 4 個單位。放在 `ScrollViewer` 裡時，內容四周要留 4 以上，外框才不會被切掉。
+
+## 設定表單
+
+欄位清單寫在 `DeskKit.Forms`，`FormModel` 記住使用者填了什麼，`FormView` 畫出來。按儲存的時候：
+
+```csharp
+var problems = FormRules.Check(fields, form.Values, key => form.TypedSecrets.ContainsKey(key) || secrets.Read(key) is not null);
+form.ShowProblems(problems);
+if (problems.Count > 0)
+    return;
+
+settings.Save(form.Values);
+foreach (var (key, secret) in form.TypedSecrets)
+    secrets.Write(key, secret);
+
+form.ForgetTypedSecrets();
+formView.DataContext = CreateForm(); // 用剛存好的值建立新的 FormModel，HasChanges 才會回到 false
+```
+
+- 密碼不會放進 `Values`，只有這次輸入的在 `TypedSecrets`。密碼欄位不能複製、不能復原，也不經過輸入法。
+- 表單自己不會捲動，通常和儲存按鈕一起放進 `ScrollViewer`，四周不用另外留空間。
+
+## 系統通知、常駐圖示、選擇檔案
+
+- `ToastService` 跳系統通知，可以從任何執行緒呼叫。程式啟動時要先呼叫 `WithAppNotifications`，寫法在 `ToastService` 的說明。訂閱 `Failed`，通知跳不出來的時候才有機會用別的方式告訴使用者。
+- `BadgeIcon.Draw` 畫常駐圖示，右下角可以加 1 到 3 個字，縮到 16x16 還看得清楚。
+- `FilePicker` 請使用者選一個檔案，讀寫 UTF-8 文字。讀檔預設最多 1 MB。

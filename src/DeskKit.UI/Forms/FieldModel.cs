@@ -1,0 +1,164 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using DeskKit.Core.Text;
+using DeskKit.Forms;
+
+namespace DeskKit.UI.Forms;
+
+/// <summary>表單的一個欄位：使用者現在填了什麼、看不看得到、有沒有問題。</summary>
+internal abstract class FieldModel(SettingField definition) : ObservableObject
+{
+    private const int MaxProblem = 500;
+
+    private bool _isVisible;
+    private string? _problem;
+
+    /// <summary>使用者改了這個欄位。載入清單和清掉密碼不算。</summary>
+    public event Action? Edited;
+
+    public SettingField Definition => definition;
+
+    public string Key => definition.Key;
+
+    /// <summary>必填用文字標示，不是只靠顏色，螢幕報讀程式也讀得到。</summary>
+    public string Label => definition.IsRequired ? $"{definition.Label}（必填）" : definition.Label;
+
+    public string? Help => definition.Help;
+
+    /// <summary>勾選欄位的名稱在勾選框旁邊，不用另外放在上面。</summary>
+    public virtual bool HasLabelAbove => true;
+
+    public abstract bool HasChanges { get; }
+
+    /// <summary>還沒填的時候，輸入框裡的提示文字。</summary>
+    public virtual string? Placeholder => null;
+
+    /// <summary>不管有沒有填都要讓使用者知道的事。</summary>
+    protected virtual string? Note => null;
+
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set => SetProperty(ref _isVisible, value);
+    }
+
+    public string? Problem
+    {
+        get => _problem;
+        set
+        {
+            if (SetProperty(ref _problem, value))
+                OnPropertyChanged(nameof(Description));
+        }
+    }
+
+    /// <summary>螢幕報讀程式讀完名稱之後讀的說明。先讀問題，使用者才不用聽完說明。</summary>
+    public string Description => string.Join("\n", new[] { Problem, Note, Help }.Where(t => !string.IsNullOrEmpty(t)));
+
+    /// <summary>把外面來的說明整理成可以顯示的文字，沒有內容時換成 <paramref name="whenEmpty"/>。</summary>
+    public static string Readable(string? text, string whenEmpty)
+    {
+        var clean = DisplayText.Clean(text ?? "", MaxProblem);
+        return string.IsNullOrWhiteSpace(clean) ? whenEmpty : clean;
+    }
+
+    protected void OnEdited()
+    {
+        Problem = null;
+        Edited?.Invoke();
+    }
+}
+
+/// <summary>密碼以外的欄位，值會放進 <see cref="FormModel.Values"/>。</summary>
+internal abstract class ValueFieldModel(SettingField field, string value) : FieldModel(field)
+{
+    private readonly string _original = value;
+
+    public string Value { get; private set; } = value;
+
+    public sealed override bool HasChanges => Value != _original;
+
+    /// <summary>使用者改成新的值。</summary>
+    protected void Edit(string value)
+    {
+        if (value == Value)
+            return;
+        Value = value;
+        OnEdited();
+    }
+}
+
+/// <summary>文字和網址。</summary>
+internal sealed class TextFieldModel(SettingField field, string value) : ValueFieldModel(field, value)
+{
+    public override string? Placeholder => Definition.Kind == FieldKind.Url ? "https://" : null;
+
+    public string? Text
+    {
+        get => Value;
+        set
+        {
+            Edit(value ?? "");
+            OnPropertyChanged();
+        }
+    }
+}
+
+/// <summary>
+/// 勾選。沒有存過的也當成 "false"，不然勾起來再取消，值會從空的變成 "false"，看起來像有改。
+/// </summary>
+internal sealed class ToggleFieldModel(SettingField field, string value) : ValueFieldModel(field, value == On ? On : Off)
+{
+    private const string On = "true";
+    private const string Off = "false";
+
+    public override bool HasLabelAbove => false;
+
+    public bool IsOn
+    {
+        get => Value == On;
+        set
+        {
+            Edit(value ? On : Off);
+            OnPropertyChanged();
+        }
+    }
+}
+
+/// <summary>密碼。只知道有沒有存過，不會拿到存過的密碼。</summary>
+internal sealed class SecretFieldModel(SettingField field) : FieldModel(field)
+{
+    private string _typed = "";
+    private bool _isSaved;
+
+    public string? Typed
+    {
+        get => _typed;
+        set
+        {
+            if (SetProperty(ref _typed, value ?? ""))
+                OnEdited();
+        }
+    }
+
+    public bool IsSaved
+    {
+        get => _isSaved;
+        set
+        {
+            if (SetProperty(ref _isSaved, value))
+            {
+                OnPropertyChanged(nameof(Placeholder));
+                OnPropertyChanged(nameof(Description));
+            }
+        }
+    }
+
+    public override string? Placeholder => IsSaved ? "已儲存，要換才需要輸入" : null;
+
+    protected override string? Note => Placeholder;
+
+    /// <summary>看不到的密碼不會被存起來，所以不算有改。</summary>
+    public override bool HasChanges => IsVisible && _typed.Length > 0;
+
+    public void Forget() => SetProperty(ref _typed, "", nameof(Typed));
+}

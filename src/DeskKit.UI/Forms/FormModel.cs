@@ -1,0 +1,171 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using DeskKit.Forms;
+
+namespace DeskKit.UI.Forms;
+
+/// <summary>
+/// 一份設定表單的內容：使用者現在填了什麼、有沒有改、哪裡有問題。交給 <see cref="FormView"/> 的 <c>DataContext</c> 就會畫出來。
+/// </summary>
+/// <remarks>
+/// <para>存檔的步驟：</para>
+/// <list type="number">
+/// <item>用 <see cref="FormRules.Check"/> 檢查 <see cref="Values"/>，有問題就交給 <see cref="ShowProblems"/>，不要存。</item>
+/// <item>存 <see cref="Values"/>，把 <see cref="TypedSecrets"/> 存進密碼庫。</item>
+/// <item>呼叫 <see cref="ForgetTypedSecrets"/>，密碼才不會留在畫面上。</item>
+/// <item>
+/// 用存好的值建立新的 <see cref="FormModel"/>，換掉 <see cref="FormView"/> 的 <c>DataContext</c>。
+/// <see cref="HasChanges"/> 是和建立的時候比，不換的話會一直是 true。
+/// </item>
+/// </list>
+/// <para>
+/// <see cref="Values"/>、<see cref="TypedSecrets"/> 和 <see cref="HasChanges"/> 改變時會觸發 <c>PropertyChanged</c>，
+/// 所以儲存按鈕的 <c>IsEnabled</c> 可以直接綁 <see cref="HasChanges"/>。
+/// </para>
+/// <para>只能在畫面執行緒（UI thread）上使用。</para>
+/// </remarks>
+public sealed class FormModel : ObservableObject
+{
+    private readonly Func<string, bool> _hasSavedSecret;
+    private string? _otherProblems;
+    private bool _hasChanges;
+
+    /// <summary>建立表單。</summary>
+    /// <param name="fields">要填的欄位，照這個順序排列。</param>
+    /// <param name="values">
+    /// 以前存的值。沒有存過的用 <see cref="SettingField.Default"/>。密碼欄位不會用到，多出來的 key 會略過。
+    /// </param>
+    /// <param name="hasSavedSecret">
+    /// 某個密碼欄位（key）有沒有存過密碼。表單只需要知道有沒有，不會拿到密碼。丟的例外會直接丟給呼叫端。
+    /// </param>
+    /// <param name="loadChoices">
+    /// 使用者按「載入清單」時，取得 <see cref="SettingField.LoadsChoices"/> 欄位（key）的選項。
+    /// 在畫面執行緒上呼叫，所以不能在裡面等待，可以在任何執行緒完成。丟例外時，表單會把例外的訊息顯示在那個欄位下面。
+    /// 表單從畫面上拿掉，或換成別的 <see cref="FormModel"/> 時，<see cref="CancellationToken"/> 會取消。
+    /// </param>
+    /// <exception cref="ArgumentNullException">任何參數是 null。</exception>
+    /// <exception cref="ArgumentException"><paramref name="fields"/> 裡有兩個欄位的 key 一樣。</exception>
+    public FormModel(
+        IReadOnlyList<SettingField> fields, IReadOnlyDictionary<string, string> values, Func<string, bool> hasSavedSecret,
+        Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(hasSavedSecret);
+        ArgumentNullException.ThrowIfNull(loadChoices);
+        if (fields.CountBy(f => f.Key).FirstOrDefault(c => c.Value > 1) is { Key: { } key })
+            throw new ArgumentException($"有兩個欄位的 key 都是 {key}。", nameof(fields));
+
+        _hasSavedSecret = hasSavedSecret;
+        Fields = [.. fields.Select(Create)];
+        AskForSavedSecrets();
+        Refresh();
+        foreach (var field in Fields)
+            field.Edited += OnEdited;
+
+        FieldModel Create(SettingField field)
+        {
+            var value = values.GetValueOrDefault(field.Key, field.Default);
+            return field.Kind switch
+            {
+                FieldKind.Secret => new SecretFieldModel(field),
+                FieldKind.Toggle => new ToggleFieldModel(field, value),
+                FieldKind.Choice => new ChoiceFieldModel(field, value, loadChoices),
+                FieldKind.MultiChoice => new MultiChoiceFieldModel(field, value, loadChoices),
+                _ => new TextFieldModel(field, value),
+            };
+        }
+    }
+
+    /// <summary>
+    /// 現在填的值，包含隱藏的欄位，所以條件切過去再切回來，什麼都不會少。不含密碼欄位。
+    /// 勾選一律是 "true" 或 "false"。每次讀都是當下的一份，之後再改也不會變。
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Values => Fields.OfType<ValueFieldModel>().ToDictionary(f => f.Key, f => f.Value);
+
+    /// <summary>
+    /// 這次輸入的密碼，只有看得到的欄位。沒有輸入的不在裡面，代表沿用以前存的。每次讀都是當下的一份。
+    /// </summary>
+    public IReadOnlyDictionary<string, string> TypedSecrets =>
+        Fields.OfType<SecretFieldModel>().Where(f => f.HasChanges).ToDictionary(f => f.Key, f => f.Typed!);
+
+    /// <summary>
+    /// 和建立的時候比，有沒有改變。改回原本的值就是 false。有輸入密碼（<see cref="TypedSecrets"/> 不是空的）就是 true。
+    /// </summary>
+    public bool HasChanges
+    {
+        get => _hasChanges;
+        private set => SetProperty(ref _hasChanges, value);
+    }
+
+    internal IReadOnlyList<FieldModel> Fields { get; }
+
+    /// <summary>沒有地方放的問題，顯示在表單最上面。</summary>
+    internal string? OtherProblems
+    {
+        get => _otherProblems;
+        private set => SetProperty(ref _otherProblems, value);
+    }
+
+    /// <summary>
+    /// 清掉所有輸入過的密碼，包含隱藏的欄位，使用者按「復原」也叫不回來。存好密碼之後要呼叫。
+    /// 接著重新問一次有沒有存過密碼，更新提示文字。
+    /// </summary>
+    /// <remarks>如果 <c>hasSavedSecret</c> 丟例外，例外會直接丟出來，但是密碼已經清掉了。</remarks>
+    public void ForgetTypedSecrets()
+    {
+        foreach (var field in Fields.OfType<SecretFieldModel>())
+            field.Forget();
+        OnEdited();
+        AskForSavedSecrets();
+    }
+
+    /// <summary>
+    /// 把問題顯示在欄位下面，取代上一次的。使用者改了那個欄位，問題就會消失。
+    /// 找不到欄位，或欄位現在是隱藏的，會顯示在表單最上面。問題的說明可以直接放外面來的文字。
+    /// </summary>
+    /// <param name="problems">要顯示的問題，空的就是全部清掉。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="problems"/> 是 null。</exception>
+    public void ShowProblems(IReadOnlyList<FieldProblem> problems)
+    {
+        ArgumentNullException.ThrowIfNull(problems);
+
+        var visible = Fields.Where(f => f.IsVisible).Select(f => f.Key).ToHashSet();
+        foreach (var field in Fields)
+            field.Problem = visible.Contains(field.Key) ? Join(problems.Where(p => p.FieldKey == field.Key)) : null;
+        OtherProblems = Join(problems.Where(p => !visible.Contains(p.FieldKey)));
+
+        static string? Join(IEnumerable<FieldProblem> problems)
+        {
+            var lines = problems.Select(p => FieldModel.Readable(p.Message, whenEmpty: "沒有說明原因。")).ToList();
+            return lines.Count == 0 ? null : string.Join('\n', lines);
+        }
+    }
+
+    /// <summary>表單不在畫面上了，正在載入的清單都不用了。</summary>
+    internal void CancelLoading()
+    {
+        foreach (var field in Fields.OfType<ChoicesFieldModel>())
+            field.CancelLoading();
+    }
+
+    private void AskForSavedSecrets()
+    {
+        foreach (var field in Fields.OfType<SecretFieldModel>())
+            field.IsSaved = _hasSavedSecret(field.Key);
+    }
+
+    private void OnEdited()
+    {
+        Refresh();
+        OnPropertyChanged(nameof(Values));
+        OnPropertyChanged(nameof(TypedSecrets));
+    }
+
+    private void Refresh()
+    {
+        var values = Values;
+        foreach (var field in Fields)
+            field.IsVisible = field.Definition.IsVisible(values);
+        HasChanges = Fields.Any(f => f.HasChanges);
+    }
+}

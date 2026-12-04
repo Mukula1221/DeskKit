@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:forms="using:DeskKit.UI.Forms"
+             x:Class="DeskKit.UI.Forms.FormView"
+             x:DataType="forms:FormModel">
+
+  <UserControl.Resources>
+    <StreamGeometry x:Key="ProblemIcon">M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7.5v5.5 M12 16.4v0.2</StreamGeometry>
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.problem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource DeskKitProblemBrush}" />
+    </Style>
+    <Style Selector="Path.problem">
+      <Setter Property="Data" Value="{StaticResource ProblemIcon}" />
+      <Setter Property="Stroke" Value="{DynamicResource DeskKitProblemBrush}" />
+      <Setter Property="StrokeThickness" Value="2" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,2,6,0" />
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- 「載入清單」旁邊都是文字，用主題色才看得出可以按 -->
+    <Style Selector="Button.flat">
+      <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+    </Style>
+    <Style Selector="Button.flat:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+    </Style>
+
+    <!-- 和 Button.item 一樣：卡片、分隔線、緊密 -->
+    <Style Selector="Border.field">
+      <Setter Property="Padding" Value="4,10" />
+    </Style>
+    <Style Selector=":is(Window).cards Border.field">
+      <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector=":is(Window).lines Border.field">
+      <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="4,12" />
+    </Style>
+    <Style Selector=":is(Window).compact Border.field">
+      <Setter Property="Padding" Value="4,5" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="forms:TextFieldModel">
+      <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}"
+               AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
+    </DataTemplate>
+
+    <!--
+      PasswordChar 讓密碼不能複製，螢幕報讀程式也只讀得到 ●。
+      IsUndoEnabled 要關掉，不然刪掉的密碼按 Ctrl+Z 又會出現，存檔之後也一樣。
+      輸入法會記住打過的字，所以不經過輸入法。TextInputOptions 是給 Windows 以外的系統看的。
+    -->
+    <DataTemplate DataType="forms:SecretFieldModel">
+      <TextBox Text="{Binding Typed}" PlaceholderText="{Binding Placeholder}" PasswordChar="●" IsUndoEnabled="False"
+               InputMethod.IsInputMethodEnabled="False" TextInputOptions.ContentType="Password"
+               TextInputOptions.IsSensitive="True" TextInputOptions.ShowSuggestions="False"
+               AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
+    </DataTemplate>
+
+    <DataTemplate DataType="forms:ToggleFieldModel">
+      <CheckBox IsChecked="{Binding IsOn}" HorizontalAlignment="Left"
+                AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
+        <TextBlock Classes="label" Text="{Binding Label}" />
+      </CheckBox>
+    </DataTemplate>
+
+    <DataTemplate DataType="forms:ChoiceFieldModel">
+      <StackPanel Spacing="4">
+        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" PlaceholderText="{Binding Placeholder}"
+                  AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="forms:OptionModel">
+              <!-- 打開的選單是另一個視窗，不限制的話，很長的名稱會讓選單和螢幕一樣寬 -->
+              <TextBlock Text="{Binding Label}" TextWrapping="Wrap" MaxWidth="600" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Classes="flat" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
+                AutomationProperties.Name="{Binding LoadName}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="forms:MultiChoiceFieldModel">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="preview" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Border BorderBrush="{DynamicResource DeskKitLineBrush}" BorderThickness="1" CornerRadius="6" IsVisible="{Binding Options.Count}">
+          <ScrollViewer MaxHeight="230" HorizontalScrollBarVisibility="Disabled">
+            <forms:CheckList ItemsSource="{Binding Options}" Margin="6,4" ClipToBounds="False"
+                             AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
+          </ScrollViewer>
+        </Border>
+        <Button Classes="flat" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
+                AutomationProperties.Name="{Binding LoadName}" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <StackPanel>
+    <DockPanel Margin="4,4,4,12" IsVisible="{Binding OtherProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Path Classes="problem" DockPanel.Dock="Left" />
+      <TextBlock Classes="problem" Text="{Binding OtherProblems}" AutomationProperties.LiveSetting="Assertive" />
+    </DockPanel>
+
+    <ItemsControl ItemsSource="{Binding Fields}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="forms:FieldModel">
+          <Border Classes="field" IsVisible="{Binding IsVisible}">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="label" Text="{Binding Label}" IsVisible="{Binding HasLabelAbove}" />
+              <!-- 勾選框的焦點外框會超出 4 個單位，預設會被切掉 -->
+              <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch" ClipToBounds="False" />
+              <DockPanel IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Path Classes="problem" DockPanel.Dock="Left" />
+                <TextBlock Classes="problem" Text="{Binding Problem}" AutomationProperties.LiveSetting="Assertive" />
+              </DockPanel>
+              <TextBlock Classes="caption" Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

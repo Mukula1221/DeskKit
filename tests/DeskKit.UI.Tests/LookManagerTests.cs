@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Styling;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DeskKit.Core.Look;
 using DeskKit.UI.Look;
@@ -244,23 +243,17 @@ public sealed class LookManagerTests
     });
 
     [Fact]
-    public async Task ClosedWindow_IsNotKeptAlive()
+    public Task ClosedWindow_IsNotKeptAlive() => HeadlessApp.RunAsync(async () =>
     {
-        LookManager? manager = null;
-        WeakReference? window = null;
-        await HeadlessApp.Run(() => (manager, window) = OpenAndClose());
+        // 打開、關閉和檢查要在同一次 RunAsync。分成兩次的話，中間可能執行別的測試，視窗有時候就放不掉
+        var (manager, window) = OpenAndClose();
 
-        await HeadlessApp.Run(() =>
+        await HeadlessApp.Until(() =>
         {
-            for (var i = 0; i < 10 && window!.IsAlive; i++)
-            {
-                Dispatcher.UIThread.RunJobs();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return !window.IsAlive;
         });
-
-        Assert.False(window!.IsAlive);
         GC.KeepAlive(manager);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -273,7 +266,7 @@ public sealed class LookManagerTests
             window.Close();
             return (manager, new WeakReference(window));
         }
-    }
+    });
 
     private static Exception? OnOtherThread(Action action)
     {

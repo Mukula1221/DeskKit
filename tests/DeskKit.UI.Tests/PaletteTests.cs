@@ -20,6 +20,7 @@ public sealed class PaletteTests
             Assert.InRange(Palette.Contrast(colors.Text, background), 4.5, 21);
             Assert.InRange(Palette.Contrast(colors.Subtle, background), 4.5, 21);
             Assert.InRange(Palette.Contrast(colors.Accent, background), 4.5, 21);
+            Assert.InRange(Palette.Contrast(Palette.Problem(dark), background), 4.5, 21);
         }
     }
 
@@ -40,6 +41,17 @@ public sealed class PaletteTests
 
     [Fact]
     public void Ok_DoesNotDependOnTheAccent() => Assert.Equal(Color.Parse("#1D9E75"), Palette.Ok);
+
+    [Fact]
+    public void Problem_DoesNotLookLikeAnotherColor()
+    {
+        foreach (var (dark, accent) in from d in new[] { false, true } from a in Enum.GetValues<AccentColor>() select (d, a))
+        {
+            var (problem, colors) = (Palette.Problem(dark), Palette.Get(dark, accent));
+            foreach (var other in new[] { colors.Text, colors.Subtle, colors.Accent, Palette.Ok })
+                Assert.True(Math.Abs(problem.R - other.R) + Math.Abs(problem.G - other.G) + Math.Abs(problem.B - other.B) >= 40, $"{problem} 和 {other} 太像。");
+        }
+    }
 
     [Fact]
     public void Contrast_FollowsWcag()

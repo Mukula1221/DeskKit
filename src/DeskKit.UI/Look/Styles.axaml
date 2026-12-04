@@ -19,7 +19,10 @@
     <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
-        <Border Margin="-4" BorderThickness="2" CornerRadius="6" BorderBrush="{DynamicResource DeskKitAccentBrush}" />
+        <!-- 最外層不能有 Margin：Avalonia 12.2.1 會把捲動範圍的邊界跟著 Margin 移動，右邊和下面的外框就少 4 個單位 -->
+        <Panel>
+          <Border Margin="-4" BorderThickness="2" CornerRadius="6" BorderBrush="{DynamicResource DeskKitAccentBrush}" />
+        </Panel>
       </FocusAdornerTemplate>
     </Setter>
   </Style>
