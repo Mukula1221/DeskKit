@@ -1,0 +1,3 @@
+<Project>
+  <!-- 故意是空的，範例才不會用到 repo 的套件版本。版本寫在 DeskKitSample.csproj -->
+</Project>

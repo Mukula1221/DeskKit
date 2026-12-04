@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 用到的套件有已知漏洞就編譯失敗，包含套件自己依賴的套件 -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="DeskKit.Core" Version="0.1.0" />
+    <PackageReference Include="DeskKit.Forms" Version="0.1.0" />
+    <PackageReference Include="DeskKit.Platform" Version="0.1.0" />
+    <PackageReference Include="DeskKit.UI" Version="0.1.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,46 @@
+# 每一版改了什麼
+
+四個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
+
+## 0.1.0（還沒有發布）
+
+第一版。
+
+### DeskKit.Forms
+
+- `SettingField`：描述一個設定欄位。有文字、網址、密碼、單選、勾選、多選六種，可以依別的欄位決定要不要顯示。
+- `FormRules`：檢查使用者填的內容。
+- `FieldValues`：把填好的內容依型別讀出來。
+
+### DeskKit.Core
+
+- `AtomicFile`：寫檔寫到一半當機或斷電，舊的檔案不會壞。
+- `JsonStore<T>`：設定檔。檔案壞掉時改名留著，用預設值繼續。
+- `EncryptedFile`、`SecretKey`：加密的檔案和金鑰。
+- `FileLog`：每天一個檔案的 log，自動刪掉太舊的。
+- `ISecretStore`、`MemorySecretStore`：保管密碼的介面，以及測試用的實作。
+- `Supervisor`：讓背景工作一直活著，失敗時重試，要求停止時在時限內停下來。
+- `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。
+- `DisplayText`：整理外面來的文字再顯示。
+- `IToastService`、`Appearance`：系統通知的介面，以及使用者選的外觀。
+
+### DeskKit.Platform（只有 Windows）
+
+- `WindowsSecretStore`：把密碼存在 Windows 認證管理員。
+- `WindowsStartup`：登入時自動啟動。
+- `SingleInstance`：同時只執行一個。
+- `WakeMonitor`：電腦醒來或網路恢復時通知。
+
+### DeskKit.UI
+
+- `LookManager`：三種風格、深淺色和三種主題色。
+- `FormModel`、`FormView`：從欄位清單產生設定表單。
+- `ToastService`：系統通知。
+- `BadgeIcon`：畫可以加小字的常駐圖示。
+- `FilePicker`：請使用者選檔案，讀寫文字。
+
+### 已知的限制
+
+- 還沒有在 macOS 上執行過。
+- 插件不能帶原生 DLL。
+- 畫面不會跟著 Windows 的「文字大小」設定變。

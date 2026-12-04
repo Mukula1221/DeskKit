@@ -1,1 +1,91 @@
-DeskKit.Platform 放桌面程式需要的作業系統功能：把密碼存在 Windows 認證管理員、開機自動啟動、同時只執行一個、電腦喚醒或網路恢復時通知，目前只支援 Windows。
+# DeskKit.Platform
+
+桌面程式要用的作業系統功能：把密碼存在 Windows 認證管理員、開機自動啟動、同時只執行一個，以及電腦醒來或網路恢復時通知。
+
+**目前只支援 Windows。** 在其他系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。
+
+## 安裝
+
+```bash
+dotnet add package DeskKit.Platform
+```
+
+會一起裝進 `DeskKit.Core` 和 `Microsoft.Win32.SystemEvents`。要用還沒有發布的版本，看[用自己打包的套件](https://github.com/Mukula1221/deskkit#用自己打包的套件)。
+
+## 範例
+
+貼進新的 console 專案的 `Program.cs` 就能執行。執行時再開一個，第一個會印出「使用者又啟動了一次」，第二個大約 1 秒後結束。
+
+```csharp
+using DeskKit.Platform;
+
+if (!OperatingSystem.IsWindows())
+{
+    Console.WriteLine("目前只支援 Windows");
+    return;
+}
+
+// 使用者又啟動一次時，通知已經在執行的這一個
+using var instance = SingleInstance.TryStart("MyApp", () => Console.WriteLine("使用者又啟動了一次"));
+if (instance is null)
+    return;
+
+// 密碼隨時可能不見，例如使用者自己到認證管理員刪掉，所以每次都要準備好重新問
+var secrets = new WindowsSecretStore("MyApp");
+if (secrets.Read("password") is null)
+{
+    Console.Write("請輸入密碼：");
+    secrets.Write("password", Console.ReadLine() ?? "");
+}
+
+// 每次都重新讀，因為使用者可以在工作管理員改。要開啟的話呼叫 startup.Set(true)
+var startup = new WindowsStartup("MyApp", Environment.ProcessPath!, "--minimized");
+Console.WriteLine($"開機自動啟動：{startup.IsEnabled}");
+
+using var wake = new WakeMonitor(TimeProvider.System);
+wake.CameBack += () => Console.WriteLine("電腦醒來了，或網路恢復了，馬上重新連線");
+
+Console.WriteLine("按 Enter 結束");
+Console.ReadLine();
+```
+
+範例存的密碼在「認證管理員」的「Windows 認證」，名稱是 `MyApp/password`，試完可以在那裡刪掉。
+
+## 密碼和金鑰可能不見
+
+程式一定要處理「以前存過，現在讀不到」。有兩種情況會發生：
+
+- 使用者可以在認證管理員刪掉任何一筆。
+- 好幾個程序剛好在同一瞬間寫入或刪除時，Windows 可能回報成功，卻漏掉其中一筆。
+
+程式要這樣做：
+
+- `Read` 回傳 null 的時候，請使用者重新輸入密碼，不要當成錯誤讓程式結束。
+- 用 `SecretKey.GetOrCreate` 保管加密金鑰的話，金鑰不見時會產生新的一把，以前加密的檔案就打不開了。做法看 [DeskKit.Core 的加密檔案範例](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Core/README.md#加密的檔案)。
+- 用 `SingleInstance` 讓自己的程式只有一個在執行，比較不會同時寫入。
+
+## 各個類別要注意的事
+
+**`WindowsSecretStore`（存密碼）**
+
+- 同一個 Windows 帳號執行的其他程式也讀得到，擋不住惡意程式。
+- 名稱不分大小寫，`Password` 和 `password` 是同一筆。
+- 一筆最多 2560 bytes（UTF-8）。
+- 不要用認證管理員的畫面改密碼，格式不一樣，讀回來會是錯的。
+
+**`WindowsStartup`（開機自動啟動）**
+
+- 只影響目前的 Windows 帳號，不需要系統管理員權限。
+- 要給完整路徑。程式換過位置的話，再呼叫一次 `Set(true)`。
+- 使用者可以在工作管理員停用，`IsEnabled` 會看得出來。
+
+**`SingleInstance`（同時只執行一個）**
+
+- 「同時」是指同一次登入 Windows。遠端桌面和坐在電腦前面是兩次登入，可以各執行一個。
+- 收到通知的 callback 在背景執行緒，可能早於視窗建立。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)的 `ShowWindow` 有處理。
+
+**`WakeMonitor`（電腦醒來或網路恢復）**
+
+- 事情發生 5 秒後才通知，因為電腦剛醒來時網路通常還沒好。
+- 有些情況 Windows 不會通知電腦醒來了，所以程式自己的定時重試不能拿掉。
+- 用完一定要 `Dispose`，不然會一直留在記憶體裡。

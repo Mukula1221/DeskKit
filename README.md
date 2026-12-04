@@ -1,0 +1,123 @@
+# DeskKit
+
+DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都會遇到的事：設定存到一半斷電、密碼放哪裡、斷線之後多久重試、關閉時怎麼停、深淺色怎麼切換。
+
+> **還沒有發布到 nuget.org。** 現在要用的話，先照[用自己打包的套件](#用自己打包的套件)做。
+>
+> 目前是 0.1.0，介面還可能改變。只在 Windows 11 上執行過，macOS 還沒有人試過。
+
+## 要用哪一個
+
+先看你的程式需要什麼，四個可以分開安裝。
+
+| 你要做的事 | 安裝 |
+|---|---|
+| 存設定檔，寫到一半當機也不會壞 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 讓背景工作斷線後自動重試，關閉時確實停下來 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 加密檔案、寫 log、載入插件 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 用一份清單描述設定欄位，並檢查填得對不對 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
+| 把密碼存在 Windows 認證管理員 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 開機自動啟動、同時只執行一個、電腦醒來時通知 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 在 Avalonia 程式裡換風格和深淺色 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 從欄位清單產生設定表單、跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+
+[Avalonia](https://avaloniaui.net/) 是畫視窗的函式庫，Windows 和 macOS 用同一份程式碼。沒有畫面的程式只裝 `DeskKit.Core` 就好，不會帶進 Avalonia。
+
+安裝一個套件，會一起裝進來的東西：
+
+| 套件 | 依賴 |
+|---|---|
+| `DeskKit.Forms` | 無 |
+| `DeskKit.Core` | 無 |
+| `DeskKit.Platform` | `DeskKit.Core`、`Microsoft.Win32.SystemEvents` |
+| `DeskKit.UI` | `DeskKit.Core`、`DeskKit.Forms`、Avalonia（含 Fluent 主題和系統通知）、`CommunityToolkit.Mvvm` |
+
+## 安裝
+
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。發布之後這樣裝：
+
+```bash
+dotnet add package DeskKit.Core
+```
+
+四個套件用同一個版本號，一起裝的時候要裝同一版。
+
+### 用自己打包的套件
+
+發布到 nuget.org 之前，要自己打包。
+
+1. 下載原始碼，打包四個套件：
+
+   ```bash
+   git clone https://github.com/Mukula1221/deskkit
+   cd deskkit
+   dotnet pack src/DeskKit.Forms -c Release -o artifacts/packages
+   dotnet pack src/DeskKit.Core -c Release -o artifacts/packages
+   dotnet pack src/DeskKit.Platform -c Release -o artifacts/packages
+   dotnet pack src/DeskKit.UI -c Release -o artifacts/packages
+   ```
+
+2. 把 [`samples/DeskKitSample/nuget.config`](samples/DeskKitSample/nuget.config) 複製到自己的專案旁邊。檔案裡有兩個 `../../artifacts` 開頭的路徑，把 `../..` 改成 `deskkit` 資料夾的位置。這個設定檔讓 `DeskKit.*` 只從那個資料夾安裝，其他套件只從 nuget.org 安裝。
+
+3. 安裝：
+
+   ```bash
+   dotnet add package DeskKit.Core --version 0.1.0
+   ```
+
+改了 DeskKit 之後，再打包一次，自己的專案重新編譯就會用到新的。NuGet 平常看到一樣的版本號會繼續用舊的，所以打包時會順便刪掉 `artifacts/sample-packages` 裡解開的 DeskKit。
+
+## 先看範例
+
+[`samples/DeskKitSample`](samples/DeskKitSample) 是一支完整的小程式：每 10 秒看一次磁碟剩多少空間，低於門檻就跳系統通知。可以在視窗裡改門檻和外觀。
+
+範例只安裝打包好的套件，沒有參考原始碼，和你自己的專案一樣。先照上面第 1 步打包，再執行：
+
+```bash
+dotnet run --project samples/DeskKitSample
+```
+
+第一次編譯會重新下載 Avalonia，要等幾分鐘。
+
+| 檔案 | 示範什麼 |
+|---|---|
+| `Program.cs` | 同時只執行一個，並打開系統通知 |
+| `App.axaml.cs` | 啟動時建立東西的順序，以及關閉時先等背景工作停下來 |
+| `DiskCheck.cs` | 背景工作怎麼寫，哪些錯誤要重試 |
+| `SampleSettings.cs` | 設定欄位、檢查，以及存檔的型別 |
+| `MainWindow.axaml.cs` | 表單、存檔、換外觀，以及通知跳不出來時怎麼告訴使用者 |
+
+範例的設定存在使用者的 local application data 底下的 `DeskKitSample` 資料夾，Windows 是 `%LOCALAPPDATA%\DeskKitSample`。不要了可以直接刪掉。
+
+## 編譯和測試
+
+```bash
+dotnet build DeskKit.slnx
+dotnet test --solution DeskKit.slnx
+```
+
+要改 DeskKit 的話，先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 支援的系統
+
+| 套件 | Windows 10 22H2 以上、Windows 11（64 位元） | macOS 14 以上 |
+|---|---|---|
+| `DeskKit.Forms`、`DeskKit.Core`、`DeskKit.UI` | 支援 | 目標是支援，還沒有試過 |
+| `DeskKit.Platform` | 支援 | 還沒有做，會丟 `PlatformNotSupportedException` |
+
+## 目前的限制
+
+- 還沒有在 macOS 上執行過任何一個套件。
+- `DeskKit.Platform` 只有 Windows。其他系統會丟例外，不會假裝成功。
+- 插件不能帶原生 DLL，也就是不是 .NET 寫的 DLL。
+- 畫面不會跟著 Windows 的「文字大小」設定變，因為 Avalonia 12.2.1 不支援。螢幕的縮放比例有效。
+- 各個套件自己的限制，寫在各自的 README。
+
+## 其他文件
+
+- [SECURITY.md](SECURITY.md)：怎麼回報漏洞、DeskKit 擋得住什麼、擋不住什麼。
+- [CONTRIBUTING.md](CONTRIBUTING.md)：什麼東西可以放進 DeskKit、測試怎麼跑。
+- [CHANGELOG.md](CHANGELOG.md)：每一版改了什麼。
+- [docs/design.md](docs/design.md)：為什麼這樣設計。
+
+授權是 [MIT](LICENSE)。

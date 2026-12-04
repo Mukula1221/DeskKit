@@ -11,4 +11,8 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <!-- NuGet 看到一樣的版本號，就會繼續用範例以前解開的套件，所以打包完要刪掉，範例下次編譯才會拿新的 -->
+  <Target Name="ForgetPackageOfTheSample" AfterTargets="Pack">
+    <RemoveDir Directories="$(MSBuildThisFileDirectory)../artifacts/sample-packages/$(PackageId.ToLowerInvariant())" />
+  </Target>
 </Project>

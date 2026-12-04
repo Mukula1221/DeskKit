@@ -1,5 +1,208 @@
-DeskKit.Core 放程式都會用到的基本功能：安全存檔、設定檔、加密檔、log、密碼保管的介面、系統通知的介面、整理外面來的文字，以及載入插件。
+# DeskKit.Core
 
-要把外面來的文字顯示給使用者看，例如別人寄來的信的標題，先用 `DisplayText.Clean` 整理。會拿掉控制字元和改變文字方向的字元，並限制長度。
+桌面程式都會用到的基本功能：安全存檔、設定檔、加密檔、log、背景工作的重試和停止，以及載入插件。沒有依賴其他套件，也不需要畫面。
 
-`PluginLoader` 載入的插件能做主程式能做的任何事，`AssemblyLoadContext` 不是安全邊界，擋不住惡意的插件。使用 `PluginLoader` 的程式要自己確認插件來源可信，再交給它載入。
+## 安裝
+
+```bash
+dotnet add package DeskKit.Core
+```
+
+要用還沒有發布的版本，看[用自己打包的套件](https://github.com/Mukula1221/deskkit#用自己打包的套件)。
+
+## 要用哪個類別
+
+| 你要做的事 | 用哪個 |
+|---|---|
+| 存程式的設定 | `JsonStore<T>` |
+| 存任何檔案，而且寫到一半當機時舊的還在 | `AtomicFile` |
+| 存別人看不懂也改不了的檔案 | `EncryptedFile` |
+| 寫 log | `FileLog` |
+| 讓背景工作一直活著 | `Supervisor` |
+| 載入別人寫的功能 | `PluginLoader<T>` |
+| 把外面來的文字顯示給使用者看 | `DisplayText` |
+
+## 設定檔和 log
+
+貼進新的 console 專案的 `Program.cs` 就能執行，多執行幾次會看到次數增加：
+
+```csharp
+using DeskKit.Core.Storage;
+
+var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp");
+var log = new FileLog(Path.Combine(folder, "logs"), TimeProvider.System);
+var settings = new JsonStore<Settings>(Path.Combine(folder, "settings.json"), new Settings("小明", 0));
+
+if (settings.WasBroken)
+    log.Write("設定", "設定檔壞了，改用預設值。舊的內容留在 settings.broken.json");
+
+settings.Update(old => old with { Starts = old.Starts + 1 });
+Console.WriteLine($"{settings.Current.Name}，這是第 {settings.Current.Starts} 次啟動");
+
+sealed record Settings(string Name, int Starts);
+```
+
+- `JsonStore` 用 `AtomicFile` 存檔：先寫到旁邊的暫存檔，確定寫進磁碟，再換掉原本的檔案。當機或斷電之後，讀到的是完整的舊內容或新內容。
+- 設定檔壞掉時，`JsonStore` 把檔案改名成 `settings.broken.json` 留著，用預設值繼續。記得告訴使用者，不然他只會看到設定不見了。
+- 新版程式多了欄位，舊的設定檔照樣讀得進來，缺的欄位用預設值。
+- 密碼不要放進設定檔，用下面的 `ISecretStore`。
+- `FileLog` 每天一個檔案，預設保留 7 天。內容裡的換行會變成 `⏎`，所以別人不能靠換行假造另一筆紀錄。
+- `FileLog` 寫不進去的時候不會丟例外，會改寫到 `Trace`。
+
+## 背景工作
+
+`Supervisor` 照顧一件要一直執行的工作，例如維持連線或定時檢查。工作失敗了，等一下再試，越等越久。再試也沒用的話就停下來。
+
+```csharp
+using DeskKit.Core.Work;
+
+var options = new SupervisorOptions
+{
+    Classify = error => error switch
+    {
+        IOException => FailureKind.Retry, // 暫時的問題，等一下再試，不限次數
+        UnauthorizedAccessException => FailureKind.GiveUp, // 再試也沒用，停下來等人處理
+        _ => FailureKind.Crash, // 沒有想到的錯誤，連續 5 次就停下來
+    },
+};
+var supervisor = new Supervisor(ReadStatusAsync, options, TimeProvider.System);
+supervisor.StateChanged += state => Console.WriteLine($"{state.Condition} {state.Error?.Message}");
+supervisor.Start();
+
+Console.WriteLine("按 Enter 結束");
+Console.ReadLine();
+
+// 先等工作停下來，再收掉工作會用到的東西。最久等 StopTimeout，預設 10 秒
+await supervisor.DisposeAsync();
+
+// 每 5 秒讀一次 status.txt。檔案還沒有的話會丟 FileNotFoundException，是一種 IOException
+async Task ReadStatusAsync(IWorkSignal signal, CancellationToken stopping)
+{
+    while (true)
+    {
+        var status = await File.ReadAllTextAsync("status.txt", stopping);
+        signal.ReportRunning(); // 告訴 Supervisor 這次成功了，下次失敗從最短的等待開始
+        Console.WriteLine(status);
+        await Task.Delay(TimeSpan.FromSeconds(5), TimeProvider.System, stopping);
+    }
+}
+```
+
+`State` 和 `StateChanged` 會告訴你目前的狀況：
+
+| 狀態 | 意思 | 怎麼離開 |
+|---|---|---|
+| `Starting` | 開始了，工作還沒說成功 | 工作呼叫 `ReportRunning()`，或失敗 |
+| `Running` | 正常運作 | 工作失敗 |
+| `Waiting` | 失敗了，等一下會再試 | 時間到，或呼叫 `RetryNow()` 馬上試 |
+| `GaveUp` | 失敗了，再試也沒用 | 呼叫 `Start()` 重新開始 |
+| `Crashed` | 連續當掉太多次 | 呼叫 `Start()` 重新開始 |
+| `Stopped` | 還沒開始，或已經要求停止 | 呼叫 `Start()` |
+
+**工作要做到的事：**
+
+- 一直執行，直到收到的 `CancellationToken` 取消。自己提早結束算當掉。
+- 把 token 傳給每個會等的呼叫，例如網路、檔案和 `Task.Delay`。`Supervisor` 沒辦法強制結束不理會 token 的工作。
+- 開始正常運作時呼叫 `ReportRunning()`。不呼叫的話，每次失敗都會越等越久。
+
+**`StopAsync` 保證的事：**
+
+- 完成的時候，工作已經結束，或是等滿 `StopTimeout` 而被放棄。
+- 完成之後，不會再開始呼叫 `StateChanged` 的 handler。
+- 工作丟的例外不會從 `StopAsync` 丟出來。
+
+被放棄的工作可能還在背景跑，只是不再理會它回報的事。所以 token 一定要處理。
+
+**容易卡住的寫法：**
+
+- 不要在工作裡面 `await` 自己的 `StopAsync`，會等到時限。要從裡面停下來，就丟一個會判斷成 `GiveUp` 的例外。
+- `StateChanged` 在背景執行緒觸發。要更新畫面，用 `Dispatcher.UIThread.Post` 這種不等的方式。用會等的 `Invoke`，關閉程式時可能和畫面執行緒互等到時限。
+
+## 加密的檔案
+
+```csharp
+using System.Security.Cryptography;
+using System.Text;
+using DeskKit.Core.Secrets;
+using DeskKit.Core.Storage;
+
+var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "notes.bin");
+
+// 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+ISecretStore secrets = new MemorySecretStore();
+
+// 密碼庫裡沒有金鑰的話，會產生一把新的存進去
+var notes = new EncryptedFile(path, SecretKey.GetOrCreate(secrets, "notes-key"));
+try
+{
+    Console.WriteLine(notes.Read() is { } saved ? Encoding.UTF8.GetString(saved) : "還沒有存過");
+}
+catch (CryptographicException)
+{
+    // 以前的金鑰不見了，或檔案被改過，內容再也打不開。先改名留著，再重新開始
+    File.Move(path, path + ".broken", overwrite: true);
+    Console.WriteLine("以前的筆記打不開了");
+}
+
+notes.Write(Encoding.UTF8.GetBytes("今天的筆記"));
+```
+
+這個範例每次執行都會換一把金鑰，所以第二次會印出「以前的筆記打不開了」。真的程式也會遇到，因為使用者可以刪掉密碼庫裡的金鑰。金鑰不見就救不回來，所以只能拿來存可以重新取得的資料。
+
+`EncryptedFile` 用 AES-GCM，這種加密方式會同時檢查內容有沒有被改過。改掉一個 byte 就會丟例外，不會回傳錯的內容。
+
+## 插件
+
+插件是放在資料夾裡的 DLL，主程式執行時才載入。主程式和插件先約定一個介面，放在自己的專案，兩邊都參考：
+
+```csharp
+public interface IGreeter
+{
+    string Greet();
+}
+```
+
+主程式這樣載入：
+
+```csharp
+using Contract;
+using DeskKit.Core.Plugins;
+
+var plugins = new PluginLoader<IGreeter>().LoadAll(Path.Combine(AppContext.BaseDirectory, "plugins"));
+foreach (var (folder, greeter, error) in plugins)
+    Console.WriteLine(greeter is null ? error!.Message : $"{folder}：{greeter.Greet()}");
+```
+
+每個插件一個資料夾，主檔和資料夾同名：
+
+```text
+plugins/
+  Hello/
+    Hello.dll          裡面有一個實作 IGreeter 的公開類別，可以不帶參數建立
+    Hello.deps.json
+    OtherLibrary.dll   插件自己用的函式庫，兩個插件可以用不同版本
+```
+
+一個插件載入失敗不影響其他插件，原因在 `Error`，訊息可以直接給使用者看。
+
+**插件能做主程式能做的任何事，包含讀密碼和刪檔案。** `PluginLoader` 只分開函式庫的版本，擋不住惡意的插件。只能載入你確認過來源的插件。
+
+會載入失敗的情況：
+
+- **插件資料夾裡有連結。** 連結是指到別的位置的檔案或資料夾。OneDrive 這類雲端同步資料夾裡的檔案也可能算連結，所以插件不要放在那裡。
+- **完整路徑裡有系統用來分隔路徑的字元。** Windows 是 `;`，macOS 是 `:`。.NET 會把路徑切成兩段，找不到插件的函式庫。
+- **插件用到原生 DLL。** 也就是不是 .NET 寫的 DLL，目前不支援。這種插件可能載入成功，用到那個 DLL 時才丟例外。
+
+Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
+
+## 外面來的文字
+
+別人寄來的信、伺服器回傳的名稱，顯示之前先呼叫 `DisplayText.Clean(text, maxLength)`。這種文字可以夾看不見的字元騙人，例如讓 `photo[U+202E]gpj.exe` 看起來像 `photoexe.jpg`。`Clean` 會拿掉控制字元和改變文字方向的字元，把換行變成空白，並限制長度。
+
+只用在顯示。要存起來或拿去比對的值，不要經過 `Clean`。
+
+## 其他規定
+
+- 每個公開的類別都有寫能不能從多個執行緒使用，看 IDE 顯示的說明。
+- `Toast`、`IToastService` 和 `Appearance` 放在這裡，沒有畫面的程式碼才能要求跳通知和存外觀。實際做事的類別在 DeskKit.UI。
+- 還沒有在 macOS 上執行過。

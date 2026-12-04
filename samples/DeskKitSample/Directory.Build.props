@@ -1,0 +1,7 @@
+<Project>
+  <!--
+    故意是空的。MSBuild 找到這個檔就不會再往上找，所以範例用不到 repo 的設定，和別人的專案一樣。
+    旁邊沒有 Directory.Build.targets 也是故意的：範例會用到 repo 最上層的那一個，它讓 Avalonia 在編譯時不送匿名統計。
+    自己的專案也不想送的話，把那個檔複製到自己的專案。
+  -->
+</Project>

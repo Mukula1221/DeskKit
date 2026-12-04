@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:forms="using:DeskKit.UI.Forms"
+        x:Class="DeskKitSample.MainWindow"
+        x:ClassModifier="internal"
+        x:DataType="forms:FormModel"
+        Title="DeskKit 範例" Width="520" Height="760">
+
+  <!-- 視窗的 DataContext 是 FormModel，FormView 和儲存按鈕都用它 -->
+  <ScrollViewer>
+    <StackPanel Margin="24,20" Spacing="12">
+      <TextBlock Classes="heading" Text="磁碟剩餘空間" />
+      <TextBlock x:Name="Status" Text="還沒檢查。" TextWrapping="Wrap" />
+      <TextBlock x:Name="Notice" TextWrapping="Wrap" IsVisible="False" />
+      <forms:FormView />
+      <Button Classes="primary" Content="儲存設定" IsEnabled="{Binding HasChanges}" Click="OnSaveClick" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

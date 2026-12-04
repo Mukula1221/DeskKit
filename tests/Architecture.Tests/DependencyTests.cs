@@ -5,10 +5,10 @@ namespace Architecture.Tests;
 
 public class DependencyTests
 {
-    private sealed record Allowed(string[] Projects, string[] Packages);
+    internal sealed record Allowed(string[] Projects, string[] Packages);
 
     // 表裡列了還沒建立的專案是故意的：只檢查 src/ 底下真的存在的專案
-    private static readonly Dictionary<string, Allowed> Table = new()
+    internal static readonly Dictionary<string, Allowed> Table = new()
     {
         ["DeskKit.Forms"] = new([], []),
         ["DeskKit.Core"] = new([], []),
@@ -23,7 +23,7 @@ public class DependencyTests
 
     private static readonly Regex FixedVersion = new(@"^\d+(\.\d+){1,3}$", RegexOptions.Compiled);
 
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "DeskKit.slnx")))
@@ -34,10 +34,16 @@ public class DependencyTests
     private static IEnumerable<string> LibraryProjectFiles() =>
         Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories);
 
-    private static IEnumerable<string> ProductFiles(string folder) =>
+    // 別的測試同時在執行，會在自己的 bin 裡暫時放讀不到的資料夾和連結，碰到了要跳過，不能失敗
+    private static readonly EnumerationOptions AllFolders = new()
+    {
+        RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint,
+    };
+
+    internal static IEnumerable<string> ProductFiles(string folder) =>
         !Directory.Exists(Path.Combine(RepoRoot(), folder))
             ? []
-            : Directory.EnumerateFiles(Path.Combine(RepoRoot(), folder), "*", SearchOption.AllDirectories)
+            : Directory.EnumerateFiles(Path.Combine(RepoRoot(), folder), "*", AllFolders)
                 .Where(f => f.EndsWith(".cs") || f.EndsWith(".axaml") || f.EndsWith(".md"))
                 .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
                          && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
@@ -71,7 +77,7 @@ public class DependencyTests
 
     // 回傳版本寫得不固定的套件
     internal static IReadOnlyList<string> FindFloatingVersions(string propsXml) =>
-        XDocument.Parse(propsXml).Descendants("PackageVersion")
+        XDocument.Parse(propsXml).Descendants().Where(e => e.Name.LocalName is "PackageVersion" or "PackageReference")
             .Select(p => (Name: (string?)p.Attribute("Include") ?? "", Version: (string?)p.Attribute("Version") ?? ""))
             .Where(p => !FixedVersion.IsMatch(p.Version))
             .Select(p => $"{p.Name} 的版本 \"{p.Version}\" 不是固定版本")
@@ -159,6 +165,7 @@ public class DependencyTests
     {
         var files = new[] { "src", "tests", "samples" }
             .SelectMany(ProductFiles)
+            .Concat(Directory.GetFiles(RepoRoot(), "*.md"))
             .Where(f => Path.GetFileName(f) != nameof(DependencyTests) + ".cs")
             .ToList();
         Assert.NotEmpty(files);
@@ -176,12 +183,14 @@ public class DependencyTests
         Assert.True(hits.Count == 0, string.Join(Environment.NewLine, hits));
     }
 
-    [Fact]
-    public void Packages_HaveFixedVersions()
+    // 範例不用 repo 的 Directory.Packages.props，版本寫在自己的 csproj
+    [Theory]
+    [InlineData("Directory.Packages.props", "PackageVersion")]
+    [InlineData("samples/DeskKitSample/DeskKitSample.csproj", "PackageReference")]
+    public void Packages_HaveFixedVersions(string file, string element)
     {
-        var path = Path.Combine(RepoRoot(), "Directory.Packages.props");
-        var xml = File.ReadAllText(path);
-        Assert.NotEmpty(XDocument.Parse(xml).Descendants("PackageVersion"));
+        var xml = File.ReadAllText(Path.Combine(RepoRoot(), file));
+        Assert.NotEmpty(XDocument.Parse(xml).Descendants(element));
 
         var problems = FindFloatingVersions(xml);
 
@@ -199,5 +208,6 @@ public class DependencyTests
         var xml = $"""<Project><ItemGroup><PackageVersion Include="X" Version="{version}" /></ItemGroup></Project>""";
 
         Assert.Single(FindFloatingVersions(xml));
+        Assert.Single(FindFloatingVersions(xml.Replace("PackageVersion", "PackageReference")));
     }
 }

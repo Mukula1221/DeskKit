@@ -1,2 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>用一份欄位清單描述程式需要填哪些設定，並檢查填得對不對。沒有依賴其他套件。</Description>
+  </PropertyGroup>
 </Project>

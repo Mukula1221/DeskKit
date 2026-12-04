@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:forms="using:DeskKit.UI.Forms"
+        x:Class="MyApp.SettingsWindow"
+        x:ClassModifier="internal"
+        x:DataType="forms:FormModel"
+        Title="設定" Width="520" Height="600">
+
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="24,12">
+      <Button Classes="primary" Content="儲存" IsEnabled="{Binding HasChanges}" Click="OnSaveClick" />
+      <Button Classes="flat" Content="放棄修改" IsEnabled="{Binding HasChanges}" Click="OnDiscardClick" />
+    </StackPanel>
+    <ScrollViewer>
+      <forms:FormView Margin="24,20" />
+    </ScrollViewer>
+  </DockPanel>
+</Window>

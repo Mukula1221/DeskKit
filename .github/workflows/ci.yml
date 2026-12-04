@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  # fork 來的 PR 只有讀取權限，也拿不到 secret。不要改成 pull_request_target，那會讓別人的程式碼拿到寫入權限
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      # 一個系統失敗時，另一個也要跑完，才知道是不是只有一邊有問題
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 編譯
+        shell: bash
+        run: dotnet build DeskKit.slnx
+
+      # 用 pwsh：從 Git Bash 啟動的程式不受檔案權限限制，檢查權限的測試會略過
+      - name: 測試
+        shell: pwsh
+        run: dotnet test --solution DeskKit.slnx --no-build
+
+      - name: 打包
+        shell: bash
+        run: |
+          dotnet pack src/DeskKit.Forms -c Release -o artifacts/packages
+          dotnet pack src/DeskKit.Core -c Release -o artifacts/packages
+          dotnet pack src/DeskKit.Platform -c Release -o artifacts/packages
+          dotnet pack src/DeskKit.UI -c Release -o artifacts/packages
+
+      - name: 掃描套件
+        shell: bash
+        run: dotnet test --project tests/Architecture.Tests --no-build --explicit on --filter-method "*PackedPackages*"
+
+      # 範例不在 solution 裡，只安裝剛才打包的套件
+      - name: 編譯範例
+        shell: bash
+        run: dotnet build samples/DeskKitSample

@@ -1,0 +1,140 @@
+# 一起改 DeskKit
+
+改大的東西之前，先開 issue 講你要解決什麼問題。可能已經有人在做，或是不適合放進 DeskKit。
+
+安全漏洞不要開 issue，照 [SECURITY.md](SECURITY.md) 私下回報。
+
+## 什麼東西可以放進來
+
+問自己兩個問題，兩個都是「會」才放：
+
+1. **另一個完全不同的桌面程式，會不會想用？** 例如「斷線後重試」會，「某個聊天軟體的登入」不會。
+2. **現在就有真的程式會用到嗎？** 不加「以後可能會用到」的選項。
+
+程式、文件和測試都不要提到使用 DeskKit 的產品，或產品串接的系統。
+
+## 依賴規則
+
+| 套件 | 可以用的專案 | 可以用的套件 |
+|---|---|---|
+| `DeskKit.Forms` | 無 | 無 |
+| `DeskKit.Core` | 無 | 無 |
+| `DeskKit.Platform` | `DeskKit.Core` | `Microsoft.Win32.SystemEvents` |
+| `DeskKit.UI` | `DeskKit.Core`、`DeskKit.Forms` | Avalonia、`CommunityToolkit.Mvvm` |
+
+- 超出這張表，`Architecture.Tests` 會失敗。真的需要新的套件，先開 issue 討論。
+- 套件版本寫在 `Directory.Packages.props`，只能用固定的版本，不能寫 `1.*`。
+- 只從 nuget.org 下載。任何一個套件有已知漏洞，編譯就會失敗。
+- 升級 Avalonia 之後測試失敗，訊息提到 `AvaloniaStats` 的話，是它送統計的步驟改名了。照訊息改 `Directory.Build.targets`。
+
+## 編譯和測試
+
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。
+
+```bash
+dotnet build DeskKit.slnx
+dotnet test --solution DeskKit.slnx
+```
+
+只跑一部分：
+
+```bash
+dotnet test --project tests/DeskKit.Core.Tests
+dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
+```
+
+| 測試專案 | 檢查什麼 |
+|---|---|
+| `Architecture.Tests` | 依賴規則、文件的範例、打包好的套件 |
+| `DeskKit.Forms.Tests` | 欄位和檢查規則 |
+| `DeskKit.Core.Tests` | 存檔、log、背景工作、插件 |
+| `DeskKit.Platform.Tests` | Windows 的功能，會用到真正的認證管理員和 registry |
+| `DeskKit.UI.Tests` | 畫面，不會真的打開視窗 |
+
+`tests/TestPlugins` 是測試用的假插件，不是測試。
+
+**有些測試會略過，這是正常的：**
+
+- 檢查其他作業系統的測試。
+- 檢查檔案連結的測試，在 Windows 上需要打開「開發人員模式」，或用系統管理員執行。CI 上不會略過，沒有權限就算失敗。
+- 檢查資料夾權限的測試，從 Git Bash 執行會略過。改用 PowerShell 就會執行。
+- `PackedPackages_AreReadyToPublish`，打包之後才要執行，看下面的發布步驟。
+
+測試要動到 registry、認證管理員或有名稱的系統物件時，用隨機的名稱，而且失敗時也要清乾淨。
+
+`DeskKit.UI.Tests` 會把畫面存成圖，放在 `artifacts/looks`。改了畫面要打開來看，有些問題測試看不出來。
+
+## 寫程式的規則
+
+- 公開的類別和方法都要有 XML 註解：做什麼、什麼時候丟例外、能不能從多個執行緒呼叫。寫給沒看過原始碼的人。
+- 其他註解只寫「為什麼」，不要重複程式碼在做什麼。
+- 時間一律透過 `TimeProvider`，測試才能自己控制時間。
+- 密碼不能出現在 `ToString()`、例外訊息和 log。
+- 呼叫 Windows 的函式要加 `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`。
+- 警告會讓編譯失敗，不要關掉警告，改掉原因。
+
+## 發現 bug 的時候，先寫測試
+
+順序很重要。先改程式再補測試的話，不知道測試到底有沒有用。
+
+1. **找出最短的重現步驟。** 拿掉一個條件，bug 還在，就代表不需要那個條件。
+2. **寫一個測試做同樣的事。** 放在負責那項功能的測試專案。名稱寫「什麼情況」加上「應該怎樣」。
+3. **執行，確認會失敗，而且失敗的原因就是這個 bug。** 如果是因為別的原因失敗，測試還沒寫對。
+4. **改程式，讓測試通過。**
+5. **把剛才的修改還原，確認測試又會失敗，再改回來。**
+6. 跑全部的測試。
+
+真的例子：使用者用滾輪捲動設定畫面，滑鼠剛好經過下拉選單，選項就被改掉了。測試叫 `MouseWheel_ScrollsTheForm_AndDoesNotChangeTheChoice`，把滑鼠放在選單上轉動滾輪，再檢查兩件事：選項沒有變，畫面有捲動。修正之前，測試的失敗訊息是選項從 1 變成 2。
+
+不是每次都會發生的 bug，不要靠「多等一下」測試。用假的 `TimeProvider`，或讓測試自己決定兩件事的先後。
+
+## 文件裡的程式碼
+
+README 的 C# 和 XAML 都要編譯過，`Architecture.Tests` 的 `ReadmeTests` 會檢查。
+
+1. 先改真正的程式碼：測試專案的 `ReadmeExamples` 資料夾，或 `samples/DeskKitSample`。
+2. 再抄進 README。縮排和空白行可以不一樣，其他要一模一樣。
+3. 區塊的語言只能寫 `csharp`、`xml`、`bash` 或 `text`。
+
+文件用繁體中文。先講結論，句子短一點。技術名詞保留英文，不常見的第一次出現時解釋一下。
+
+## commit 和 PR
+
+- 從 `main` 開新的分支。一個 PR 只做一件事。
+- commit 訊息的開頭寫種類，後面寫使用的人會看到什麼改變：
+
+  ```text
+  feat: DeskKit.Core 加入背景工作的重試與停止
+  fix: 必填的多選一個都沒選時，檢查會找到
+  ```
+
+- 種類有 `feat` 新功能、`fix` 修 bug、`docs` 文件、`test` 測試、`chore` 其他。
+- 使用的人會受影響的改動，同時寫進 [CHANGELOG.md](CHANGELOG.md)。
+- 不要 commit 密碼、真實的帳號、公司內部的網址，也不要產生 NuGet 的 lock file。
+
+## 版本
+
+- 四個套件用同一個版本號，寫在 `src/Directory.Build.props`。
+- 1.0 之前，次版本號增加（0.1 到 0.2）代表可能有不相容的改動。只修 bug 就增加最後一個數字。
+- 拿掉或改變公開的方法、改變存檔的格式，都算不相容。
+
+## 發布前的檢查
+
+1. 改版本號，包含 `samples/DeskKitSample/DeskKitSample.csproj` 裡 DeskKit 的版本。
+2. 刪掉 `artifacts/packages`，才不會混到舊的套件。
+3. 打包四個套件，指令在 [README.md](README.md#用自己打包的套件)。
+4. 掃描打包好的套件：
+
+   ```bash
+   dotnet test --project tests/Architecture.Tests --explicit on --filter-method "*PackedPackages*"
+   ```
+
+   會檢查每個檔案裡有沒有你的帳號名稱、家目錄和 repo 的路徑，也會檢查授權、README、用途、repo 網址和依賴。帳號剛好是常見的英文字時會誤報，看訊息列出的檔案再判斷。
+
+5. 編譯並執行範例，確認套件真的能用：
+
+   ```bash
+   dotnet run --project samples/DeskKitSample
+   ```
+
+CI 每次都會做第 3 步到第 5 步，只是不會執行範例的視窗。

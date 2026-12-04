@@ -109,7 +109,10 @@ internal sealed class PluginSandbox
         LinkFolder(folder, target);
     }
 
-    /// <summary>把檔案換成連結，指到搬去 <paramref name="target"/> 的原檔。沒有建立檔案連結的權限時，略過這個測試。</summary>
+    /// <summary>
+    /// 把檔案換成連結，指到搬去 <paramref name="target"/> 的原檔。沒有建立檔案連結的權限時，略過這個測試。
+    /// CI 上不會略過，會讓測試失敗，不然這項安全規則可能從來沒有檢查過。
+    /// </summary>
     public static void ReplaceWithLink(string file, string target)
     {
         File.Move(file, target);
@@ -117,7 +120,7 @@ internal sealed class PluginSandbox
         {
             File.CreateSymbolicLink(file, target);
         }
-        catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xFFFF) == 1314)
+        catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xFFFF) == 1314 && Environment.GetEnvironmentVariable("CI") is null)
         {
             Assert.Skip("這台 Windows 的帳號沒有建立檔案連結的權限（要開啟開發人員模式或用系統管理員執行）。");
         }
