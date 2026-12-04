@@ -133,6 +133,13 @@ public sealed class PluginLoaderTests
     }
 
     [Fact]
+    public void SharedAssembliesThatAreNull_AreRefused()
+    {
+        Assert.Throws<ArgumentNullException>("sharedAssemblies", () => new PluginLoader<IGreeter>(null!));
+        Assert.Throws<ArgumentException>("sharedAssemblies", () => new PluginLoader<IGreeter>(typeof(Helper.Phrase).Assembly, null!));
+    }
+
+    [Fact]
     public void BrokenFile_DoesNotStopTheOthers()
     {
         _box.Install("Greeter");
@@ -581,6 +588,22 @@ public sealed class PluginLoaderTests
 
         if (OperatingSystem.IsWindows()) Assert.Equal("Greeter + Helper 1", Greet(result));
         else AssertReported(result, "Greeter", $"不能有「{Path.PathSeparator}」");
+    }
+
+    // 連結的算法由 RealPathTests 檢查，這裡確認真的連結也一樣
+    [Fact]
+    public void LinkWhoseTargetGoesUpAcrossAnotherLink_Works()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows 不會先把路徑上的連結換成真正的位置");
+        var versions = Path.Combine(_box.Path, "app", "versions");
+        PluginSandbox.InstallTo(Path.Combine(versions, "common"), "Greeter");
+        Directory.CreateDirectory(Path.Combine(versions, "1"));
+        Directory.CreateSymbolicLink(Path.Combine(versions, "1", "plugins"), "../common");
+        Directory.CreateSymbolicLink(Path.Combine(_box.Path, "app", "current"), "versions/1");
+        var link = Path.Combine(_box.Path, "link");
+        Directory.CreateSymbolicLink(link, "app/current/plugins");
+
+        Assert.Equal("Greeter + Helper 1", Greet(Assert.Single(new PluginLoader<IGreeter>().LoadAll(link))));
     }
 
     [Theory]

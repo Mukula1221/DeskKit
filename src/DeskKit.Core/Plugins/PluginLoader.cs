@@ -5,6 +5,7 @@ using System.Runtime.Loader;
 namespace DeskKit.Core.Plugins;
 
 /// <summary>一個插件資料夾的載入結果。<paramref name="Plugin"/> 和 <paramref name="Error"/> 剛好有一個不是 null。</summary>
+/// <remarks><c>ToString()</c> 會呼叫插件物件或例外自己的 <c>ToString()</c>，也就是執行插件的程式碼，可能很慢或丟例外。</remarks>
 /// <typeparam name="T">主程式和插件之間的約定。</typeparam>
 /// <param name="FolderName">插件資料夾的名稱，不含路徑。</param>
 /// <param name="Plugin">建立好的插件。載入失敗時是 null。</param>
@@ -45,13 +46,10 @@ public sealed record LoadedPlugin<T>(string FolderName, T? Plugin, Exception? Er
 /// 約定用到別的組件裡的型別時，那些組件也要列出來，不然插件和主程式各有一份，型別會對不起來。
 /// </param>
 /// <exception cref="ArgumentNullException"><paramref name="sharedAssemblies"/> 是 null。</exception>
-/// <exception cref="ArgumentException">要共用的組件裡，有兩個不同的組件同名。</exception>
+/// <exception cref="ArgumentException">要共用的組件裡有 null，或有兩個不同的組件同名。</exception>
 public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T : class
 {
-    private readonly Dictionary<string, Assembly> _shared = sharedAssemblies
-        .Append(typeof(T).Assembly)
-        .Distinct()
-        .ToDictionary(a => a.GetName().Name!, StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Assembly> _shared = ByName(sharedAssemblies);
 
     /// <summary>載入資料夾裡的所有插件，並各建立一個物件。一個插件失敗不影響其他插件，原因在那個插件的 <see cref="LoadedPlugin{T}.Error"/>。</summary>
     /// <remarks>
@@ -90,6 +88,14 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         }
 
         return folders.OrderBy(Path.GetFileName, StringComparer.Ordinal).Select(Load).ToList();
+    }
+
+    private static Dictionary<string, Assembly> ByName(Assembly[] sharedAssemblies)
+    {
+        ArgumentNullException.ThrowIfNull(sharedAssemblies);
+        if (sharedAssemblies.Contains(null)) throw new ArgumentException("要共用的組件裡有 null。", nameof(sharedAssemblies));
+
+        return sharedAssemblies.Append(typeof(T).Assembly).Distinct().ToDictionary(a => a.GetName().Name!, StringComparer.OrdinalIgnoreCase);
     }
 
     private LoadedPlugin<T> Load(string folder)
@@ -154,19 +160,8 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         return text;
     }
 
-    // 例外可能是插件自己的型別，讀 Message 就是在執行插件的程式碼。在這裡丟例外的話，其他插件的結果就全部沒了
-    private static string MessageOf(Exception ex)
-    {
-        var type = ex.GetType().ToString();
-        try
-        {
-            return ex.Message?.Trim() is { Length: > 0 } message ? message : type;
-        }
-        catch (Exception)
-        {
-            return type;
-        }
-    }
+    // 在這裡丟例外的話，其他插件的結果就全部沒了
+    private static string MessageOf(Exception ex) => ForeignException.TryRead(ex, e => e.Message)?.Trim() ?? ex.GetType().ToString();
 }
 
 // 每個插件一個，同名的函式庫才能各用各的版本
@@ -207,12 +202,8 @@ file sealed class PluginLoadContext(string folder, string mainFile, IReadOnlyDic
     }
 
     // 解析器看到的路徑。Windows 照原本的寫法，其他系統會把路徑上的連結都換成真正的位置
-    public static string PathForResolver(string path)
-    {
-        if (OperatingSystem.IsWindows() || Path.GetDirectoryName(path) is not { } parent) return path;
-        var here = Path.Join(PathForResolver(parent), Path.GetFileName(path));
-        return Directory.ResolveLinkTarget(here, returnFinalTarget: true) is { } target ? PathForResolver(target.FullName) : here;
-    }
+    public static string PathForResolver(string path) =>
+        OperatingSystem.IsWindows() ? path : RealPath.Of(path, part => new FileInfo(part).LinkTarget);
 
     public static string LinkProblem(string link) => $"「{link}」是連結（reparse point），內容可能在別的地方。請換成真正的檔案或資料夾。";
 

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -11,6 +12,8 @@ namespace DeskKit.Core.Text;
 public static class DisplayText
 {
     private const char Ellipsis = '…';
+    private const int MaxMarks = 4;
+    private const int BlackFlag = 0x1F3F4;
 
     /// <summary>
     /// 把文字變成一行，拿掉看不見的危險字元，太長就截斷。
@@ -18,13 +21,22 @@ public static class DisplayText
     /// <remarks>
     /// <list type="bullet">
     /// <item>控制字元和改變文字方向的字元會拿掉。</item>
-    /// <item>換行和 tab 變成一個空白，CR LF 算一個換行。</item>
+    /// <item>看不見的字元會拿掉，例如寬度是 0 的空白（U+200B）、soft hyphen（U+00AD）、韓文的填充字元（U+3164）和 BOM。
+    /// tag 字元只留下組成旗子的，例如英格蘭的旗子。</item>
+    /// <item>換行、tab 和點字的空白（U+2800）變成一個空白。</item>
+    /// <item>兩個以上的空白連在一起，變成一個一般的空白，不然可以用一長串空白把後面的字推到看不見的地方。
+    /// 全形空白和不換行空白也算。只有一個的時候維持原樣。</item>
+    /// <item>開頭和結尾的空白會拿掉。</item>
+    /// <item>一個字最多留 4 個組合符號，多的拿掉，不然可以疊到蓋住別行的字。</item>
+    /// <item>組成 emoji 和一些語言需要的字元會留下：ZWJ（U+200D）、ZWNJ（U+200C）和 variation selector。
+    /// 開頭和空白後面的例外，前面沒有字可以接，所以會拿掉。</item>
     /// <item>壞掉的字元（只有一半的 surrogate）變成 U+FFFD。</item>
     /// <item>截斷時結尾加上 …，不會把 emoji 或組合字元切成一半。</item>
     /// </list>
+    /// 整段都是空白和會拿掉的字元時，結果是空字串，所以要準備好沒有文字可以顯示的情況。
     /// 不處理 HTML、XML 或 Markdown 的標籤，那是顯示的地方要做的事。
     /// </remarks>
-    /// <param name="text">外面來的文字。很長也沒關係，只會處理需要的部分。</param>
+    /// <param name="text">外面來的文字。很長也沒關係，最多從頭看過一次，只留下需要的部分。</param>
     /// <param name="maxLength">結果最多幾個 UTF-16 單位（和 <see cref="string.Length"/> 的算法一樣），包含結尾的 …。</param>
     /// <returns>整理好的文字，長度一定不超過 <paramref name="maxLength"/>。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> 是 null。</exception>
@@ -35,24 +47,52 @@ public static class DisplayText
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, 1);
 
         var cleaned = new StringBuilder();
-        var previous = default(Rune);
-        foreach (var rune in text.EnumerateRunes())
+        var marks = 0;
+
+        // 看到空白先記著，後面還有字才放進去，結尾的空白就不會留下
+        char? space = null;
+
+        // 超過一個單位就夠了：放得下的最後一個字，後面有沒有接著組合字元也看得出來
+        for (var at = 0; at < text.Length && cleaned.Length <= maxLength;)
         {
-            if (IsLineBreakOrTab(rune.Value))
+            var isBroken = Rune.DecodeFromUtf16(text.AsSpan(at), out var rune, out var length) != OperationStatus.Done;
+            var part = isBroken ? "�" : text.AsSpan(at, length);
+            at += length;
+
+            if (IsSpace(rune.Value))
             {
-                if (rune.Value != '\n' || previous.Value != '\r')
-                    cleaned.Append(' ');
-            }
-            else if (!Rune.IsControl(rune) && !ChangesDirection(rune.Value))
-            {
-                cleaned.Append(rune);
+                space = space is null && !BecomesNormalSpace(rune.Value) ? (char)rune.Value : ' ';
+                marks = 0;
+                continue;
             }
 
-            previous = rune;
+            if (Rune.IsControl(rune) || ChangesDirection(rune.Value) || IsInvisible(rune.Value))
+                continue;
 
-            // 超過一個單位就夠了：放得下的最後一個字，後面有沒有接著組合字元也看得出來
-            if (cleaned.Length > maxLength)
-                break;
+            if (AppliesToThePreviousCharacter(rune.Value) && (space is not null || cleaned.Length == 0))
+                continue;
+
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
+            {
+                if (++marks > MaxMarks)
+                    continue;
+            }
+            else if (!IsJoiner(rune.Value))
+            {
+                marks = 0;
+            }
+
+            if (rune.Value == BlackFlag)
+            {
+                var tags = LengthOfFlagTags(text.AsSpan(at));
+                part = text.AsSpan(at - length, length + tags);
+                at += tags;
+            }
+
+            if (space is { } waiting && cleaned.Length > 0)
+                cleaned.Append(waiting);
+            space = null;
+            cleaned.Append(part);
         }
 
         return cleaned.Length <= maxLength ? cleaned.ToString() : Shorten(cleaned.ToString(), maxLength);
@@ -66,8 +106,44 @@ public static class DisplayText
         return string.Concat(text.AsSpan(0, kept), [Ellipsis]);
     }
 
-    private static bool IsLineBreakOrTab(int value) => value is (>= '\t' and <= '\r') or 0x85 or 0x2028 or 0x2029;
-
-    private static bool ChangesDirection(int value) =>
+    internal static bool ChangesDirection(int value) =>
         value is 0x061C or 0x200E or 0x200F or (>= 0x202A and <= 0x202E) or (>= 0x2066 and <= 0x2069);
+
+    private static bool IsSpace(int value) =>
+        BecomesNormalSpace(value) || value is ' ' or 0xA0 or 0x1680 or (>= 0x2000 and <= 0x200A) or 0x202F or 0x205F or 0x3000;
+
+    // 換行和 tab，以及看起來是空白的點字
+    private static bool BecomesNormalSpace(int value) => value is (>= '\t' and <= '\r') or 0x85 or 0x2028 or 0x2029 or 0x2800;
+
+    private static bool IsInvisible(int value) => value is
+        0xAD or 0x034F or 0x115F or 0x1160 or 0x180E or 0x200B or (>= 0x2060 and <= 0x2064) or (>= 0x206A and <= 0x206F) or 0x3164
+        or 0xFEFF or 0xFFA0 or (>= 0xFFF9 and <= 0xFFFB) or (>= 0x1D173 and <= 0x1D17A) or (>= 0xE0000 and <= 0xE007F);
+
+    // ZWNJ 和 ZWJ
+    private static bool IsJoiner(int value) => value is 0x200C or 0x200D;
+
+    // 自己看不見，只改變前面那個字的樣子。放在空白之間的話，連續的空白就合不起來了
+    private static bool AppliesToThePreviousCharacter(int value) =>
+        IsJoiner(value) || value is (>= 0x180B and <= 0x180D) or 0x180F or (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF);
+
+    /// <summary>
+    /// 有些地區的旗子是 🏴 接上看不見的地區代碼和結束標記，例如英格蘭是 <c>gbeng</c>。回傳這一段的長度，不是完整的旗子就是 0。
+    /// 代碼是 2 到 3 個字的國家加上 1 到 4 個字的地區。不限制的話，後面可以藏一整段看不見的文字。
+    /// </summary>
+    private static int LengthOfFlagTags(ReadOnlySpan<char> text)
+    {
+        const int cancel = 0xE007F;
+        for (var count = 0; count <= 7; count++)
+        {
+            // 每個 tag 字元都是兩個 char
+            if (Rune.DecodeFromUtf16(text[(count * 2)..], out var tag, out _) != OperationStatus.Done)
+                return 0;
+            if (tag.Value == cancel)
+                return count >= 3 ? (count + 1) * 2 : 0;
+            if (tag.Value is not ((>= 0xE0030 and <= 0xE0039) or (>= 0xE0061 and <= 0xE007A)))
+                return 0;
+        }
+
+        return 0;
+    }
 }

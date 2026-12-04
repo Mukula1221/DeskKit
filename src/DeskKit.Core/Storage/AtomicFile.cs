@@ -6,9 +6,9 @@ namespace DeskKit.Core.Storage;
 /// <summary>把內容寫進檔案，寫到一半當機或斷電時，舊檔案不會壞掉。</summary>
 public static class AtomicFile
 {
-    // 同一個程序裡同時換同一個檔案，Windows 會有一方因為檔案被占用而失敗，所以每個路徑排隊寫
     internal const int MoveAttempts = 5;
 
+    // 同一個程序裡同時換同一個檔案，Windows 會有一方因為檔案被占用而失敗，所以每個路徑排隊寫
     private static readonly ConcurrentDictionary<string, object> Gates = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -16,6 +16,17 @@ public static class AtomicFile
     /// 檔案原本的內容整份被取代，不會有殘留。資料夾不存在就建立。
     /// 可以從多個執行緒呼叫，同一個路徑會依序寫入。
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 別的程式正開著原本的檔案時，會再試幾次，最多等大約 0.2 秒才丟例外。等的時候會擋住呼叫的執行緒。
+    /// </para>
+    /// <para>
+    /// 檔案是整個換掉的，所以在舊檔案上設定的權限會不見。要限制誰能讀寫，就設定在資料夾上。
+    /// </para>
+    /// <para>
+    /// 寫到一半當機或斷電的話，資料夾裡可能留下一個暫存檔，名稱是點開頭、<c>.tmp</c> 結尾，例如 <c>.settings.json.3f9a….tmp</c>。不會自動清掉，可以刪除。
+    /// </para>
+    /// </remarks>
     /// <param name="path">要寫入的檔案路徑。</param>
     /// <param name="content">新的內容。</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> 是空字串。</exception>

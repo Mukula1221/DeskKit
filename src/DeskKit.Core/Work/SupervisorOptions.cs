@@ -9,7 +9,10 @@ public enum FailureKind
     /// <summary>再試也沒用，例如密碼錯誤。停下來等人處理。</summary>
     GiveUp,
 
-    /// <summary>沒有預期的錯誤。等一下再試，連續太多次就停下來。</summary>
+    /// <summary>
+    /// 沒有預期的錯誤。等一下再試，次數到 <see cref="SupervisorOptions.MaxCrashes"/> 就停下來。
+    /// 次數要正常執行滿 <see cref="SupervisorOptions.HealthyAfter"/> 才歸零。
+    /// </summary>
     Crash,
 }
 
@@ -40,7 +43,10 @@ public sealed record SupervisorOptions
         TimeSpan.FromSeconds(300),
     ];
 
-    /// <summary>連續當掉幾次就停下來，變成 <see cref="WorkCondition.Crashed"/>。至少是 1，預設是 5。</summary>
+    /// <summary>
+    /// 當掉幾次就停下來，變成 <see cref="WorkCondition.Crashed"/>。至少是 1，預設是 5。
+    /// 中間成功過也會繼續算，在 <see cref="WorkCondition.Running"/> 待滿 <see cref="HealthyAfter"/> 才歸零。
+    /// </summary>
     public int MaxCrashes { get; init; } = 5;
 
     /// <summary>

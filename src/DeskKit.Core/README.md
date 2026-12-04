@@ -44,9 +44,15 @@ sealed record Settings(string Name, int Starts);
 
 - `JsonStore` 用 `AtomicFile` 存檔：先寫到旁邊的暫存檔，確定寫進磁碟，再換掉原本的檔案。當機或斷電之後，讀到的是完整的舊內容或新內容。
 - 設定檔壞掉時，`JsonStore` 把檔案改名成 `settings.broken.json` 留著，用預設值繼續。只留最近一次壞掉的。記得告訴使用者，不然他只會看到設定不見了。
-- 新版程式多了欄位，舊的設定檔照樣讀得進來，缺的欄位用預設值。
+- 新版程式多了欄位，舊的設定檔照樣讀得進來，缺的欄位用預設值。**清單和字典裡面的物件例外**，看下面。
 - 密碼不要放進設定檔，用下面的 `ISecretStore`。
-- `FileLog` 每天一個檔案，預設留下今天和前 7 天的。內容裡的換行會變成 `⏎`，所以別人不能靠換行假造另一筆紀錄。
+
+`FileLog` 每天一個檔案，預設留下今天和前 7 天的：
+
+- 內容裡的換行會變成 `⏎`，其他控制字元會變成 `\u001B` 這種看得見的寫法。所以別人不能假造另一筆紀錄，也不能在你用終端機看 log 的時候把別的紀錄藏起來。
+- 一筆最多 16,000 個字，後面的不寫，結尾會寫出少了幾個字。
+- 一天的檔案到 20 MB 就寫最後一行說明，當天不再寫，明天的檔案再繼續。
+- 一個資料夾只用一個 `FileLog`。
 
 **`FileLog` 寫不進去的時候不會丟例外**，會改寫到 `Trace`。**`JsonStore` 會丟例外，要自己接住：**
 
@@ -54,10 +60,34 @@ sealed record Settings(string Name, int Starts);
 |---|---|---|
 | 建立的時候讀不到檔案，或壞掉的檔案改不了名 | `IOException` 或 `UnauthorizedAccessException` | 檔案沒有變 |
 | `Update` 的時候寫不進去 | `IOException` 或 `UnauthorizedAccessException` | 檔案和 `Current` 都沒有變 |
+| `Update` 的新值不能存成 JSON，例如不能是 null 的欄位是 null | `JsonException` 或 `NotSupportedException` | 檔案和 `Current` 都沒有變 |
+| `Changed` 的 handler 丟例外 | 那個例外。有兩個以上就是 `AggregateException` | **設定已經存好了**，其他 handler 也都呼叫過 |
 
-最常見的原因是別的程式正開著設定檔。建立的時候丟例外的話，告訴使用者原因，不要改用預設值繼續執行，不然下次存檔會蓋掉他原本的設定。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)有示範。
+前兩列最常見的原因是別的程式正開著設定檔。建立的時候丟例外的話，告訴使用者原因，不要改用預設值繼續執行，不然下次存檔會蓋掉他原本的設定。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)有示範。
 
 其他例外代表程式要改，例如設定的型別沒辦法從 JSON 讀回來。
+
+### 替清單裡的項目加欄位
+
+清單和字典裡面的物件，`JsonStore` 沒有預設值可以補。之後加欄位的時候，要在建構子的參數寫預設值，或讓欄位可以是 null：
+
+```csharp
+using DeskKit.Core.Storage;
+
+// 舊版程式存的檔案，清單裡的項目還沒有 Sound
+var file = Path.Combine(Path.GetTempPath(), "deskkit-channels.json");
+File.WriteAllText(file, """{ "Channels": [{ "Id": "general" }] }""");
+
+var channels = new JsonStore<ChannelSettings>(file, new ChannelSettings([])).Current.Channels;
+Console.WriteLine($"{channels[0].Id} 的音效是 {channels[0].Sound}"); // general 的音效是 ding
+
+sealed record ChannelSettings(IReadOnlyList<Channel> Channels);
+
+// Sound 是後來才加的，所以要有預設值
+sealed record Channel(string Id, string Sound = "ding");
+```
+
+忘了寫的話，舊的設定檔還是讀得進來，但是 `Sound` 是 null，之後每次 `Update` 都丟 `JsonException`。所以加欄位的時候，拿一份舊的設定檔測試讀取和存檔。
 
 ## 背景工作
 
@@ -151,7 +181,7 @@ var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Loca
 ISecretStore secrets = new MemorySecretStore();
 
 // 密碼庫裡沒有金鑰的話，會產生一把新的存進去
-var notes = new EncryptedFile(path, SecretKey.GetOrCreate(secrets, "notes-key"));
+var notes = new EncryptedFile(path, "notes", SecretKey.GetOrCreate(secrets, "notes-key"));
 try
 {
     Console.WriteLine(notes.Read() is { } saved ? Encoding.UTF8.GetString(saved) : "還沒有存過");
@@ -170,7 +200,14 @@ notes.Write(Encoding.UTF8.GetBytes("今天的筆記"));
 
 `EncryptedFile` 用 AES-GCM，這種加密方式會同時檢查內容有沒有被改過。改掉一個 byte 就會丟例外，不會回傳錯的內容。
 
-密碼庫裡有金鑰但格式不對時，`SecretKey.GetOrCreate` 會丟 `CryptographicException`，不會自動換一把新的。
+第二個參數是用途，自己取一個短名稱，說明這個檔案放什麼、是誰的，例如 `notes`。每個檔案用不一樣的。這樣有人把兩個檔案對調，讀的時候就會丟例外。用途決定之後不能改，不然舊檔案打不開。
+
+**擋不住有人把檔案換回以前的版本。** 以前的版本也是真的，所以讀得出來。
+
+`SecretKey.GetOrCreate` 在兩種情況會丟 `CryptographicException`：
+
+- 密碼庫裡有金鑰，但是格式不對。不會自動換一把新的。
+- 產生了新的金鑰，但是沒有真的存進密碼庫。再呼叫一次就好。
 
 ## 插件
 
@@ -229,7 +266,7 @@ plugins/
 dotnet publish Hello -c Release -o 主程式的資料夾/plugins/Hello
 ```
 
-class library 編譯的時候，不會把 NuGet 套件的 DLL 複製到輸出資料夾，`publish` 才會全部放在一起。少了 DLL 的插件，`LoadAll` 看不出來，會當作載入成功，第一次用到那個 DLL 才丟 `FileNotFoundException`。所以範例呼叫插件的時候也要接住例外。
+class library 編譯的時候，不會把 NuGet 套件的 DLL 複製到輸出資料夾，`publish` 才會全部放在一起。少了 DLL 的插件，`LoadAll` 不一定看得出來，可能會當作載入成功，第一次用到那個 DLL 才丟 `FileNotFoundException`。所以範例呼叫插件的時候也要接住例外。
 
 一個插件載入失敗不影響其他插件，原因在 `Error`。訊息是寫給人看的，後半段可能是插件自己的文字，所以放到畫面上之前先經過 `DisplayText.Clean`。
 
@@ -245,7 +282,16 @@ Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
 
 ## 外面來的文字
 
-別人寄來的信、伺服器回傳的名稱，顯示之前先呼叫 `DisplayText.Clean(text, maxLength)`。這種文字可以夾看不見的字元騙人，例如讓 `photo[U+202E]gpj.exe` 看起來像 `photoexe.jpg`。`Clean` 會拿掉控制字元和改變文字方向的字元，把換行變成空白，並限制長度。
+別人寄來的信、伺服器回傳的名稱，顯示之前先呼叫 `DisplayText.Clean(text, maxLength)`。這種文字可以夾看不見的字元騙人，例如讓 `photo[U+202E]gpj.exe` 看起來像 `photoexe.jpg`，或是用一長串空白把真正的副檔名推到看不見的地方。
+
+`Clean` 會做這些事：
+
+- 拿掉控制字元、改變文字方向的字元，以及看不見的字元。組成 emoji 需要的會留下。
+- 換行變成空白，連在一起的空白變成一個，開頭和結尾的空白拿掉。
+- 一個字最多留 4 個組合符號。
+- 太長就截斷，結尾加上 `…`。
+
+**結果可能是空字串**，例如別人寄來的標題全部是看不見的字元。要準備好這時候顯示什麼，例如「（沒有標題）」。
 
 只用在顯示。要存起來或拿去比對的值，不要經過 `Clean`。
 

@@ -8,6 +8,9 @@ public sealed class DisplayTextTests
 {
     private const string Family = "👩‍👩‍👧";
 
+    // 🏴 後面接看不見的 gbeng 和結束標記
+    private const string England = "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F";
+
     [Fact]
     public void Clean_RemovesControlAndDirectionCharacters() =>
         Assert.Equal("agpj.exe", DisplayText.Clean("a\u202Egpj.exe\u0007", 100));
@@ -25,8 +28,8 @@ public sealed class DisplayTextTests
     [InlineData("a\rb", "a b")]
     [InlineData("a\nb", "a b")]
     [InlineData("a\r\nb", "a b")]
-    [InlineData("a\n\rb", "a  b")]
-    [InlineData("a\r\n\r\nb", "a  b")]
+    [InlineData("a\n\rb", "a b")]
+    [InlineData("a\r\n\r\nb", "a b")]
     [InlineData("a\u000Bb", "a b")]
     [InlineData("a\u000Cb", "a b")]
     [InlineData("a\u0085b", "a b")]
@@ -35,6 +38,110 @@ public sealed class DisplayTextTests
     [InlineData("a\tb", "a b")]
     public void Clean_TurnsLineBreaksAndTabsIntoSpaces(string text, string expected) =>
         Assert.Equal(expected, DisplayText.Clean(text, 100));
+
+    [Fact]
+    public void Clean_RemovesInvisibleCharacters()
+    {
+        int[] invisible =
+        [
+            0x00AD, 0x034F, 0x115F, 0x1160, 0x180E, 0x200B, .. Range(0x2060, 0x2064), .. Range(0x206A, 0x206F), 0x3164, 0xFEFF, 0xFFA0,
+            .. Range(0xFFF9, 0xFFFB), .. Range(0x1D173, 0x1D17A), .. Range(0xE0000, 0xE007F),
+        ];
+
+        Assert.All(invisible, c =>
+        {
+            Assert.Equal("ab", DisplayText.Clean($"a{Text(c)}b", 100));
+            Assert.Equal("a b", DisplayText.Clean($"a {Text(c)} b", 100)); // 拿掉之後，兩邊的空白就連在一起了
+            Assert.Equal("", DisplayText.Clean($" {Text(c)}{Text(c)} ", 100));
+        });
+    }
+
+    [Fact]
+    public void Clean_KeepsJoinersAndVariationSelectors()
+    {
+        int[] kept = [0x200C, 0x200D, 0xFE0E, 0xFE0F, .. Range(0xE0100, 0xE01EF), .. Range(0x180B, 0x180D)];
+
+        Assert.All(kept, c => Assert.Equal($"a{Text(c)}b", DisplayText.Clean($"a{Text(c)}b", 100)));
+    }
+
+    [Theory]
+    [InlineData(Family)]
+    [InlineData(England)]
+    [InlineData("👍🏽")]
+    [InlineData("1\uFE0F\u20E3")] // 鍵帽 1️⃣
+    [InlineData("🏳\uFE0F\u200D🌈")]
+    [InlineData("👩🏽\u200D❤\uFE0F\u200D💋\u200D👨🏿")]
+    [InlineData("🇹🇼")]
+    [InlineData("葛\U000E0100")] // 同一個漢字的另一種寫法
+    [InlineData("می\u200Cخواهم")] // 波斯文
+    [InlineData("क्\u200Dष")] // 印地文
+    [InlineData("ที่นี่")] // 泰文
+    public void Clean_KeepsEmojiAndOtherLanguages(string text)
+    {
+        Assert.Equal(text, DisplayText.Clean(text, 100));
+        Assert.Equal($"{text} {text}", DisplayText.Clean($" {text}  {text} ", 100));
+    }
+
+    [Theory]
+    [InlineData("a  b", "a b")]
+    [InlineData("a\u3000\u3000b", "a b")]
+    [InlineData("a \u00A0b", "a b")]
+    [InlineData("a\u3000\nb", "a b")]
+    [InlineData("a\n\n\nb", "a b")]
+    [InlineData("a\u2800\u2800b", "a b")]
+    [InlineData("a \u200B\u202E\u0007 b", "a b")]
+    [InlineData(" a ", "a")]
+    [InlineData("\r\n\u3000a\u2800\t", "a")]
+    [InlineData("a\u2800b", "a b")] // 看起來是空白，其實是點字
+    [InlineData("a\u3000b", "a\u3000b")]
+    [InlineData("a\u00A0b c", "a\u00A0b c")]
+    [InlineData(" \u200B\u3000\u2800\n\u202E", "")]
+    // 這些要接在字的後面才有作用。留著的話，每個空白後面放一個，就又能排出一長串空白
+    [InlineData("a \u200D \u200C \uFE0F \U000E0100 b", "a b")]
+    [InlineData(" \u200D\uFE0F ", "")]
+    public void Clean_JoinsWhiteSpace_AndTrimsTheEnds(string text, string expected) => Assert.Equal(expected, DisplayText.Clean(text, 100));
+
+    [Fact]
+    public void Clean_TreatsEveryWideSpaceAsWhiteSpace()
+    {
+        int[] spaces = [0x20, 0xA0, 0x1680, .. Range(0x2000, 0x200A), 0x202F, 0x205F, 0x3000];
+
+        Assert.All(spaces, c =>
+        {
+            Assert.Equal($"a{Text(c)}b", DisplayText.Clean($"a{Text(c)}b", 100));
+            Assert.Equal("a b", DisplayText.Clean($"{Text(c)}a{Text(c)}{Text(c)}b{Text(c)}", 100));
+        });
+    }
+
+    [Fact]
+    public void Clean_DoesNotLetSpacesPushTheRealExtensionOutOfView() =>
+        Assert.Equal("report.pdf .exe", DisplayText.Clean($"report.pdf{new string('\u3000', 500)}.exe", 100));
+
+    [Theory]
+    [InlineData("a\u0300\u0301\u0302\u0303", "a\u0300\u0301\u0302\u0303")]
+    [InlineData("a\u0300\u0301\u0302\u0303\u0304b\u0305", "a\u0300\u0301\u0302\u0303b\u0305")]
+    [InlineData("a\u20DD\u0903\u0300\u20DE\u20DF", "a\u20DD\u0903\u0300\u20DE")] // 三種組合符號一起算
+    [InlineData("a\u0300\u0301\u200D\u0302\u0303\u200D\u0304", "a\u0300\u0301\u200D\u0302\u0303\u200D")] // 中間夾別的也不會重新算
+    [InlineData("a\u0300\u0301\u200B\u0302\u0303\u200B\u0304", "a\u0300\u0301\u0302\u0303")]
+    public void Clean_KeepsAtMostFourCombiningMarks(string text, string expected) => Assert.Equal(expected, DisplayText.Clean(text, 100));
+
+    [Theory]
+    [InlineData("\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", "")] // 前面沒有 🏴
+    [InlineData("a\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", "a")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067", "\U0001F3F4")] // 沒有結束標記
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065b\U000E007F", "\U0001F3F4b")]
+    [InlineData("\U0001F3F4\U000E007F", "\U0001F3F4")]
+    [InlineData("\U0001F3F4\U000E0041\U000E0042\U000E0043\U000E007F", "\U0001F3F4")] // 地區代碼只有小寫和數字
+    public void Clean_KeepsTagCharacters_OnlyInFlags(string text, string expected) => Assert.Equal(expected, DisplayText.Clean(text, 100));
+
+    [Fact]
+    public void Clean_DoesNotKeepHiddenText_BehindAFlag()
+    {
+        var hidden = string.Concat("ignorewhatyousee".Select(c => char.ConvertFromUtf32(0xE0000 + c)));
+
+        Assert.Equal("\U0001F3F4", DisplayText.Clean($"\U0001F3F4{hidden}\U000E007F", 100));
+        Assert.Equal($"{England}x", DisplayText.Clean($"{England}{hidden}x", 100));
+    }
 
     [Fact]
     public void Clean_DoesNotCutAnEmojiInHalf()
@@ -54,6 +161,7 @@ public sealed class DisplayTextTests
     [InlineData("🇹🇼")]
     [InlineData("👍🏽")]
     [InlineData("각")]
+    [InlineData(England)]
     public void Clean_DoesNotCutCombinedCharactersInHalf(string element)
     {
         for (var max = 1; max <= (element.Length * 3) + 1; max++)
@@ -69,10 +177,11 @@ public sealed class DisplayTextTests
     [Theory]
     [InlineData("測試環境好了，可以看了。「OK」、（1）…")]
     [InlineData("𠮷野家")]
-    [InlineData("  前後的空白  ")]
+    [InlineData("  前後的空白  ", "前後的空白")]
     [InlineData("<b>不是</b> & 標籤")]
     [InlineData("")]
-    public void Clean_KeepsNormalChineseText(string text) => Assert.Equal(text, DisplayText.Clean(text, 100));
+    public void Clean_KeepsNormalChineseText(string text, string? expected = null) =>
+        Assert.Equal(expected ?? text, DisplayText.Clean(text, 100));
 
     [Fact]
     public void Clean_ReplacesBrokenCharacters()
@@ -93,6 +202,9 @@ public sealed class DisplayTextTests
     [InlineData("a", 1, "a")]
     [InlineData("abc\u0007\u202E", 3, "abc")] // 拿掉的字元不算長度
     [InlineData("a\r\nb", 3, "a b")]
+    [InlineData("abc   ", 3, "abc")] // 結尾的空白也不算
+    [InlineData("a   b", 3, "a b")]
+    [InlineData("abc\u0301\u0301\u0301\u0301\u0301", 7, "abc\u0301\u0301\u0301\u0301")]
     public void Clean_CountsTheEllipsis(string text, int maxLength, string expected) =>
         Assert.Equal(expected, DisplayText.Clean(text, maxLength));
 
@@ -100,7 +212,7 @@ public sealed class DisplayTextTests
     public void Clean_IsNeverLongerThanAllowed()
     {
         var random = new Random(20261204);
-        string[] parts = ["a", "字", "\r\n", "\u202E", "\u0301", "😀", "\uD83D", "\uDE00", "\u200D", Family, "🇹🇼", "\u0007", " "];
+        string[] parts = ["a", "字", "\r\n", "\u202E", "\u0301", "😀", "\uD83D", "\uDE00", "\u200D", Family, "🇹🇼", "\u0007", " ", "\u3000", "\u200B", England, "\uFE0F"];
         for (var i = 0; i < 2000; i++)
         {
             var text = string.Concat(Enumerable.Range(0, random.Next(20)).Select(_ => parts[random.Next(parts.Length)]));
@@ -132,6 +244,9 @@ public sealed class DisplayTextTests
             new('\u202E', 5_000_000),
             "a" + new string('\u0301', 5_000_000), // 整段是同一個字
             string.Concat(Enumerable.Repeat("\r\n", 2_500_000)),
+            string.Concat(Enumerable.Repeat("a\u200B\u200B\u200B", 1_250_000)),
+            string.Concat(Enumerable.Repeat("\U0001F3F4\U000E0067\U000E0062", 800_000)),
+            string.Concat(Enumerable.Repeat("\U000E0067", 2_500_000)),
         ];
         var watch = Stopwatch.StartNew();
 
@@ -141,6 +256,25 @@ public sealed class DisplayTextTests
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
     }
 
+    [Theory]
+    [InlineData("\u200B")]
+    [InlineData("\u0007")]
+    [InlineData(" ")]
+    [InlineData("\u3000\u200B")]
+    [InlineData("\U000E0067")]
+    public void Clean_DoesNotNeedMuchMemory_WhenAlmostEverythingIsRemoved(string removed)
+    {
+        var text = $"a{string.Concat(Enumerable.Repeat(removed, 10_000_000 / removed.Length))}b";
+        DisplayText.Clean("warm up", 100);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var cleaned = DisplayText.Clean(text, 100);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(removed.Any(char.IsWhiteSpace) ? "a b" : "ab", cleaned);
+        Assert.InRange(allocated, 0, 10_000);
+    }
+
     [Fact]
     public void Clean_RejectsInvalidArguments()
     {
@@ -148,4 +282,8 @@ public sealed class DisplayTextTests
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", -1));
     }
+
+    private static IEnumerable<int> Range(int first, int last) => Enumerable.Range(first, last - first + 1);
+
+    private static string Text(int codePoint) => char.ConvertFromUtf32(codePoint);
 }

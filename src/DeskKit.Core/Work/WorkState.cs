@@ -21,11 +21,15 @@ public enum WorkCondition
     /// <summary>工作失敗，而且重試也沒用。要再呼叫 <see cref="Supervisor.Start"/> 才會繼續。</summary>
     GaveUp,
 
-    /// <summary>工作連續當掉太多次。要再呼叫 <see cref="Supervisor.Start"/> 才會繼續。</summary>
+    /// <summary>
+    /// 工作當掉太多次（<see cref="SupervisorOptions.MaxCrashes"/>）。成功一次不會重新算，
+    /// 要正常執行滿 <see cref="SupervisorOptions.HealthyAfter"/> 才會。要再呼叫 <see cref="Supervisor.Start"/> 才會繼續。
+    /// </summary>
     Crashed,
 }
 
 /// <summary><see cref="Supervisor"/> 某一刻的狀態。不可變，可以從多個執行緒讀。</summary>
+/// <remarks><c>ToString()</c> 會呼叫例外自己的 <c>ToString()</c>。別人寫的例外可能在裡面又丟例外。</remarks>
 /// <param name="Condition">目前的狀況。</param>
 /// <param name="Error">
 /// 造成 <see cref="WorkCondition.Waiting"/>、<see cref="WorkCondition.GaveUp"/> 或 <see cref="WorkCondition.Crashed"/> 的例外，

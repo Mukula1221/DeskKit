@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,8 +20,17 @@ namespace DeskKit.Core.Storage;
 /// 檔案裡沒有這個字典才用 <c>defaultValue</c> 的。所以使用者刪掉的字典項目不會在下次啟動回來。
 /// </para>
 /// <para>
+/// <b>清單和字典裡面的物件沒有預設值可以補。</b>之後替這種物件加欄位，要在建構子的參數寫預設值，或讓欄位可以是 null。
+/// 都沒有的話，舊檔案讀得進來，但是那個欄位會是 null（數字是 0），之後每次 <see cref="Update"/> 都可能丟 <see cref="JsonException"/>：
+/// </para>
+/// <code>
+/// record Settings(IReadOnlyList&lt;Channel&gt; Channels);
+/// record Channel(string Id, string Sound = "ding"); // Sound 是後來才加的，舊檔案的項目會得到 "ding"
+/// </code>
+/// <para>
 /// 這些情況算檔案壞掉：不是 JSON 物件、JSON 語法錯誤、值的型別不對、列舉值不認得、非 nullable 欄位是 null、
-/// 重複的欄位，或 <typeparamref name="T"/> 的建構子丟 <see cref="ArgumentException"/>（例如值不合法）。
+/// 重複的欄位，文字裡有只剩一半的 surrogate（例如 <c>"\uD800"</c>），
+/// 或 <typeparamref name="T"/> 的建構子丟 <see cref="ArgumentException"/>（例如值不合法）。
 /// 其他例外（例如 <typeparamref name="T"/> 本身無法被反序列化）代表程式有問題，不是檔案的問題，
 /// 會直接丟給呼叫端，檔案原封不動。
 /// </para>
@@ -88,7 +98,10 @@ public sealed class JsonStore<T> where T : class
     /// <summary>啟動時讀到的設定檔是不是壞的。壞的話舊檔已經改名成「檔名.broken副檔名」，<see cref="Current"/> 是預設值。</summary>
     public bool WasBroken { get; }
 
-    /// <summary>設定存進檔案之後觸發。在鎖外面、呼叫 <see cref="Update"/> 的那個執行緒上執行。</summary>
+    /// <summary>
+    /// 設定存進檔案之後觸發。在鎖外面、呼叫 <see cref="Update"/> 的那個執行緒上執行。
+    /// handler 丟的例外會從 <see cref="Update"/> 丟出來，但是這時候設定已經存好了，其他 handler 也都會呼叫到。
+    /// </summary>
     public event Action? Changed;
 
     /// <summary>
@@ -99,8 +112,13 @@ public sealed class JsonStore<T> where T : class
     /// 在鎖裡面執行，裡面不要再呼叫 <see cref="Update"/>。</param>
     /// <exception cref="ArgumentNullException"><paramref name="change"/> 是 null。</exception>
     /// <exception cref="InvalidOperationException"><paramref name="change"/> 回傳 null。</exception>
-    /// <exception cref="IOException">寫檔失敗。<see cref="Current"/> 維持原值。</exception>
-    /// <exception cref="UnauthorizedAccessException">沒有權限寫檔。<see cref="Current"/> 維持原值。</exception>
+    /// <exception cref="JsonException">新的值不能存成 JSON，例如非 nullable 的欄位是 null。檔案和 <see cref="Current"/> 都不變。</exception>
+    /// <exception cref="NotSupportedException">新的值裡有 JSON 不支援的型別，例如 <see cref="Type"/>。檔案和 <see cref="Current"/> 都不變。</exception>
+    /// <exception cref="IOException">寫檔失敗。檔案和 <see cref="Current"/> 都不變。</exception>
+    /// <exception cref="UnauthorizedAccessException">沒有權限寫檔。檔案和 <see cref="Current"/> 都不變。</exception>
+    /// <exception cref="AggregateException">
+    /// 有兩個以上的 <see cref="Changed"/> handler 丟例外。<b>設定已經存好了。</b>只有一個丟例外的話，丟出來的就是那個例外，設定也已經存好了。
+    /// </exception>
     public void Update(Func<T, T> change)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -112,7 +130,27 @@ public sealed class JsonStore<T> where T : class
             _current = next;
         }
 
-        Changed?.Invoke();
+        RaiseChanged();
+    }
+
+    // 分開呼叫，一個 handler 壞掉時其他的還是收得到
+    private void RaiseChanged()
+    {
+        var errors = new List<Exception>();
+        foreach (var handler in Delegate.EnumerateInvocationList(Changed))
+        {
+            try
+            {
+                handler();
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex);
+            }
+        }
+
+        if (errors.Count == 1) ExceptionDispatchInfo.Throw(errors[0]);
+        if (errors.Count > 1) throw new AggregateException("設定已經存好，但是有幾個 Changed 的 handler 丟例外。", errors);
     }
 
     // 回傳 null 代表檔案壞了
@@ -120,7 +158,7 @@ public sealed class JsonStore<T> where T : class
     {
         try
         {
-            if (JsonNode.Parse(text) is not JsonObject fromFile) return null;
+            if (!CanReadAllText(text) || JsonNode.Parse(text) is not JsonObject fromFile) return null;
 
             // System.Text.Json 對不可變 record 缺的欄位會給 default(T)，所以先把檔案疊在預設值上再讀
             Merge(defaults, fromFile, Options.GetTypeInfo(typeof(T)));
@@ -130,6 +168,28 @@ public sealed class JsonStore<T> where T : class
         {
             return null;
         }
+    }
+
+    // 只剩一半的 surrogate 變不成 string，讀的時候丟 InvalidOperationException。T 寫錯時丟的也是這一種，
+    // 一起接住的話，程式的錯會被當成檔案壞掉。所以合併之前，先把每個文字和欄位名稱讀過一次
+    private static bool CanReadAllText(string json)
+    {
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+        while (reader.Read())
+        {
+            if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName)) continue;
+
+            try
+            {
+                reader.GetString();
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // 只往「物件」裡面合併。字典是整份取代，不然使用者刪掉的項目下次啟動又回來了

@@ -16,7 +16,7 @@ public class EncryptNotes : ReadmeExample
         ISecretStore secrets = new MemorySecretStore();
 
         // 密碼庫裡沒有金鑰的話，會產生一把新的存進去
-        var notes = new EncryptedFile(path, SecretKey.GetOrCreate(secrets, "notes-key"));
+        var notes = new EncryptedFile(path, "notes", SecretKey.GetOrCreate(secrets, "notes-key"));
         try
         {
             Console.WriteLine(notes.Read() is { } saved ? Encoding.UTF8.GetString(saved) : "還沒有存過");

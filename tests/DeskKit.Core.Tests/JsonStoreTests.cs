@@ -93,6 +93,13 @@ public sealed class JsonStoreTests : IDisposable
     [InlineData("{\"Server\":5}")]
     [InlineData("{\"Theme\":7}")]
     [InlineData("{\"Theme\":\"7\"}")]
+    // 只有一半的 surrogate 沒辦法變成 string，.NET 丟的是 InvalidOperationException，不是 JsonException
+    [InlineData("""{"Name":"\uD800"}""")]
+    [InlineData("""{"Map":{"\uDC00":"x"}}""")]
+    [InlineData("""{"Map":{"x":"\uD800A"}}""")]
+    [InlineData("""{"Server":{"Host":"\uD800"}}""")]
+    [InlineData("""{"Removed":[{"a":["\uD800"]}]}""")]
+    [InlineData("""{"\uD800":1}""")]
     public void FileThatIsNotUsable_CountsAsBroken(string content)
     {
         File.WriteAllText(SettingsPath, content);
@@ -273,6 +280,101 @@ public sealed class JsonStoreTests : IDisposable
 
         Assert.Equal("default", store.Current.Name);
         Assert.False(raised);
+    }
+
+    [Fact]
+    public void Changed_HandlerThatFails_DoesNotStopTheOthers_AndKeepsItsStack()
+    {
+        var store = Open();
+        var others = 0;
+        store.Changed += FailingHandler;
+        store.Changed += () => others++;
+
+        var error = Assert.Throws<TimeoutException>(() => store.Update(s => s with { Name = "saved" }));
+
+        Assert.Contains(nameof(FailingHandler), error.StackTrace);
+        Assert.Equal(1, others);
+        Assert.Equal("saved", store.Current.Name);
+        Assert.Equal("saved", Open().Current.Name);
+
+        static void FailingHandler() => throw new TimeoutException("handler 壞了");
+    }
+
+    [Fact]
+    public void Changed_SeveralHandlersThatFail_AreAllReported()
+    {
+        var store = Open();
+        store.Changed += () => throw new TimeoutException("一");
+        var others = 0;
+        store.Changed += () => others++;
+        store.Changed += () => throw new InvalidOperationException("二");
+
+        var error = Assert.Throws<AggregateException>(() => store.Update(s => s with { Name = "saved" }));
+
+        Assert.Equal(["一", "二"], error.InnerExceptions.Select(e => e.Message));
+        Assert.Contains("已經存好", error.Message);
+        Assert.Equal(1, others);
+        Assert.Equal("saved", Open().Current.Name);
+    }
+
+    // 屬性的值放在清單或字典裡的時候，JsonStore 沒有預設值可以補
+    private sealed record Channel(string Id, string Sound = "ding", string? Note = null);
+
+    private sealed record Channels(IReadOnlyList<Channel> List, IReadOnlyDictionary<string, Channel> Map);
+
+    [Fact]
+    public void OldFile_ItemsInListsAndDictionaries_TakeTheDefaultOfTheConstructor()
+    {
+        File.WriteAllText(SettingsPath, """{ "List": [{ "Id": "a" }], "Map": { "x": { "Id": "b" } } }""");
+        var defaults = new Channels([new Channel("不會用到", "不會用到")], new Dictionary<string, Channel>());
+
+        var store = new JsonStore<Channels>(SettingsPath, defaults);
+
+        Assert.False(store.WasBroken);
+        Assert.Equal([new Channel("a", "ding")], store.Current.List);
+        Assert.Equal(new Channel("b", "ding"), store.Current.Map["x"]);
+
+        store.Update(s => s with { List = [.. s.List, new Channel("c", "dong")] });
+        Assert.Equal([new Channel("a"), new Channel("c", "dong")], new JsonStore<Channels>(SettingsPath, defaults).Current.List);
+    }
+
+    private sealed record ItemWithoutDefault(string Id, string Sound);
+
+    private sealed record ItemsWithoutDefault(IReadOnlyList<ItemWithoutDefault> List);
+
+    // 說明要求新欄位一定要有預設值，這是沒有照做的結果
+    [Fact]
+    public void OldFile_ItemsWithoutADefault_LoadAsNull_AndThenUpdateFails()
+    {
+        File.WriteAllText(SettingsPath, """{ "List": [{ "Id": "a" }] }""");
+
+        var store = new JsonStore<ItemsWithoutDefault>(SettingsPath, new([]));
+
+        Assert.False(store.WasBroken);
+        Assert.Null(store.Current.List[0].Sound);
+        Assert.Throws<System.Text.Json.JsonException>(() => store.Update(s => s with { List = [.. s.List] }));
+    }
+
+    private sealed record WithObject(string Name, object? Anything);
+
+    [Fact]
+    public void Update_WithAValueThatCannotBeStored_ChangesNothing()
+    {
+        var store = new JsonStore<WithObject>(SettingsPath, new("default", null));
+        store.Update(s => s with { Name = "before" });
+        var file = File.ReadAllBytes(SettingsPath);
+        var raised = false;
+        store.Changed += () => raised = true;
+
+        Assert.Throws<System.Text.Json.JsonException>(() => store.Update(s => new(null!, null)));
+        Assert.Throws<NotSupportedException>(() => store.Update(s => s with { Name = "after", Anything = typeof(string) }));
+
+        Assert.Equal("before", store.Current.Name);
+        Assert.Equal(file, File.ReadAllBytes(SettingsPath));
+        Assert.False(raised);
+
+        store.Update(s => s with { Name = "still works" });
+        Assert.Equal("still works", store.Current.Name);
     }
 
     [Fact]
