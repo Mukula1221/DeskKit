@@ -24,7 +24,7 @@ internal sealed class HeadlessApp : Application
         Styles.Add(new StyleInclude(baseUri: null) { Source = new Uri("avares://DeskKit.UI/Look/Styles.axaml") });
     }
 
-    /// <summary>在畫面執行緒上執行測試。</summary>
+    /// <summary>在畫面執行緒上執行測試。每次呼叫都是新的 <see cref="Application"/> 和 <see cref="Dispatcher"/>，所以一個測試只呼叫一次。</summary>
     public static Task Run(Action test) => Session.Dispatch(test, TestContext.Current.CancellationToken);
 
     /// <summary>在畫面執行緒上執行有 await 的測試，await 之後會回到畫面執行緒。</summary>

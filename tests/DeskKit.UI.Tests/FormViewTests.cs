@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
@@ -8,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DeskKit.Forms;
 using DeskKit.UI.Forms;
+using DeskKit.UI.Look;
 
 namespace DeskKit.UI.Tests;
 
@@ -290,6 +293,121 @@ public sealed class FormViewTests
         window.View.DataContext = null;
         window.UpdateLayout();
         Assert.False(next.HasChanges);
+    });
+
+    [Fact]
+    public Task FormWithoutAModel_IsEmpty() => HeadlessApp.Run(() =>
+    {
+        // 程式還沒準備好資料，或 DataContext 是從視窗繼承來的別的東西
+        var view = new FormView();
+        var window = new Window { Content = view };
+        _ = new LookManager(window);
+        window.Show();
+        ExpectEmpty();
+
+        window.DataContext = "別的型別";
+        ExpectEmpty();
+
+        var model = FormWindow.Model();
+        model.ShowProblems([new("server", "必填"), new("", "連不上伺服器")]);
+        view.DataContext = model;
+        window.UpdateLayout();
+        Assert.Equal(2, Shown.Glyphs(view).Count(g => g.Shape.Classes.Contains("problem")));
+
+        view.DataContext = null;
+        ExpectEmpty();
+        window.Close();
+
+        void ExpectEmpty()
+        {
+            window.UpdateLayout();
+            Assert.Empty(Shown.Glyphs(view));
+            Assert.Empty(Shown.Texts(view));
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ClosedForm_IsNotKeptInMemory(bool isLoading) => HeadlessApp.RunAsync(async () =>
+    {
+        // 插件不理會取消，工作和 token 都還在它手上。表單裡有打過的密碼，不能因此留在記憶體裡
+        var heldByThePlugin = new List<object>();
+        var (window, model) = OpenAndClose(heldByThePlugin, isLoading);
+        Assert.Equal(isLoading ? 2 : 0, heldByThePlugin.Count);
+
+        await HeadlessApp.Until(() =>
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return !window.IsAlive && !model.IsAlive;
+        });
+        GC.KeepAlive(heldByThePlugin);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (WeakReference Window, WeakReference Model) OpenAndClose(List<object> heldByThePlugin, bool isLoading)
+        {
+            var model = FormWindow.Model(loadChoices: (_, token) =>
+            {
+                var never = new TaskCompletionSource<IReadOnlyList<FieldChoice>>();
+                heldByThePlugin.AddRange([never, token]);
+                return never.Task;
+            });
+            var window = new FormWindow(model);
+            window.Type(window.Input<TextBox>("密碼"), "CorrectHorse42");
+            if (isLoading)
+                window.Click(window.LoadButton("預設頻道"));
+            _ = Picture.Of(window);
+            window.Close();
+            return (new(window), new(model));
+        }
+    });
+
+    [Fact]
+    public Task MouseWheel_ScrollsTheForm_AndDoesNotChangeTheChoice() => HeadlessApp.Run(() =>
+    {
+        var model = FormWindow.Model(fields:
+        [
+            new("login", "登入方式", FieldKind.Choice) { Default = "0", IsRequired = true, Choices = [.. Enumerable.Range(0, 40).Select(i => new FieldChoice($"{i}", $"選項 {i}"))] },
+            .. Enumerable.Range(0, 20).Select(i => new SettingField($"text{i}", $"文字 {i}", FieldKind.Text)),
+        ]);
+        using var window = new FormWindow(model, height: 500);
+        var login = window.Input<ComboBox>("登入方式（必填）");
+
+        // 選過之後焦點還在選單上，使用者接著往下捲
+        login.Focus();
+        window.Press(PhysicalKey.ArrowDown);
+        Assert.Equal("1", model.Values["login"]);
+        Wheel(login, -1);
+        Assert.Equal("1", model.Values["login"]);
+        var scrolled = window.Scroll.Offset.Y;
+        Assert.True(scrolled > 0, "表單沒有捲動。");
+        Wheel(login, 1);
+        Assert.Equal("1", model.Values["login"]);
+        Assert.Equal(0, window.Scroll.Offset.Y);
+
+        // 打開的時候捲的是選單
+        login.IsDropDownOpen = true;
+        window.UpdateLayout();
+        var item = login.GetRealizedContainers().First();
+        var list = item.FindAncestorOfType<ScrollViewer>()!;
+        Wheel(login.GetRealizedContainers().ElementAt(2), -3);
+        Assert.True(list.Offset.Y > 0, "選單沒有捲動。");
+
+        // 選單捲到底之後再捲，或滑鼠在輸入框上，都不能換成捲表單，不然選單會和輸入框分開
+        for (var i = 0; i < 10; i++)
+            Wheel(list, -20);
+        Wheel(login, -1);
+        Assert.Equal(list.ScrollBarMaximum.Y, list.Offset.Y);
+        Assert.Equal("1", model.Values["login"]);
+        Assert.Equal(0, window.Scroll.Offset.Y);
+        Assert.True(login.IsDropDownOpen);
+
+        void Wheel(Control over, double lines)
+        {
+            window.MouseWheel(Shown.Area(over).Center, new Vector(0, lines));
+            window.UpdateLayout();
+        }
     });
 
     [Fact]

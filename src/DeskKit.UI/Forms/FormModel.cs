@@ -18,6 +18,10 @@ namespace DeskKit.UI.Forms;
 /// </item>
 /// </list>
 /// <para>
+/// 使用者放棄修改的時候，也要呼叫 <see cref="ForgetTypedSecrets"/>，再關掉表單或換成新的 <see cref="FormModel"/>。
+/// 不呼叫的話，輸入過的密碼會跟著這個 <see cref="FormModel"/> 留在記憶體裡，表單再拿出來用也還看得到。
+/// </para>
+/// <para>
 /// <see cref="Values"/>、<see cref="TypedSecrets"/> 和 <see cref="HasChanges"/> 改變時會觸發 <c>PropertyChanged</c>，
 /// 所以儲存按鈕的 <c>IsEnabled</c> 可以直接綁 <see cref="HasChanges"/>。
 /// </para>
@@ -26,6 +30,7 @@ namespace DeskKit.UI.Forms;
 public sealed class FormModel : ObservableObject
 {
     private readonly Func<string, bool> _hasSavedSecret;
+    private readonly List<FieldProblem> _unplacedProblems = [];
     private string? _otherProblems;
     private bool _hasChanges;
 
@@ -107,7 +112,7 @@ public sealed class FormModel : ObservableObject
     }
 
     /// <summary>
-    /// 清掉所有輸入過的密碼，包含隱藏的欄位，使用者按「復原」也叫不回來。存好密碼之後要呼叫。
+    /// 清掉所有輸入過的密碼，包含隱藏的欄位，使用者按「復原」也叫不回來。存好密碼之後要呼叫，使用者放棄修改的時候也要。
     /// 接著重新問一次有沒有存過密碼，更新提示文字。
     /// </summary>
     /// <remarks>如果 <c>hasSavedSecret</c> 丟例外，例外會直接丟出來，但是密碼已經清掉了。</remarks>
@@ -121,7 +126,8 @@ public sealed class FormModel : ObservableObject
 
     /// <summary>
     /// 把問題顯示在欄位下面，取代上一次的。使用者改了那個欄位，問題就會消失。
-    /// 找不到欄位，或欄位現在是隱藏的，會顯示在表單最上面。問題的說明可以直接放外面來的文字。
+    /// 找不到欄位，或欄位現在是隱藏的，會顯示在表單最上面。隱藏的欄位後來出現的話，問題會移到欄位下面。
+    /// 問題的說明可以直接放外面來的文字。
     /// </summary>
     /// <param name="problems">要顯示的問題，空的就是全部清掉。</param>
     /// <exception cref="ArgumentNullException"><paramref name="problems"/> 是 null。</exception>
@@ -129,16 +135,11 @@ public sealed class FormModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(problems);
 
-        var visible = Fields.Where(f => f.IsVisible).Select(f => f.Key).ToHashSet();
         foreach (var field in Fields)
-            field.Problem = visible.Contains(field.Key) ? Join(problems.Where(p => p.FieldKey == field.Key)) : null;
-        OtherProblems = Join(problems.Where(p => !visible.Contains(p.FieldKey)));
-
-        static string? Join(IEnumerable<FieldProblem> problems)
-        {
-            var lines = problems.Select(p => FieldModel.Readable(p.Message, whenEmpty: "沒有說明原因。")).ToList();
-            return lines.Count == 0 ? null : string.Join('\n', lines);
-        }
+            field.Problem = null;
+        _unplacedProblems.Clear();
+        _unplacedProblems.AddRange(problems);
+        PlaceProblems();
     }
 
     /// <summary>表單不在畫面上了，正在載入的清單都不用了。</summary>
@@ -146,6 +147,24 @@ public sealed class FormModel : ObservableObject
     {
         foreach (var field in Fields.OfType<ChoicesFieldModel>())
             field.CancelLoading();
+    }
+
+    private void PlaceProblems()
+    {
+        foreach (var field in Fields.Where(f => f.IsVisible))
+        {
+            if (Join(_unplacedProblems.Where(p => p.FieldKey == field.Key)) is { } problem)
+                field.Problem = problem;
+            _unplacedProblems.RemoveAll(p => p.FieldKey == field.Key);
+        }
+
+        OtherProblems = Join(_unplacedProblems);
+
+        static string? Join(IEnumerable<FieldProblem> problems)
+        {
+            var lines = problems.Select(p => FieldModel.Readable(p.Message, whenEmpty: "沒有說明原因。")).ToList();
+            return lines.Count == 0 ? null : string.Join('\n', lines);
+        }
     }
 
     private void AskForSavedSecrets()
@@ -166,6 +185,7 @@ public sealed class FormModel : ObservableObject
         var values = Values;
         foreach (var field in Fields)
             field.IsVisible = field.Definition.IsVisible(values);
+        PlaceProblems();
         HasChanges = Fields.Any(f => f.HasChanges);
     }
 }

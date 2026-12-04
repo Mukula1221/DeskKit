@@ -245,7 +245,8 @@ public sealed class LookManagerTests
     [Fact]
     public Task ClosedWindow_IsNotKeptAlive() => HeadlessApp.RunAsync(async () =>
     {
-        // 打開、關閉和檢查要在同一次 RunAsync。分成兩次的話，中間可能執行別的測試，視窗有時候就放不掉
+        // 打開、關閉和檢查要在同一次 RunAsync。每次都是新的 Application 和 Dispatcher，
+        // 分成兩次就是在一個 Avalonia 打開視窗，到另一個 Avalonia 檢查
         var (manager, window) = OpenAndClose();
 
         await HeadlessApp.Until(() =>

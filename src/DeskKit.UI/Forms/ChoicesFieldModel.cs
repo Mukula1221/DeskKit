@@ -75,7 +75,11 @@ internal abstract class ChoicesFieldModel(
         Problem = null;
         try
         {
-            var choices = await loadChoices(Key, loading.Token);
+            var load = loadChoices(Key, loading.Token);
+            IgnoreLateError(load);
+
+            // 取消就不等了。一直等不管取消的插件，關掉的視窗和打過的密碼會跟著留在記憶體裡
+            var choices = await load.WaitAsync(loading.Token);
             if (_loading == loading)
             {
                 ShowOptions(choices);
@@ -105,7 +109,7 @@ internal abstract class ChoicesFieldModel(
             SetLoading(null);
 
             // 不用 Cancel：插件可以登記取消時要做的事，那些動作丟的例外會跑進畫面
-            _ = loading.CancelAsync();
+            IgnoreLateError(loading.CancelAsync());
         }
     }
 
@@ -126,6 +130,10 @@ internal abstract class ChoicesFieldModel(
             .. listed.Select(c => new OptionModel(c.Value, c.Label)),
         ];
     }
+
+    // 沒有人看的例外會觸發 TaskScheduler.UnobservedTaskException，很多程式會當成錯誤記下來。取消之後的錯誤不用管，讀過就不會觸發
+    private static void IgnoreLateError(Task task) => task.ContinueWith(
+        static t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
     private static string ReasonOf(Exception error)
     {
@@ -235,15 +243,12 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
         OnPropertyChanged(nameof(EmptyText));
     }
 
-    // 不是 JSON 字串陣列時回傳 null
+    // 讀不出來時回傳 null。和 FormRules、使用的程式用同一個方法讀，三邊才會一致
     private static List<string>? Parse(string value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-            return [];
         try
         {
-            var items = JsonSerializer.Deserialize<string?[]>(value) ?? [];
-            return items.Contains(null) ? null : [.. items.OfType<string>().Distinct()];
+            return [.. new FieldValues(new Dictionary<string, string> { [""] = value }, _ => null).List("").Distinct()];
         }
         catch (JsonException)
         {

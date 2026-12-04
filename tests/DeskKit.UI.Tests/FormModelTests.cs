@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using DeskKit.Forms;
 using DeskKit.UI.Forms;
 
@@ -181,8 +183,11 @@ public sealed class FormModelTests
     [InlineData("""["a", null]""")]
     [InlineData("\"a\"")]
     [InlineData("[")]
+    [InlineData("""["{壞掉的字元}"]""")]
     public void BrokenMultiChoice_IsKept_UntilTheUserEdits(string broken)
     {
+        // 只有一半的 surrogate 放進 InlineData，執行前就變成別的字，所以在這裡才換
+        broken = broken.Replace("{壞掉的字元}", "\uD83D");
         var form = Create([Rooms, new("other", "其他", FieldKind.Text)], new() { ["rooms"] = broken });
         var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
         Assert.DoesNotContain(rooms.Options, o => o.IsChecked);
@@ -194,6 +199,38 @@ public sealed class FormModelTests
         Assert.Equal("""["a"]""", form.Values["rooms"]);
         Option(rooms, "a").IsChecked = false;
         Assert.Equal("[]", form.Values["rooms"]);
+    }
+
+    [Fact]
+    public void RequiredMultiChoice_WithNothingSelected_IsFoundByTheRules()
+    {
+        SettingField[] fields = [Rooms with { IsRequired = true }];
+        var form = Create(fields, new() { ["rooms"] = """["a"]""" });
+        var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+        Assert.Empty(FormRules.Check(fields, form.Values, _ => false));
+
+        Option(rooms, "a").IsChecked = false;
+        form.ShowProblems(FormRules.Check(fields, form.Values, _ => false));
+        Assert.Equal("必填", rooms.Problem);
+
+        Option(rooms, "b").IsChecked = true;
+        Assert.Null(rooms.Problem);
+        Assert.Empty(FormRules.Check(fields, form.Values, _ => false));
+    }
+
+    [Fact]
+    public void BrokenMultiChoice_IsFoundByTheRules_UntilTheUserSelectsAgain()
+    {
+        SettingField[] fields = [Rooms];
+        var form = Create(fields, new() { ["rooms"] = "不是 JSON" });
+        var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+
+        form.ShowProblems(FormRules.Check(fields, form.Values, _ => false));
+        Assert.Equal("存的內容讀不出來，請重新選擇", rooms.Problem);
+
+        Option(rooms, "a").IsChecked = true;
+        Option(rooms, "a").IsChecked = false;
+        Assert.Empty(FormRules.Check(fields, form.Values, _ => false));
     }
 
     [Fact]
@@ -432,6 +469,81 @@ public sealed class FormModelTests
         _ = Field<ChoiceFieldModel>(form, "room").LoadAsync();
 
         form.CancelLoading();
+    }
+
+    [Fact]
+    public async Task ErrorsAfterCancelling_AreNotReportedAsUnobserved()
+    {
+        // 很多程式會訂閱這個事件寫 log。取消不是錯誤，不能出現在那裡
+        var unobserved = new ConcurrentQueue<string>();
+        void Remember(object? sender, UnobservedTaskExceptionEventArgs e) => unobserved.Enqueue(e.Exception.ToString());
+        TaskScheduler.UnobservedTaskException += Remember;
+        try
+        {
+            CancelAndFailLater();
+
+            // 等對照組出現，才知道垃圾回收已經處理到這些工作
+            for (var i = 0; i < 3000 && !unobserved.Any(e => e.Contains("對照組")); i++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10), TimeProvider.System, TestContext.Current.CancellationToken);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Remember;
+        }
+
+        Assert.Contains(unobserved, e => e.Contains("對照組"));
+        Assert.DoesNotContain(unobserved, e => e.Contains("插件"));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void CancelAndFailLater()
+        {
+            var late = new TaskCompletionSource<IReadOnlyList<FieldChoice>>();
+            var cancelled = new ManualResetEventSlim();
+            var form = Create([LoadedRoom], [], (_, token) =>
+            {
+                token.Register(() =>
+                {
+                    cancelled.Set();
+                    throw new InvalidOperationException("插件取消時的錯誤");
+                });
+                return late.Task;
+            });
+            _ = Field<ChoiceFieldModel>(form, "room").LoadAsync();
+            form.CancelLoading();
+            Assert.True(cancelled.Wait(TimeSpan.FromSeconds(30)));
+            late.SetException(new IOException("插件很久以後的錯誤"));
+            _ = Task.FromException(new InvalidOperationException("對照組"));
+        }
+    }
+
+    [Fact]
+    public void ProblemOfAHiddenField_MovesToTheField_AndIsClearedOnEdit()
+    {
+        var form = Create(
+            [new("on", "開", FieldKind.Toggle), new("hidden", "隱藏", FieldKind.Text) { VisibleWhen = new("on", "true") }, new("text", "文字", FieldKind.Text)]);
+        var (on, hidden, text) = (Field<ToggleFieldModel>(form, "on"), Field<TextFieldModel>(form, "hidden"), Field<TextFieldModel>(form, "text"));
+        form.ShowProblems([new("hidden", "一"), new("hidden", "二"), new("不認識的", "三")]);
+        Assert.Equal("一\n二\n三", form.OtherProblems);
+
+        text.Text = "改別的欄位";
+        Assert.Equal("一\n二\n三", form.OtherProblems);
+
+        on.IsOn = true;
+        Assert.Equal("一\n二", hidden.Problem);
+        Assert.Equal("三", form.OtherProblems);
+
+        hidden.Text = "改好了";
+        Assert.Null(hidden.Problem);
+
+        // 再藏起來也不會回到上面
+        on.IsOn = false;
+        Assert.Equal("三", form.OtherProblems);
+        on.IsOn = true;
+        Assert.Null(hidden.Problem);
     }
 
     [Fact]

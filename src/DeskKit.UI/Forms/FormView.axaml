@@ -91,15 +91,15 @@
 
     <DataTemplate DataType="forms:ChoiceFieldModel">
       <StackPanel Spacing="4">
-        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" PlaceholderText="{Binding Placeholder}"
-                  AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
-          <ComboBox.ItemTemplate>
+        <forms:ChoiceBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" PlaceholderText="{Binding Placeholder}"
+                         AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
+          <forms:ChoiceBox.ItemTemplate>
             <DataTemplate DataType="forms:OptionModel">
               <!-- 打開的選單是另一個視窗，不限制的話，很長的名稱會讓選單和螢幕一樣寬 -->
               <TextBlock Text="{Binding Label}" TextWrapping="Wrap" MaxWidth="600" />
             </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
+          </forms:ChoiceBox.ItemTemplate>
+        </forms:ChoiceBox>
         <Button Classes="flat" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
                 AutomationProperties.Name="{Binding LoadName}" />
       </StackPanel>
@@ -121,7 +121,8 @@
   </UserControl.DataTemplates>
 
   <StackPanel>
-    <DockPanel Margin="4,4,4,12" IsVisible="{Binding OtherProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <!-- 沒有 FormModel 的時候讀不到 OtherProblems，IsVisible 會用預設的 true，所以要指定 FallbackValue -->
+    <DockPanel Margin="4,4,4,12" IsVisible="{Binding OtherProblems, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
       <Path Classes="problem" DockPanel.Dock="Left" />
       <TextBlock Classes="problem" Text="{Binding OtherProblems}" AutomationProperties.LiveSetting="Assertive" />
     </DockPanel>
@@ -134,7 +135,7 @@
               <TextBlock Classes="label" Text="{Binding Label}" IsVisible="{Binding HasLabelAbove}" />
               <!-- 勾選框的焦點外框會超出 4 個單位，預設會被切掉 -->
               <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch" ClipToBounds="False" />
-              <DockPanel IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <DockPanel IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
                 <Path Classes="problem" DockPanel.Dock="Left" />
                 <TextBlock Classes="problem" Text="{Binding Problem}" AutomationProperties.LiveSetting="Assertive" />
               </DockPanel>

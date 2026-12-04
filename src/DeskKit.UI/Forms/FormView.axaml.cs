@@ -17,6 +17,9 @@ namespace DeskKit.UI.Forms;
 /// 從畫面上拿掉、視窗關閉，或 <c>DataContext</c> 換掉的時候，會取消正在載入的清單。只能在畫面執行緒（UI thread）上使用。
 /// </para>
 /// <para>
+/// 這些時候不會清掉輸入過的密碼，因為表單可能只是暫時拿掉。存好或放棄修改之後，要自己呼叫 <see cref="FormModel.ForgetTypedSecrets"/>。
+/// </para>
+/// <para>
 /// 不要把 Avalonia 的 <c>LogToTrace</c> 開到 <c>Verbose</c> 再存下來。Avalonia 在這個等級會記下每個屬性的值，
 /// 包含密碼輸入框裡的文字，所有的 Avalonia 程式都一樣。預設的等級是 <c>Warning</c>，不會記。
 /// </para>
