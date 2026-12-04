@@ -49,6 +49,13 @@ public class FieldValuesTests
     [Theory, MemberData(nameof(AddressesWithUserInfo))]
     public void Url_RejectsUserInfo(string address) => Assert.Throws<FormatException>(() => Values(("a", address)).Url("a"));
 
+    // 前兩個會讓 .NET 的 Uri.TryCreate 丟 IndexOutOfRangeException，不是回傳 false。
+    // 最後一個 Uri 收得下，但是主機名稱不能轉成連線用的樣子，讀 IdnHost 時才丟例外
+    public static TheoryData<string> AddressesThatBreakUri => ["//\u202E", "\\\\\u202E", "https://ü-.example/"];
+
+    [Theory, MemberData(nameof(AddressesThatBreakUri))]
+    public void Url_RejectsAddressesThatBreakUri(string address) => Assert.Throws<FormatException>(() => Values(("a", address)).Url("a"));
+
     [Theory]
     [InlineData("https://user:hunter2@host/")]
     [InlineData("http://user:hunter2@host/")]

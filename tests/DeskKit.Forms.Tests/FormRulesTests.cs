@@ -59,6 +59,16 @@ public class FormRulesTests
     }
 
     [Theory]
+    [MemberData(nameof(FieldValuesTests.AddressesThatBreakUri), MemberType = typeof(FieldValuesTests))]
+    public void Check_ReportsAddressesThatBreakUri(string address)
+    {
+        // 匯入的設定檔可能被人改過，檢查的時候不能當掉
+        var problem = Assert.Single(Check(Dict(("login", "token"), ("server", address)), hasSecret: true));
+
+        Assert.Equal("server", problem.FieldKey);
+    }
+
+    [Theory]
     [MemberData(nameof(FieldValuesTests.AddressesWithUserInfo), MemberType = typeof(FieldValuesTests))]
     public void Check_RejectsAddressesWithAUserNameOrPassword(string address)
     {
