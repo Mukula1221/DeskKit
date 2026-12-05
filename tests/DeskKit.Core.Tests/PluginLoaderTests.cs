@@ -163,13 +163,22 @@ public sealed class PluginLoaderTests
     [Theory]
     [InlineData("..\\Greeter")]
     [InlineData("a/b")]
-    [InlineData("")]
     [InlineData("..")]
+    [InlineData("C:evil")]
+    [InlineData("a:b")]
     public void Load_RefusesAMainNameWithAPath(string mainName)
     {
         var folder = InstallInFolderNamed(Guid.NewGuid().ToString("N"));
 
         Assert.Throws<ArgumentException>(() => new PluginLoader<IGreeter>().Load(folder, mainName));
+    }
+
+    [Fact]
+    public void Load_RefusesAnEmptyMainName()
+    {
+        var folder = InstallInFolderNamed(Guid.NewGuid().ToString("N"));
+
+        Assert.Throws<ArgumentException>(() => new PluginLoader<IGreeter>().Load(folder, ""));
     }
 
     [Fact]

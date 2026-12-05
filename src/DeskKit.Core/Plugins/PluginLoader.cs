@@ -30,8 +30,9 @@ public sealed record LoadedPlugin<T>(string FolderName, T? Plugin, Exception? Er
 /// <para>
 /// 函式庫從哪裡來：<typeparamref name="T"/> 所在的組件，以及建構式列出的組件，一定用主程式的那一份，只看名稱，不看版本。
 /// 其他的優先用插件資料夾裡的，所以兩個插件可以用同一個函式庫的不同版本。插件沒有帶的，用主程式或 .NET 的。
-/// 插件帶了哪些函式庫，以「{資料夾名稱}.deps.json」為準，沒有這個檔案時是主檔旁邊的所有 DLL。
-/// 「{資料夾名稱}.deps.json」寫到插件資料夾外面的函式庫不會載入，當作插件沒有帶。
+/// 插件帶了哪些函式庫，以「{主檔名稱}.deps.json」為準，沒有這個檔案時是主檔旁邊的所有 DLL。
+/// <see cref="LoadAll"/> 的主檔名稱是資料夾名稱，<see cref="Load"/> 用呼叫的人給的主檔名稱。
+/// 「{主檔名稱}.deps.json」寫到插件資料夾外面的函式庫不會載入，當作插件沒有帶。
 /// 有的函式庫到第一次用到才載入，少了這種函式庫時 <see cref="LoadAll"/> 不會發現，用到的時候才會丟 <see cref="FileNotFoundException"/>。
 /// </para>
 /// <para>
@@ -114,13 +115,17 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentException.ThrowIfNullOrEmpty(mainName);
-        // 兩種分隔字元都擋，不看目前的系統，這樣同一份插件在哪個系統上的結果都一樣
-        if (mainName.AsSpan().ContainsAny('/', '\\') || mainName is "." or "..")
+        // 兩種分隔字元和「:」都擋，不看目前的系統，這樣同一份插件在哪個系統上的結果都一樣。
+        // 「C:evil」會讓 Path.Combine 丟掉資料夾，「a:b」在 NTFS 是 alternate data stream
+        if (mainName.AsSpan().ContainsAny('/', '\\', ':') || mainName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || mainName != Path.GetFileName(mainName) || mainName is "." or "..")
             throw new ArgumentException("主檔名稱只能是檔名，不能有路徑。", nameof(mainName));
 
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var name = Path.GetFileName(folder);
         var main = Path.Combine(folder, mainName + ".dll");
+        if (Path.GetDirectoryName(Path.GetFullPath(main)) != folder)
+            throw new ArgumentException("主檔名稱只能是檔名，不能有路徑。", nameof(mainName));
 
         // 每一步開始前，先寫好這一步失敗時要說的話，訊息才會指到真正有問題的地方
         var problem = "讀不了插件資料夾，沒辦法確認裡面有沒有連結。";
