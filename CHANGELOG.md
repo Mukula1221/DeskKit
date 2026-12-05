@@ -20,7 +20,7 @@
 - `FileLog`：每天一個檔案的 log，自動刪掉太舊的，大小有上限。
 - `ISecretStore`、`MemorySecretStore`：保管密碼的介面，以及測試用的實作。
 - `Supervisor`：讓背景工作一直活著，失敗時重試，要求停止時在時限內停下來。
-- `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。
+- `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。資料夾名稱和主檔名稱不同時，用 `Load` 指定主檔名稱。
 - `DisplayText`：整理外面來的文字再顯示。
 - `IToastService`、`Appearance`：系統通知的介面，以及使用者選的外觀。
 

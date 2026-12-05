@@ -113,6 +113,86 @@ public sealed class PluginLoaderTests
         Assert.Null(LoadedFrom(result.Plugin!, "Helper"));
     }
 
+    // 把 Greeter 裝好再改資料夾名稱，主檔和 .deps.json 還是叫 Greeter
+    private string InstallInFolderNamed(string folderName)
+    {
+        var target = Path.Combine(_box.Plugins, folderName);
+        Directory.Move(_box.Install("Greeter"), target);
+        return target;
+    }
+
+    [Fact]
+    public void Load_UsesTheGivenMainFile_WhenTheFolderHasAnotherName()
+    {
+        var name = Guid.NewGuid().ToString("N");
+        var folder = InstallInFolderNamed(name);
+
+        var result = new PluginLoader<IGreeter>().Load(folder, "Greeter");
+
+        Assert.Equal(name, result.FolderName);
+        Assert.Equal("Greeter + Helper 1", Greet(result));
+        Assert.Equal(Path.Combine(folder, "Greeter.dll"), result.Plugin!.GetType().Assembly.Location);
+    }
+
+    [Fact]
+    public void Load_FindsLibrariesFromTheMainFilesDepsJson()
+    {
+        // MoveLibrary 找 .deps.json 是用資料夾名稱，所以要在改名之前搬
+        PluginSandbox.MoveLibrary(_box.Install("Greeter"), "Helper", "lib/Helper.dll");
+        var folder = Path.Combine(_box.Plugins, Guid.NewGuid().ToString("N"));
+        Directory.Move(Path.Combine(_box.Plugins, "Greeter"), folder);
+
+        var result = new PluginLoader<IGreeter>().Load(folder, "Greeter");
+
+        Assert.Equal("Greeter + Helper 1", Greet(result));
+        Assert.Equal(Path.Combine(folder, "lib", "Helper.dll"), LoadedFrom(result.Plugin!, "Helper"));
+    }
+
+    [Fact]
+    public void Load_NamesTheMainFile_WhenItIsMissing()
+    {
+        var name = Guid.NewGuid().ToString("N");
+        var folder = InstallInFolderNamed(name);
+
+        var result = new PluginLoader<IGreeter>().Load(folder, "Other");
+
+        AssertReported(result, name, "Other.dll");
+        Assert.DoesNotContain(name + ".dll", result.Error!.Message);
+    }
+
+    [Theory]
+    [InlineData("..\\Greeter")]
+    [InlineData("a/b")]
+    [InlineData("")]
+    [InlineData("..")]
+    public void Load_RefusesAMainNameWithAPath(string mainName)
+    {
+        var folder = InstallInFolderNamed(Guid.NewGuid().ToString("N"));
+
+        Assert.Throws<ArgumentException>(() => new PluginLoader<IGreeter>().Load(folder, mainName));
+    }
+
+    [Fact]
+    public void Load_RefusesAnEmptyFolder()
+    {
+        Assert.Throws<ArgumentException>(() => new PluginLoader<IGreeter>().Load("", "Greeter"));
+    }
+
+    [Fact]
+    public void Load_RejectsLinks_LikeLoadAll()
+    {
+        var elsewhere = PluginSandbox.InstallTo(_box.Outside, "Greeter");
+        var folder = Path.Combine(_box.Plugins, "Greeter");
+        PluginSandbox.LinkFolder(folder, elsewhere);
+
+        var viaLoadAll = Assert.Single(LoadAll());
+        var viaLoad = new PluginLoader<IGreeter>().Load(folder, "Greeter");
+
+        AssertReported(viaLoad, "Greeter", "連結");
+        Assert.Equal(viaLoadAll.Error!.Message, viaLoad.Error!.Message);
+        Assert.Empty(LoadedFromInside(_box.Outside));
+    }
+
     [Fact]
     public void ListingTheAssemblyOfTheContract_ChangesNothing()
     {

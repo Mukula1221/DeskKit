@@ -19,6 +19,7 @@ public sealed record LoadedPlugin<T>(string FolderName, T? Plugin, Exception? Er
 /// <summary>
 /// 從資料夾載入別人寫的插件。每個子資料夾是一個插件，主檔是「{資料夾名稱}.dll」，
 /// 裡面要剛好有一個實作 <typeparamref name="T"/>、可以不帶參數建立的公開類別。
+/// 資料夾名稱和主檔名稱不同的話，用 <see cref="Load"/> 指定主檔名稱。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -87,7 +88,8 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
             return [];
         }
 
-        return folders.OrderBy(Path.GetFileName, StringComparer.Ordinal).Select(Load).ToList();
+        return folders.OrderBy(Path.GetFileName, StringComparer.Ordinal)
+            .Select(folder => Load(folder, Path.GetFileName(folder))).ToList();
     }
 
     private static Dictionary<string, Assembly> ByName(Assembly[] sharedAssemblies)
@@ -98,10 +100,27 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         return sharedAssemblies.Append(typeof(T).Assembly).Distinct().ToDictionary(a => a.GetName().Name!, StringComparer.OrdinalIgnoreCase);
     }
 
-    private LoadedPlugin<T> Load(string folder)
+    /// <summary>載入一個插件資料夾，主檔是「{mainName}.dll」，函式庫清單是「{mainName}.deps.json」。其他規則和 <see cref="LoadAll"/> 一樣。</summary>
+    /// <remarks>
+    /// 資料夾名稱和主檔名稱可以不同，例如資料夾用隨機的名稱，主檔還是原本的名稱。
+    /// 同 <see cref="LoadAll"/>，這個方法會執行插件的程式碼，只從一個執行緒呼叫。
+    /// </remarks>
+    /// <param name="folder">插件資料夾的完整路徑。</param>
+    /// <param name="mainName">主檔名稱，不含 .dll，不能有路徑。</param>
+    /// <returns>載入結果，<see cref="LoadedPlugin{T}.FolderName"/> 是資料夾名稱。失敗時原因在 <see cref="LoadedPlugin{T}.Error"/>。</returns>
+    /// <exception cref="ArgumentException"><paramref name="folder"/> 或 <paramref name="mainName"/> 是空字串，或 <paramref name="mainName"/> 有路徑字元。</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="folder"/> 或 <paramref name="mainName"/> 是 null。</exception>
+    public LoadedPlugin<T> Load(string folder, string mainName)
     {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        ArgumentException.ThrowIfNullOrEmpty(mainName);
+        // 兩種分隔字元都擋，不看目前的系統，這樣同一份插件在哪個系統上的結果都一樣
+        if (mainName.AsSpan().ContainsAny('/', '\\') || mainName is "." or "..")
+            throw new ArgumentException("主檔名稱只能是檔名，不能有路徑。", nameof(mainName));
+
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var name = Path.GetFileName(folder);
-        var main = Path.Combine(folder, name + ".dll");
+        var main = Path.Combine(folder, mainName + ".dll");
 
         // 每一步開始前，先寫好這一步失敗時要說的話，訊息才會指到真正有問題的地方
         var problem = "讀不了插件資料夾，沒辦法確認裡面有沒有連結。";
@@ -111,12 +130,12 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
             var location = PluginLoadContext.PathForResolver(folder);
             if (location.Contains(Path.PathSeparator))
                 return Failed($"完整路徑不能有「{Path.PathSeparator}」，不然 .NET 找不到插件帶的函式庫。請改名或換位置：{location}");
-            if (!File.Exists(main)) return Failed($"裡面沒有主檔「{name}.dll」。");
+            if (!File.Exists(main)) return Failed($"裡面沒有主檔「{mainName}.dll」。");
 
-            problem = $"看不出插件帶了哪些函式庫，「{name}.deps.json」可能壞了。";
+            problem = $"看不出插件帶了哪些函式庫，「{mainName}.deps.json」可能壞了。";
             var context = new PluginLoadContext(folder, main, _shared);
 
-            problem = $"讀不了主檔「{name}.dll」，可能不是 .NET 函式庫、檔案壞了，或被別的程式鎖住。";
+            problem = $"讀不了主檔「{mainName}.dll」，可能不是 .NET 函式庫、檔案壞了，或被別的程式鎖住。";
             var assembly = context.LoadFromAssemblyPath(main);
 
             problem = "讀不出主檔裡的類別，可能有函式庫少了或壞了，或是用不同版本的約定編譯的。";

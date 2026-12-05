@@ -264,6 +264,8 @@ dotnet publish Hello -c Release -o 主程式的資料夾/plugins/Hello
 
 class library 編譯的時候，不會把 NuGet 套件的 DLL 複製到輸出資料夾，`publish` 才會全部放在一起。少了 DLL 的插件，`LoadAll` 不一定看得出來，可能會當作載入成功，第一次用到那個 DLL 才丟 `FileNotFoundException`。所以範例呼叫插件的時候也要接住例外。
 
+資料夾名稱和主檔名稱不同時（例如資料夾用隨機的名稱），用 `Load(資料夾完整路徑, "Hello")` 載入單一插件。主檔是 `Hello.dll`，函式庫清單是 `Hello.deps.json`，其他規則和 `LoadAll` 一樣。主檔名稱不能有路徑。
+
 一個插件載入失敗不影響其他插件，原因在 `Error`。訊息是寫給人看的，後半段可能是插件自己的文字，所以放到畫面上之前先經過 `DisplayText.Clean`。
 
 **插件能做主程式能做的任何事，包含讀密碼和刪檔案。** `PluginLoader` 只分開函式庫的版本，擋不住惡意的插件。只能載入你確認過來源的插件。
