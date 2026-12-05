@@ -51,13 +51,10 @@ public sealed class FilePicker : IFilePicker
     /// <inheritdoc />
     public async Task<string?> ReadTextAsync()
     {
-        var files = await _storage.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = false, FileTypeFilter = [_type] });
-        if (files.Count == 0)
+        var bytes = await ReadBytesAsync();
+        if (bytes is null)
             return null;
 
-        using var file = files[0];
-        await using var stream = await file.OpenReadAsync();
-        var bytes = await ReadAsync(stream);
         try
         {
             return Utf8.GetString(bytes).TrimStart('\uFEFF');
@@ -66,6 +63,18 @@ public sealed class FilePicker : IFilePicker
         {
             throw new InvalidDataException("這不是 UTF-8 的文字檔。", e);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]?> ReadBytesAsync()
+    {
+        var files = await _storage.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = false, FileTypeFilter = [_type] });
+        if (files.Count == 0)
+            return null;
+
+        using var file = files[0];
+        await using var stream = await file.OpenReadAsync();
+        return await ReadAsync(stream);
     }
 
     /// <inheritdoc />

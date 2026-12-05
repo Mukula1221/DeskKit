@@ -375,7 +375,7 @@ desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
 ## 常駐圖示和選擇檔案
 
 - `BadgeIcon.Draw` 畫常駐圖示，也就是工作列右邊的小圖示。右下角可以加 1 到 3 個字，縮到 16x16 還看得清楚。
-- `FilePicker` 請使用者選一個檔案，讀寫 UTF-8 文字。讀檔預設最多 1 MB，因為檔案可能是別人給的。
+- `FilePicker` 請使用者選一個檔案，讀寫 UTF-8 文字，也可以用 `ReadBytesAsync` 讀出原樣的 byte，例如 zip 檔。讀檔預設最多 1 MB，因為檔案可能是別人給的，文字和 byte 都一樣。
 
 ## 要注意的事
 

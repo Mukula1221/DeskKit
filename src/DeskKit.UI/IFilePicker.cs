@@ -1,6 +1,6 @@
 namespace DeskKit.UI;
 
-/// <summary>讓使用者選一個檔案，讀出或寫入裡面的文字。分成介面，畫面的測試才不用真的打開選擇檔案的視窗。</summary>
+/// <summary>讓使用者選一個檔案，讀出裡面的文字或 byte，或寫入文字。分成介面，畫面的測試才不用真的打開選擇檔案的視窗。</summary>
 /// <remarks>只能在畫面執行緒（UI thread）上呼叫。</remarks>
 public interface IFilePicker
 {
@@ -10,6 +10,13 @@ public interface IFilePicker
     /// <exception cref="IOException">讀不到檔案。</exception>
     /// <exception cref="UnauthorizedAccessException">沒有權限讀取。</exception>
     Task<string?> ReadTextAsync();
+
+    /// <summary>請使用者選一個檔案，讀出全部的內容。</summary>
+    /// <returns>檔案的內容，使用者取消時是 null。</returns>
+    /// <exception cref="InvalidDataException">檔案太大。訊息可以直接給使用者看。</exception>
+    /// <exception cref="IOException">讀不到檔案。</exception>
+    /// <exception cref="UnauthorizedAccessException">沒有權限讀取。</exception>
+    Task<byte[]?> ReadBytesAsync();
 
     /// <summary>請使用者選要存在哪裡，把文字用 UTF-8 寫進去。檔案原本的內容會全部換掉。</summary>
     /// <param name="suggestedName">建議的檔名，不用加副檔名。</param>

@@ -124,6 +124,44 @@ public sealed class FilePickerTests : IDisposable
     });
 
     [Fact]
+    public Task ReadBytes_ReturnsTheWholeFile() => HeadlessApp.RunAsync(async () =>
+    {
+        // 不是 UTF-8 的文字，讀二進位檔不能檢查內容
+        byte[] content = [0x50, 0x4B, 0x03, 0x04, 0xFF];
+        File.WriteAllBytes(FilePath, content);
+        var storage = await FakeStorage.With(FilePath);
+
+        var bytes = await new FilePicker(storage.Provider, "設定檔", "json", 1000).ReadBytesAsync();
+
+        Assert.Equal(content, bytes);
+        Assert.Equal(["*.json"], storage.Open!.FileTypeFilter!.Single().Patterns!);
+    });
+
+    [Fact]
+    public Task ReadBytes_ReturnsNull_WhenCancelled() => HeadlessApp.RunAsync(async () =>
+    {
+        var picker = new FilePicker((await FakeStorage.With(null)).Provider, "設定檔", "json", 1000);
+
+        Assert.Null(await picker.ReadBytesAsync());
+    });
+
+    [Fact]
+    public Task ReadBytes_RejectsAFileOverTheLimit() => HeadlessApp.RunAsync(async () =>
+    {
+        var storage = await FakeStorage.With(FilePath);
+        var picker = new FilePicker(storage.Provider, "設定檔", "json", 10);
+
+        File.WriteAllBytes(FilePath, new byte[10]);
+        Assert.Equal(10, (await picker.ReadBytesAsync())!.Length);
+
+        File.WriteAllBytes(FilePath, new byte[11]);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(picker.ReadBytesAsync);
+        var textError = await Assert.ThrowsAsync<InvalidDataException>(picker.ReadTextAsync);
+        Assert.Equal(textError.Message, error.Message);
+        Assert.Contains("10 byte", error.Message);
+    });
+
+    [Fact]
     public Task Window_IsEnoughToCreateOne_AndInvalidArgumentsAreRejected() => HeadlessApp.Run(() =>
     {
         var window = new Window();

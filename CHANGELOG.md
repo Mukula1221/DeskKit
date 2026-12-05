@@ -37,7 +37,7 @@
 - `FormModel`、`FormView`：從欄位清單產生設定表單。
 - `ToastService`：系統通知。
 - `BadgeIcon`：畫可以加小字的常駐圖示。
-- `FilePicker`：請使用者選檔案，讀寫文字。
+- `FilePicker`：請使用者選檔案，讀寫文字，也可以讀二進位檔（`ReadBytesAsync`）。
 
 ### 已知的限制
 
