@@ -34,14 +34,6 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
-    <!-- 「載入清單」旁邊都是文字，用主題色才看得出可以按 -->
-    <Style Selector="Button.flat">
-      <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
-    </Style>
-    <Style Selector="Button.flat:pointerover">
-      <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
-    </Style>
-
     <!-- 和 Button.item 一樣：卡片、分隔線、緊密 -->
     <Style Selector="Border.field">
       <Setter Property="Padding" Value="4,10" />
@@ -100,7 +92,8 @@
             </DataTemplate>
           </forms:ChoiceBox.ItemTemplate>
         </forms:ChoiceBox>
-        <Button Classes="flat" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
+        <!-- 不加 flush：按鈕在輸入框下面，不移的話，按鈕上的字剛好和框裡的字對齊 -->
+        <Button Classes="flat accent" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
                 AutomationProperties.Name="{Binding LoadName}" />
       </StackPanel>
     </DataTemplate>
@@ -114,7 +107,7 @@
                              AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
           </ScrollViewer>
         </Border>
-        <Button Classes="flat" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
+        <Button Classes="flat accent" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
                 AutomationProperties.Name="{Binding LoadName}" />
       </StackPanel>
     </DataTemplate>

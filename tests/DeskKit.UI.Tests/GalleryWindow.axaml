@@ -115,6 +115,8 @@
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="8">
             <TextBlock Classes="title" Text="下拉選單" />
+            <TextBlock x:Name="AboveFlush" Text="旁邊都是文字" />
+            <Button x:Name="AccentFlush" Classes="flat accent flush" Content="靠左的按鈕" />
             <ComboBox x:Name="EmptyChoice" HorizontalAlignment="Stretch" PlaceholderText="請選擇">
               <ComboBoxItem Content="第一個" />
             </ComboBox>

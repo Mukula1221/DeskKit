@@ -34,6 +34,8 @@
 ### DeskKit.UI
 
 - `LookManager`：三種風格、深淺色和三種主題色。
+- 共用樣式 `Path.status`：四種狀態圖示，形狀都不一樣，「正常」用綠色。
+- 共用樣式 `Button.flat` 加 `accent`、`flush`：字用主題色，以及往左對齊上面的文字。
 - `FormModel`、`FormView`：從欄位清單產生設定表單。
 - `ToastService`：系統通知。
 - `BadgeIcon`：畫可以加小字的常駐圖示。
