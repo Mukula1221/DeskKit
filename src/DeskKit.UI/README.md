@@ -55,8 +55,12 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 | `Path.status` | 狀態圖示，再加 `ok`（綠色實心圓）、`idle`（空心圓）、`attention`（驚嘆號）或 `notloaded`（叉叉） |
 
 - 旁邊都是文字的扁平按鈕，加 `accent`。灰色的字看不出可以按。
-- 一欄裡最左邊的扁平按鈕，加 `flush`，按鈕上的字會和上面的文字對齊。和別的按鈕並排時，只有第一顆加。按鈕在輸入框下面時不加，不加的話字剛好和框裡的字對齊。
-- `flush` 的按鈕會往左伸出 12，滑鼠移上去的底色和焦點外框也在伸出去的地方。放在 `ScrollViewer` 裡時，內容左邊要留 12 以上。`ContentControl`、`UserControl` 這類有樣板的控制項預設會切掉超出範圍的部分。按鈕伸出去的地方超出它們的話，要在它們身上設 `ClipToBounds="False"`。
+  - 整頁的畫面裡，和 `primary` 按鈕並排的扁平按鈕也加 `accent`，和同一頁的其他扁平按鈕一樣。
+  - 對話框裡和 `primary` 按鈕並排的「取消」不加，用灰色的字。
+- 一欄裡最左邊的扁平按鈕，加 `flush`，按鈕上的字會和上面的文字對齊。和別的按鈕並排時，只有第一顆加。
+  - 按鈕在輸入框下面時不加，不加的話字剛好和框裡的字對齊。
+  - 按鈕在每一列左邊有圖示的清單下面時也不加，不加的話字剛好和清單的圖示對齊。
+- `flush` 的按鈕會往左伸出 12，按下去的底色和焦點外框也在伸出去的地方。放在 `ScrollViewer` 裡時，內容左邊要留 12 以上。`ContentControl`、`UserControl` 這類有樣板的控制項預設會切掉超出範圍的部分。按鈕伸出去的地方超出它們的話，要在它們身上設 `ClipToBounds="False"`。
 - `Button.item` 裡的 `title` 和 `preview` 要放在同一個 `DockPanel`，`Compact` 風格才能排成一行。
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。
 - Fluent 的 `TextBox`、`ComboBox`、`CheckBox`、`ToggleSwitch` 和捲軸也會跟著配色，不用指定樣式。**其他 Fluent 控制項還是原本的顏色**，例如沒有指定樣式的 `Button`、`RadioButton` 和 `Slider`。

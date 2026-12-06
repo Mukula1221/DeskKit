@@ -106,7 +106,7 @@
   <Style Selector="Button.flat.accent:pointerover">
     <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
   </Style>
-  <!-- 邊框 2 加內距 10，字會比上面的文字往右 12。往左移回去，滑鼠移上去的底色和焦點外框也跟著伸到左邊 -->
+  <!-- 邊框 2 加內距 10，字會比上面的文字往右 12。往左移回去，按下去的底色和焦點外框也跟著伸到左邊 -->
   <Style Selector="Button.flat.flush">
     <Setter Property="Margin" Value="-12,0,0,0" />
   </Style>
