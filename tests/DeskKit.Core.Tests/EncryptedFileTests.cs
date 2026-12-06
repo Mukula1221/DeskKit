@@ -312,5 +312,7 @@ public sealed class EncryptedFileTests : IDisposable
         public void Write(string name, string value) => _stored = store(Written = value);
 
         public void Delete(string name) => _stored = null;
+
+        public void DeleteStartingWith(string prefix) => _stored = null;
     }
 }

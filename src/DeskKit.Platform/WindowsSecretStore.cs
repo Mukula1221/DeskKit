@@ -154,6 +154,33 @@ public sealed class WindowsSecretStore : ISecretStore
         if (error != NotFound) ThrowIfFailed(error, "刪除", target);
     }
 
+    /// <inheritdoc />
+    /// <remarks>比對名稱開頭時不分大小寫，這是 Windows 的規則，和 <see cref="MemorySecretStore"/> 不一樣。</remarks>
+    /// <exception cref="ArgumentException"><paramref name="prefix"/> 是空字串，或含有 <c>*</c> 或 NUL 字元。</exception>
+    /// <exception cref="Win32Exception">Windows 沒辦法列出或刪除，<see cref="Win32Exception.NativeErrorCode"/> 是 Windows 的錯誤碼。</exception>
+    public void DeleteStartingWith(string prefix)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(prefix);
+        NativeText.ThrowIfCutOff(prefix, nameof(prefix));
+        if (prefix.Contains('*'))
+            throw new ArgumentException("prefix 不能有 *，這是 Windows 的萬用字元。", nameof(prefix));
+
+        var filter = $"{_appName}/{prefix}*";
+        // 列舉和刪除在同一個 Gate 裡，中間不會有同一個程序的寫入插進來
+        lock (Gate)
+        {
+            var error = _windows.Enumerate(filter, out var targets);
+            if (error == NotFound) return;
+            ThrowIfFailed(error, "列出", filter);
+
+            foreach (var target in targets)
+            {
+                error = _windows.Delete(target);
+                if (error != NotFound) ThrowIfFailed(error, "刪除", target);
+            }
+        }
+    }
+
     private string TargetFor(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

@@ -30,4 +30,17 @@ public sealed class MemorySecretStore : ISecretStore
         ArgumentNullException.ThrowIfNull(name);
         lock (_gate) _values.Remove(name);
     }
+
+    /// <inheritdoc />
+    public void DeleteStartingWith(string prefix)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(prefix);
+        if (prefix.AsSpan().IndexOfAny('*', '\0') >= 0)
+            throw new ArgumentException("prefix 不能有 * 或 NUL 字元。", nameof(prefix));
+        lock (_gate)
+        {
+            foreach (var name in _values.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+                _values.Remove(name);
+        }
+    }
 }

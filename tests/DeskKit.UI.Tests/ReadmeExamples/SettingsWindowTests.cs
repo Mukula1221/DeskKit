@@ -415,6 +415,13 @@ public sealed class SettingsWindowTests : IDisposable
             _names.Remove(name);
         }
 
+        public void DeleteStartingWith(string prefix)
+        {
+            if (CannotDelete) throw new Win32Exception(1312, "密碼庫壞了");
+            _store.DeleteStartingWith(prefix);
+            _names.RemoveWhere(n => n.StartsWith(prefix, StringComparison.Ordinal));
+        }
+
         private void ThrowIfBroken()
         {
             if (IsBroken) throw new Win32Exception(1312, "密碼庫壞了");

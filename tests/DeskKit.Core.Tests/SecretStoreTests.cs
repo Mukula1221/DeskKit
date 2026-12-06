@@ -29,6 +29,48 @@ public class SecretStoreTests
     }
 
     [Fact]
+    public void DeleteStartingWith_DeletesOnlyMatchingNames()
+    {
+        var store = new MemorySecretStore();
+        store.Write("connection/demo/password@x", "one");
+        store.Write("connection/demo/token@y", "two");
+        store.Write("connection/demo2/password@x", "three");
+
+        store.DeleteStartingWith("connection/demo/");
+
+        Assert.Null(store.Read("connection/demo/password@x"));
+        Assert.Null(store.Read("connection/demo/token@y"));
+        Assert.Equal("three", store.Read("connection/demo2/password@x"));
+    }
+
+    [Fact]
+    public void DeleteStartingWith_NothingMatches_DoesNothing()
+    {
+        var store = new MemorySecretStore();
+        store.Write("pw", "one");
+
+        store.DeleteStartingWith("other/");
+
+        Assert.Equal("one", store.Read("pw"));
+    }
+
+    [Fact]
+    public void DeleteStartingWith_EmptyOrWildcard_Throws()
+    {
+        var store = new MemorySecretStore();
+        store.Write("pw", "one");
+
+        foreach (var prefix in new[] { "", "a*", "a\0" })
+            Assert.Equal("prefix", Assert.Throws<ArgumentException>(() => store.DeleteStartingWith(prefix)).ParamName);
+
+        Assert.Equal("one", store.Read("pw"));
+    }
+
+    [Fact]
+    public void DeleteStartingWith_Null_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => new MemorySecretStore().DeleteStartingWith(null!));
+
+    [Fact]
     public void ToString_DoesNotShowTheSecrets()
     {
         var store = new MemorySecretStore();

@@ -13,6 +13,9 @@ internal interface ICredentialApi
 
     int Delete(string target);
 
+    // 找不到任何一筆時回傳 1168。成功時 targets 是每一筆的完整名稱，Windows 配的記憶體已經釋放
+    int Enumerate(string filter, out string[] targets);
+
     void Free(nint credential);
 }
 
@@ -69,6 +72,28 @@ internal sealed class CredentialApi : ICredentialApi
 
     public int Delete(string target) => CredDeleteW(target, Generic, 0) ? 0 : Marshal.GetLastPInvokeError();
 
+    public int Enumerate(string filter, out string[] targets)
+    {
+        targets = [];
+        if (!CredEnumerateW(filter, 0, out var count, out var credentials)) return Marshal.GetLastPInvokeError();
+
+        try
+        {
+            targets = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var credential = Marshal.PtrToStructure<Credential>(Marshal.ReadIntPtr(credentials, i * nint.Size));
+                targets[i] = Marshal.PtrToStringUni(credential.TargetName) ?? "";
+            }
+
+            return 0;
+        }
+        finally
+        {
+            CredFree(credentials);
+        }
+    }
+
     public void Free(nint credential) => CredFree(credential);
 
     [DllImport("advapi32.dll", SetLastError = true)]
@@ -82,6 +107,10 @@ internal sealed class CredentialApi : ICredentialApi
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool CredDeleteW(string target, uint type, uint flags);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool CredEnumerateW(string filter, uint flags, out uint count, out nint credentials);
 
     [DllImport("advapi32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

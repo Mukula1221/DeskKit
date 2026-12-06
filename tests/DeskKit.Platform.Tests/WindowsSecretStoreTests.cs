@@ -212,6 +212,43 @@ public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTur
     }
 
     [Fact]
+    public void DeleteStartingWith_EnumeratesWithAppNamePrefixAndDeletesEach()
+    {
+        var windows = new FakeCredentials
+        {
+            Listed = [$"{_app}/connection/demo/password@x", $"{_app}/connection/demo/token@y"],
+        };
+
+        CreateStore(_app, windows).DeleteStartingWith("connection/demo/");
+
+        Assert.Equal($"{_app}/connection/demo/*", windows.Filter);
+        Assert.Equal(windows.Listed, windows.Deleted);
+    }
+
+    [Fact]
+    public void DeleteStartingWith_NotFound_DoesNothing()
+    {
+        var windows = new FakeCredentials { Error = 1168 };
+
+        CreateStore(_app, windows).DeleteStartingWith("connection/demo/");
+
+        Assert.Empty(windows.Deleted);
+    }
+
+    [Fact]
+    public void DeleteStartingWith_EnumerateFails_ThrowsWin32Exception()
+    {
+        const int accessDenied = 5;
+        var windows = new FakeCredentials { Error = accessDenied, Listed = [$"{_app}/connection/demo/hunter2"] };
+
+        var ex = Assert.Throws<Win32Exception>(() => CreateStore(_app, windows).DeleteStartingWith("connection/demo/"));
+
+        Assert.Equal(accessDenied, ex.NativeErrorCode);
+        Assert.DoesNotContain("hunter2", ex.ToString());
+        Assert.Empty(windows.Deleted);
+    }
+
+    [Fact]
     public void RealErrors_KeepTheCodeFromWindows()
     {
         var store = CreateStore(_app);
@@ -394,6 +431,21 @@ public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTur
         public int Delete(string target)
         {
             Count();
+            Deleted.Add(target);
+            return Error;
+        }
+
+        public string[] Listed { get; init; } = [];
+
+        public string? Filter { get; private set; }
+
+        public List<string> Deleted { get; } = [];
+
+        public int Enumerate(string filter, out string[] targets)
+        {
+            Count();
+            Filter = filter;
+            targets = Error == 0 ? Listed : [];
             return Error;
         }
 
