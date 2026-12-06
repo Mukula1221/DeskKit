@@ -51,9 +51,9 @@ public sealed class PaletteTests
         foreach (var background in new[] { colors.Background, colors.Panel, colors.Card })
             Assert.InRange(Palette.Contrast(Palette.Ok, background), 3, 21);
 
-        var selected = Palette.Contrast(Palette.Ok, colors.AccentBackground);
-        if (selected < 3)
-            Assert.Skip($"Palette.Ok 放在選到的那一列（AccentBackground {colors.AccentBackground}）上，對比只有 {selected:0.00}，不到 3。");
+        // 淺色主題選到的那一列只有約 2.94 到 2.98，使用者在 2026-12-06 同意這裡的下限放寬到 2.9
+        var floor = dark ? 3 : 2.9;
+        Assert.InRange(Palette.Contrast(Palette.Ok, colors.AccentBackground), floor, 21);
     }
 
     [Fact]
