@@ -268,6 +268,8 @@ class library 編譯的時候，不會把 NuGet 套件的 DLL 複製到輸出資
 
 一個插件載入失敗不影響其他插件，原因在 `Error`。訊息是寫給人看的，後半段可能是插件自己的文字，所以放到畫面上之前先經過 `DisplayText.Clean`。
 
+`Error` 是 `PluginLoadException`。中文原因在 `Reason`，接在後面的 .NET 或插件訊息在 `Detail`，可能是英文，也可能帶著完整路徑。只想給一般使用者看中文原因的話，顯示 `Reason`，整個例外寫進 log。`ThrownByPlugin` 是 true 時，`Detail` 是插件的建構式自己丟的訊息。
+
 **插件能做主程式能做的任何事，包含讀密碼和刪檔案。** `PluginLoader` 只分開函式庫的版本，擋不住惡意的插件。只能載入你確認過來源的插件。
 
 會載入失敗的情況：

@@ -10,11 +10,39 @@ namespace DeskKit.Core.Plugins;
 /// <param name="FolderName">插件資料夾的名稱，不含路徑。</param>
 /// <param name="Plugin">建立好的插件。載入失敗時是 null。</param>
 /// <param name="Error">
-/// 載入失敗的原因。<see cref="Exception.Message"/> 是給人看的，會寫出是哪個資料夾、哪裡有問題。
+/// 載入失敗的原因，<see cref="PluginLoader{T}"/> 給的一定是 <see cref="PluginLoadException"/>。
+/// <see cref="Exception.Message"/> 是給人看的，會寫出是哪個資料夾、哪裡有問題。
 /// 中文說明後面會接 .NET 或插件自己的錯誤訊息，那一段可能是英文，也可能有換行。
 /// 如果是別的例外造成的，原本的例外在 <see cref="Exception.InnerException"/>。載入成功時是 null。
 /// </param>
 public sealed record LoadedPlugin<T>(string FolderName, T? Plugin, Exception? Error) where T : class;
+
+/// <summary>
+/// <see cref="PluginLoader{T}"/> 載入一個插件資料夾失敗的原因。
+/// <see cref="Exception.Message"/> 是「插件資料夾「{<paramref name="folderName"/>}」沒有載入：」接上 <paramref name="reason"/> 和 <paramref name="detail"/>。
+/// </summary>
+/// <param name="folderName">插件資料夾的名稱，不含路徑。</param>
+/// <param name="reason">DeskKit 寫的中文原因，例如「讀不了主檔「Hello.dll」…」。說明連結或路徑的問題時會寫出路徑。</param>
+/// <param name="detail">
+/// 接在 <paramref name="reason"/> 後面的 .NET 或插件自己的錯誤訊息，可能是英文、有換行、有完整路徑。沒有的話是 null。
+/// </param>
+/// <param name="thrownByPlugin">true 代表插件的建構式丟出例外，<paramref name="detail"/> 是插件的訊息，不是 .NET 的。</param>
+/// <param name="innerException">原本的例外。</param>
+public sealed class PluginLoadException(string folderName, string reason, string? detail = null, bool thrownByPlugin = false, Exception? innerException = null)
+    : InvalidOperationException($"插件資料夾「{folderName}」沒有載入：{reason}{detail}", innerException)
+{
+    /// <summary>插件資料夾的名稱，不含路徑。</summary>
+    public string FolderName { get; } = folderName;
+
+    /// <summary>DeskKit 寫的中文原因。說明連結或路徑的問題時會寫出路徑。</summary>
+    public string Reason { get; } = reason;
+
+    /// <summary>接在 <see cref="Reason"/> 後面的 .NET 或插件自己的錯誤訊息，可能是英文、有換行、有完整路徑。沒有的話是 null。</summary>
+    public string? Detail { get; } = detail;
+
+    /// <summary>true 代表插件的建構式丟出例外，<see cref="Detail"/> 是插件的訊息，不是 .NET 的。</summary>
+    public bool ThrownByPlugin { get; } = thrownByPlugin;
+}
 
 /// <summary>
 /// 從資料夾載入別人寫的插件。每個子資料夾是一個插件，主檔是「{資料夾名稱}.dll」，
@@ -129,6 +157,7 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
 
         // 每一步開始前，先寫好這一步失敗時要說的話，訊息才會指到真正有問題的地方
         var problem = "讀不了插件資料夾，沒辦法確認裡面有沒有連結。";
+        var creating = false;
         try
         {
             if (PluginLoadContext.FindLink(folder) is { } link) return Failed(PluginLoadContext.LinkProblem(link));
@@ -153,6 +182,7 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
             if (usable.Count > 1) return Failed($"實作 {typeof(T)} 的公開類別只能有一個，主檔裡有 {usable.Count} 個：{Names(usable)}。");
 
             problem = $"建立 {usable[0]} 的時候丟出例外：";
+            creating = true;
             // DoNotWrapExceptions：建構式丟的例外原樣丟出來，不會包成 TargetInvocationException
             var plugin = Activator.CreateInstance(
                 usable[0], BindingFlags.Public | BindingFlags.Instance | BindingFlags.DoNotWrapExceptions, null, null, null);
@@ -160,11 +190,10 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         }
         catch (Exception ex)
         {
-            return Failed(problem + Explain(ex), ex);
+            return new(name, null, new PluginLoadException(name, problem, Explain(ex), creating, ex));
         }
 
-        LoadedPlugin<T> Failed(string reason, Exception? cause = null) =>
-            new(name, null, new InvalidOperationException($"插件資料夾「{name}」沒有載入：{reason}", cause));
+        LoadedPlugin<T> Failed(string reason) => new(name, null, new PluginLoadException(name, reason));
 
         static string Names(IEnumerable<Type> types) => string.Join("、", types);
     }

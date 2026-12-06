@@ -244,6 +244,32 @@ public sealed class PluginLoaderTests
         Assert.IsType<BadImageFormatException>(results[2].Error!.InnerException);
     }
 
+    // 主程式要能只顯示中文原因，英文的 .NET 訊息和路徑另外放。插件自己丟的訊息要分得出來
+    [Fact]
+    public void Error_KeepsTheReason_ApartFromTheDetail()
+    {
+        _box.Install("Faulty");
+        var bad = Directory.CreateDirectory(Path.Combine(_box.Plugins, "bad")).FullName;
+        File.WriteAllText(Path.Combine(bad, "bad.dll"), "這不是 DLL");
+        Directory.CreateDirectory(Path.Combine(_box.Plugins, "empty"));
+
+        var results = LoadAll();
+
+        Assert.Equal(["Faulty", "bad", "empty"], results.Select(r => r.FolderName));
+        var faulty = Assert.IsType<PluginLoadException>(results[0].Error);
+        Assert.Equal(("Faulty", "建立 Faulty.ThrowsWhenCreated 的時候丟出例外：", "今天不想打招呼", true),
+            (faulty.FolderName, faulty.Reason, faulty.Detail, faulty.ThrownByPlugin));
+        var broken = Assert.IsType<PluginLoadException>(results[1].Error);
+        Assert.Equal(("bad", "讀不了主檔「bad.dll」，可能不是 .NET 函式庫、檔案壞了，或被別的程式鎖住。", false),
+            (broken.FolderName, broken.Reason, broken.ThrownByPlugin));
+        Assert.Contains(Path.Combine(bad, "bad.dll"), broken.Detail);
+        Assert.Equal($"插件資料夾「bad」沒有載入：{broken.Reason}{broken.Detail}", broken.Message);
+        Assert.IsType<BadImageFormatException>(broken.InnerException);
+        var empty = Assert.IsType<PluginLoadException>(results[2].Error);
+        Assert.Equal(("裡面沒有主檔「empty.dll」。", null, false), (empty.Reason, empty.Detail, empty.ThrownByPlugin));
+        Assert.Equal("插件資料夾「empty」沒有載入：裡面沒有主檔「empty.dll」。", empty.Message);
+    }
+
     [Fact]
     public void BrokenDepsFile_IsReported()
     {
