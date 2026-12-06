@@ -52,6 +52,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 | `TextBlock.title` | 一列的標題，太長會用 … 結尾 |
 | `TextBlock.preview` | 一列的內容，太長會用 … 結尾 |
 | `TextBlock.caption` | 小字說明，例如時間 |
+| `Path.status` | 狀態圖示，再加 `ok`（綠色實心圓）、`idle`（空心圓）、`attention`（驚嘆號）或 `notloaded`（叉叉） |
 
 - `Button.item` 裡的 `title` 和 `preview` 要放在同一個 `DockPanel`，`Compact` 風格才能排成一行。
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。

@@ -243,6 +243,35 @@ public sealed class GalleryTests
         }
     });
 
+    // 形狀都不一樣，分不出顏色的人也看得出差別。「正常」用 Ok 的綠色，不跟著主題色變，選橘色時才不會像出錯
+    [Fact]
+    public Task StatusIcons_HaveTheirOwnShapeAndColor() => HeadlessApp.OnGallery(gallery =>
+    {
+        (string Class, string Shape, string Brush)[] expected =
+        [
+            ("ok", "DeskKitStatusOkIcon", "DeskKitOkBrush"),
+            ("idle", "DeskKitStatusIdleIcon", "DeskKitSubtleBrush"),
+            ("attention", "DeskKitStatusAttentionIcon", "DeskKitProblemBrush"),
+            ("notloaded", "DeskKitStatusNotLoadedIcon", "DeskKitProblemBrush"),
+        ];
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            gallery.UpdateLayout();
+            foreach (var (name, shape, brush) in expected)
+            {
+                var icon = Assert.Single(gallery.StatusIcons.Children.OfType<Avalonia.Controls.Shapes.Path>(), p => p.Classes.Contains(name));
+                Assert.True(Shown.IsOnScreen(icon), $"{look}：{name} 沒有畫出來。");
+                Assert.Same(icon.FindResource(shape), icon.Data);
+                Assert.Same(icon.FindResource(brush), icon.Fill ?? icon.Stroke);
+            }
+
+            Assert.Equal(Palette.Ok, Assert.IsAssignableFrom<ISolidColorBrush>(gallery.FindResource("DeskKitOkBrush")).Color);
+        }
+
+        Assert.Equal(4, expected.Select(e => gallery.FindResource(e.Shape)).OfType<Geometry>().Distinct().Count());
+    });
+
     [Fact]
     public Task Text_IsSmoothedInGray() => HeadlessApp.OnGallery(gallery =>
     {

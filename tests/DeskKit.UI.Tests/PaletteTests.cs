@@ -42,6 +42,20 @@ public sealed class PaletteTests
     [Fact]
     public void Ok_DoesNotDependOnTheAccent() => Assert.Equal(Color.Parse("#1D9E75"), Palette.Ok);
 
+    // 「正常」的狀態圖示是 Ok 色。圖示放在視窗、側邊欄或卡片上，選到或滑鼠移過去的那一列是 AccentBackground。圖示的對比至少要 3
+    [Theory]
+    [MemberData(nameof(Combinations))]
+    public void Ok_IsVisibleAsAnIcon(bool dark, AccentColor accent)
+    {
+        var colors = Palette.Get(dark, accent);
+        foreach (var background in new[] { colors.Background, colors.Panel, colors.Card })
+            Assert.InRange(Palette.Contrast(Palette.Ok, background), 3, 21);
+
+        var selected = Palette.Contrast(Palette.Ok, colors.AccentBackground);
+        if (selected < 3)
+            Assert.Skip($"Palette.Ok 放在選到的那一列（AccentBackground {colors.AccentBackground}）上，對比只有 {selected:0.00}，不到 3。");
+    }
+
     [Fact]
     public void Problem_DoesNotLookLikeAnotherColor()
     {

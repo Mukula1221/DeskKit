@@ -30,6 +30,7 @@ internal sealed class LookResources : ResourceDictionary
         SetBrush(accentHover, "DeskKitAccentHoverBrush");
         SetBrush(accentPressed, "DeskKitAccentPressedBrush");
         SetBrush(problem, "DeskKitProblemBrush");
+        SetBrush(Palette.Ok, "DeskKitOkBrush");
 
         // 視窗，以及下拉選單這類另外開的小視窗
         SetBrush(colors.Background, "SystemRegionBrush", "SystemControlBackgroundAltHighBrush");

@@ -1,6 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:look="using:DeskKit.UI.Look"
         x:Class="DeskKit.UI.Tests.GalleryWindow"
         x:ClassModifier="internal"
         Title="外觀總覽" Width="1000" Height="760">
@@ -20,12 +19,11 @@
         <TextBlock Classes="preview" Text="側邊欄的內容，太長的話結尾要有省略符號" />
         <TextBlock Classes="caption" Text="側邊欄的小字" />
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <Ellipse Width="8" Height="8" VerticalAlignment="Center">
-            <Ellipse.Fill>
-              <SolidColorBrush Color="{x:Static look:Palette.Ok}" />
-            </Ellipse.Fill>
-          </Ellipse>
-          <TextBlock Classes="caption" Text="狀態正常" />
+          <Path Classes="status ok" VerticalAlignment="Center" />
+          <Path Classes="status idle" VerticalAlignment="Center" />
+          <Path Classes="status attention" VerticalAlignment="Center" />
+          <Path Classes="status notloaded" VerticalAlignment="Center" />
+          <TextBlock Classes="caption" Text="狀態圖示" />
         </StackPanel>
       </StackPanel>
     </Border>
@@ -44,6 +42,12 @@
         <RadioButton x:Name="CheckedChip" Classes="chip" GroupName="main" Content="已選的選項" IsChecked="True" />
         <RadioButton x:Name="Chip" Classes="chip" GroupName="main" Content="沒選的選項" />
         <RadioButton x:Name="DisabledChip" Classes="chip" GroupName="main" Content="不能選" IsEnabled="False" />
+        <StackPanel x:Name="StatusIcons" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Path Classes="status ok" />
+          <Path Classes="status idle" />
+          <Path Classes="status attention" />
+          <Path Classes="status notloaded" />
+        </StackPanel>
       </WrapPanel>
 
       <StackPanel x:Name="Items">

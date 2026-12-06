@@ -22,6 +22,11 @@ namespace DeskKit.UI.Look;
 /// <para>
 /// 顏色放在視窗的資源裡，畫面可以直接用，會跟著外觀變，例如 <c>Background="{DynamicResource DeskKitPanelBrush}"</c>。
 /// 名稱是 <c>DeskKit</c> 加上 <see cref="PaletteColors"/> 的屬性名稱，再加上 <c>Brush</c>。
+/// 另外還有錯誤色 <c>DeskKitProblemBrush</c>，和狀態正常的綠色 <c>DeskKitOkBrush</c>（<see cref="Palette.Ok"/>）。
+/// </para>
+/// <para>
+/// 狀態圖示用 <c>Path</c> 加上 <c>status</c> 和 <c>ok</c>、<c>idle</c>、<c>attention</c>、<c>notloaded</c> 其中一個 class，
+/// 例如 <c>&lt;Path Classes="status ok" /&gt;</c>。形狀和顏色都由樣式決定，所有畫面看起來一樣。
 /// </para>
 /// <para>
 /// 風格用 class 表示：視窗會有 <c>deskkit</c>，加上 <c>cards</c>、<c>lines</c>、<c>compact</c> 其中一個。

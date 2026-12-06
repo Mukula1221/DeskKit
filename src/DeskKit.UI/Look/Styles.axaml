@@ -2,6 +2,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:look="using:DeskKit.UI.Look">
 
+  <Styles.Resources>
+    <!-- 狀態圖示的形狀，畫在 12x12 裡。形狀都不一樣，分不出顏色的人也看得出差別 -->
+    <StreamGeometry x:Key="DeskKitStatusOkIcon">M6 1a5 5 0 1 0 0 10a5 5 0 1 0 0-10z</StreamGeometry>
+    <StreamGeometry x:Key="DeskKitStatusIdleIcon">M6 1.75a4.25 4.25 0 1 0 0 8.5a4.25 4.25 0 1 0 0-8.5z</StreamGeometry>
+    <StreamGeometry x:Key="DeskKitStatusAttentionIcon">M6 1.5v4.75 M6 10.4v0.1</StreamGeometry>
+    <StreamGeometry x:Key="DeskKitStatusNotLoadedIcon">M2.5 2.5l7 7 M9.5 2.5l-7 7</StreamGeometry>
+  </Styles.Resources>
+
   <!-- 彩色平滑會讓小字帶一點橘色或藍色。下拉選單在 Windows 上是另一個視窗，不會跟著主視窗，所以要另外寫 -->
   <Style Selector=":is(Window).deskkit, :is(Window).deskkit PopupRoot">
     <Setter Property="look:GrayText.IsOn" Value="True" />
@@ -235,6 +243,33 @@
     <Setter Property="StrokeThickness" Value="1.7" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
+
+  <!-- 狀態圖示：Path 加上 status 和 ok、idle、attention、notloaded 其中一個。「正常」用綠色，不跟著主題色變，選橘色時才不會像出錯 -->
+  <Style Selector="Path.status">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+  </Style>
+  <Style Selector="Path.status.ok">
+    <Setter Property="Data" Value="{StaticResource DeskKitStatusOkIcon}" />
+    <Setter Property="Fill" Value="{DynamicResource DeskKitOkBrush}" />
+  </Style>
+  <Style Selector="Path.status.idle">
+    <Setter Property="Data" Value="{StaticResource DeskKitStatusIdleIcon}" />
+    <Setter Property="Stroke" Value="{DynamicResource DeskKitSubtleBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+  </Style>
+  <!-- 驚嘆號只有一條線，畫粗一點，看起來才和實心圓一樣重 -->
+  <Style Selector="Path.status.attention">
+    <Setter Property="Data" Value="{StaticResource DeskKitStatusAttentionIcon}" />
+    <Setter Property="Stroke" Value="{DynamicResource DeskKitProblemBrush}" />
+    <Setter Property="StrokeThickness" Value="3" />
+  </Style>
+  <Style Selector="Path.status.notloaded">
+    <Setter Property="Data" Value="{StaticResource DeskKitStatusNotLoadedIcon}" />
+    <Setter Property="Stroke" Value="{DynamicResource DeskKitProblemBrush}" />
   </Style>
 
   <Style Selector=":is(Window).cards Button.item">
