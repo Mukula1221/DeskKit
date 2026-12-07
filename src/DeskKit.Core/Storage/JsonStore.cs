@@ -207,6 +207,5 @@ public sealed class JsonStore<T> where T : class
         }
     }
 
-    private static string BrokenPath(string path) =>
-        Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}.broken{Path.GetExtension(path)}");
+    private static string BrokenPath(string path) => BrokenFile.PathFor(path);
 }

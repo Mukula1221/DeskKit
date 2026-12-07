@@ -13,6 +13,7 @@
 | 存程式的設定 | `JsonStore<T>` |
 | 存任何檔案，而且寫到一半當機時舊的還在 | `AtomicFile` |
 | 存別人看不懂的檔案，被改過也會發現 | `EncryptedFile` |
+| 加密存一份會改版的資料 | `EncryptedJsonFile<T>` |
 | 寫 log | `FileLog` |
 | 讓背景工作一直活著 | `Supervisor` |
 | 載入別人寫的功能 | `PluginLoader<T>` |
@@ -204,6 +205,57 @@ notes.Write(Encoding.UTF8.GetBytes("今天的筆記"));
 
 - 密碼庫裡有金鑰，但是格式不對。不會自動換一把新的。
 - 產生了新的金鑰，但是沒有真的存進密碼庫。再呼叫一次就好。
+
+### 會改版的加密資料
+
+存的是一份資料（不是任意的位元組），而且之後程式可能會改它的格式，就用 `EncryptedJsonFile<T>`。它把資料存成 JSON 再用 `EncryptedFile` 加密，檔案裡記著格式的版本。
+
+```csharp
+using System.Text.Json;
+using DeskKit.Core.Secrets;
+using DeskKit.Core.Storage;
+
+var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "diary.dat");
+
+// 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+var key = SecretKey.GetOrCreate(new MemorySecretStore(), "diary-key");
+
+// 舊版程式存的檔案。第 1 版的日記只有文字
+new EncryptedJsonFile<DiaryV1>(path, "diary", key, version: 1).Write(new DiaryV1(["今天很忙"]));
+
+// 新版程式是第 2 版，每一篇多了日期
+var file = new EncryptedJsonFile<Diary>(path, "diary", key, version: 2);
+var diary = file.Read((version, root) =>
+{
+    // 只有比第 2 版舊的檔案會來這裡。不認得的版本丟 JsonException，檔案會當作壞掉
+    if (version != 1) throw new JsonException($"不認得第 {version} 版");
+
+    var old = root.Deserialize<DiaryV1>()!;
+    return new Diary([.. old.Lines.Select(text => new Entry(text, "未知"))]);
+});
+
+if (file.WasBroken)
+    Console.WriteLine("以前的日記打不開了，留在 diary.broken.dat");
+
+// 轉換的結果還在記憶體裡，Write 才會存成第 2 版
+diary ??= new Diary([]);
+diary = new Diary([.. diary.Entries, new Entry("新的一篇", "2026-12-07")]);
+file.Write(diary);
+Console.WriteLine($"共 {diary.Entries.Count} 篇，第一篇是「{diary.Entries[0].Text}」，日期 {diary.Entries[0].Date}");
+
+sealed record DiaryV1(IReadOnlyList<string> Lines);
+
+sealed record Diary(IReadOnlyList<Entry> Entries);
+
+sealed record Entry(string Text, string Date);
+```
+
+- 檔案是一個 JSON 物件，第一個屬性是 `"Version"`，後面是資料的屬性，例如 `{"Version":2,"Entries":[...]}`。所以資料自己不能有叫 `Version` 的屬性，`Write` 會丟 `ArgumentException`。
+- 資料的格式一改就把 `version` 加一。檔案的版本比 `version` 舊時，`Read` 把版本和整份 JSON 交給你給的轉換函式，回傳值就是 `Read` 的結果。轉換不會寫回檔案，要等你呼叫 `Write`。
+- 檔案的版本和 `version` 一樣時，直接讀成 `T`。
+- 檔案壞掉時，`Read` 回傳 null，`WasBroken` 是 true，檔案改名成 `diary.broken.dat` 留著。壞掉的意思是：金鑰不對或被改過、不是有版本的 JSON 物件、內容對不上 `T`，或轉換函式丟了 `JsonException`。告訴使用者，不然他只會看到日記不見了。
+- 檔案比程式新時，`Read` 丟 `NewerFileVersionException`，檔案不動。這是新版程式存的，叫使用者更新程式，不要當作壞掉，不然新版的資料會被蓋掉。
+- 轉換函式丟其他例外，或讀寫檔案失敗（`IOException`、`UnauthorizedAccessException`），原樣往上丟，檔案不動。
 
 ## 插件
 
