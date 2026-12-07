@@ -46,6 +46,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 | `Button.primary` | 主要按鈕，一個畫面通常只有一個 |
 | `Button.flat` | 沒有底色的次要按鈕，可以再加 `accent`（字用主題色）或 `flush`（往左對齊文字） |
 | `RadioButton.chip` | 幾個選一個的小標籤 |
+| `ToggleButton.chip` | 和 `RadioButton.chip` 一樣的小標籤，按一下開、再按一下關 |
 | `Button.item` | 清單裡的一列，樣子跟著風格變 |
 | `Border.tile` | 一列左邊的圖示底色，圖示用 `Viewbox` 包起來 |
 | `TextBlock.heading` | 畫面的大標題 |
@@ -304,6 +305,90 @@ internal sealed partial class SettingsWindow : Window
 - 表單自己不會捲動，通常放進 `ScrollViewer`。
 - `loadChoices` 在畫面執行緒上呼叫，要等的事情用 `await` 或 `Task.Run`。
 - 載入的清單最多 10,000 個。超過的話表單會說明有幾個，選項維持原樣。
+
+## 側邊選單
+
+`SideNav` 是視窗左邊切換頁面的選單，顏色和 `RadioButton.chip` 一樣。每一列是一個 `SideNavItem`，有圖示、文字和右邊的數字，底下可以再有一層子項目。
+
+下面是筆記程式的選單：「全部筆記」底下有「工作」和「生活」，接著是「封存」，「設定」上面有一條分隔線。
+
+```csharp
+using System.Collections.ObjectModel;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using DeskKit.UI;
+
+namespace MyApp;
+
+// 筆記程式左邊的選單。視窗裡這樣放：<ui:SideNav Items="{Binding Menu.Items}" SelectedItem="{Binding Menu.Selected}" />
+internal sealed class NotesMenu : ObservableObject
+{
+    private SideNavItem? _selected;
+
+    public NotesMenu()
+    {
+        // 圖示是線條，照 24x24 的座標畫
+        All = new SideNavItem("all", "全部筆記")
+        {
+            Icon = Geometry.Parse("M6 3h9l4 4v14H6z M9 11h7 M9 15h7"),
+            Children = { new("work", "工作"), new("life", "生活") },
+        };
+        Items =
+        [
+            All,
+            new("archive", "封存") { Icon = Geometry.Parse("M3 4h18v4H3z M5 8v12h14V8 M10 12h4") },
+            new("settings", "設定") { Icon = Geometry.Parse("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3"), StartsGroup = true },
+        ];
+        _selected = All;
+    }
+
+    public SideNavItem All { get; }
+
+    // 要用 ObservableCollection，加減列才會馬上顯示
+    public ObservableCollection<SideNavItem> Items { get; }
+
+    // 使用者點了別的列、收合了上層，或選到的那一列被拿掉，選單都會改這裡
+    public SideNavItem? Selected
+    {
+        get => _selected;
+        set => SetProperty(ref _selected, value);
+    }
+
+    // 數字是 0 的資料夾不顯示數字
+    public void ShowCounts(IReadOnlyDictionary<string, int> notesInFolder)
+    {
+        foreach (var folder in All.Children)
+            folder.Count = notesInFolder.GetValueOrDefault(folder.Key);
+        All.Count = notesInFolder.Values.Sum();
+    }
+}
+```
+
+XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。`SelectedItem` 不用指定 `Mode` 就是雙向綁定。
+
+**選到哪一列**
+
+- 使用者點了或用鍵盤移動，`SelectedItem` 會跟著變。按箭頭只收合或展開，不會改選。
+- 收合上層時，選到的是它的子項目，會改選這個上層。
+- 選到的那一列從 `Items` 或 `Children` 拿掉，有上層就改選上層，沒有就變成 null。
+- 程式選了收合起來的子項目，上層會自己展開。
+
+**畫面**
+
+- `Text`、`Count`、`Icon` 和 `Children` 改了，畫面馬上跟著變。要在畫面執行緒改。
+- `Count` 是 0 或負數不顯示，超過 999 顯示 `999+`。
+- 只畫一層子項目。子項目自己的 `Children` 不會顯示。
+- 子項目會縮排，和上層的文字對齊。
+- 圖示用這一列的文字顏色畫，等比例縮放到 16x16。線的粗細固定，所以圖示要是線條，不要填滿。
+- 文字太長會用 … 截掉，滑鼠移上去看得到全名。
+- 列多到放不下時可以捲動。選單要放在有高度限制的地方，例如 `DockPanel` 的左邊。
+
+**鍵盤和螢幕報讀**
+
+- 整個選單只是一個 Tab 停留點，按 Tab 進來會停在選到的那一列。
+- 上下鍵在看得到的列之間移動並選取，Home 和 End 到第一列和最後一列。
+- 左鍵收合展開的上層，在子項目上按會回到上層。右鍵展開收合的上層。
+- 螢幕報讀程式念的是文字加數字，例如「工作 3」。
 
 ## 系統通知
 

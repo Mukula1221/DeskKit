@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
@@ -94,12 +95,34 @@ public sealed class GalleryTests
             for (var presses = 0; missing.Count > 0 && presses < 60; presses++)
             {
                 Press(gallery, PhysicalKey.Tab);
-                if (gallery.FocusManager.GetFocusedElement() is Control control && missing.Remove(control))
-                    Outline.Expect(before, Picture.Of(gallery), Shown.Area(control), $"{look}，{control.Name}");
+                ExpectOutline();
+
+                // 側邊選單整個只是一個 Tab 停留點，其他列要用方向鍵走到
+                if (Focused() is { } row && row.FindAncestorOfType<SideNav>() is not null)
+                {
+                    Press(gallery, PhysicalKey.Home);
+                    ExpectOutline();
+                    for (Control? previous = null; Focused() != previous;)
+                    {
+                        previous = Focused();
+                        Press(gallery, PhysicalKey.ArrowDown);
+                        ExpectOutline();
+                    }
+                }
             }
 
-            Assert.True(missing.Count == 0, $"{look}：用 Tab 走不到 {string.Join("、", missing.Select(c => c.Name))}");
+            Assert.True(missing.Count == 0, $"{look}：用鍵盤走不到 {string.Join("、", missing.Select(NameOf))}");
+
+            Control? Focused() => gallery.FocusManager.GetFocusedElement() as Control;
+
+            void ExpectOutline()
+            {
+                if (Focused() is { } control && missing.Remove(control))
+                    Outline.Expect(before, Picture.Of(gallery), Shown.Area(control), $"{look}，{NameOf(control)}");
+            }
         }
+
+        static string? NameOf(Control control) => control.Name ?? AutomationProperties.GetName(control);
     });
 
     [Fact]

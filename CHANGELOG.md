@@ -38,11 +38,13 @@
 - `LookManager`：三種風格、深淺色和三種主題色。
 - 共用樣式 `Path.status`：四種狀態圖示，形狀都不一樣，「正常」用綠色。
 - 共用樣式 `Button.flat` 加 `accent`、`flush`：字用主題色，以及往左對齊上面的文字。
+- 共用樣式 `ToggleButton.chip`：和 `RadioButton.chip` 一樣的外觀，按一下切換。
 - `FormModel`、`FormView`：從欄位清單產生設定表單。
 - 多選欄位可以巢狀：勾了上層，底下全部跟著勾、不能單獨取消，值只存自己勾的。
 - `ToastService`：系統通知。
 - `BadgeIcon`：畫可以加小字的常駐圖示。
 - `FilePicker`：請使用者選檔案，讀寫文字，也可以讀二進位檔（`ReadBytesAsync`）。
+- `SideNav`、`SideNavItem`：側邊選單。每一列有圖示、文字、數字，可以有一層子項目並收合，可以只用鍵盤操作。
 
 ### 已知的限制
 

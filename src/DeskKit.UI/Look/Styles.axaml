@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:look="using:DeskKit.UI.Look">
+        xmlns:look="using:DeskKit.UI.Look"
+        xmlns:ui="using:DeskKit.UI">
 
   <Styles.Resources>
     <!-- 狀態圖示的形狀，畫在 12x12 裡。形狀都不一樣，分不出顏色的人也看得出差別 -->
@@ -156,9 +157,10 @@
     </Setter>
   </Style>
 
-  <Style Selector="RadioButton.chip">
+  <!-- RadioButton 也是 ToggleButton，所以 RadioButton.chip 和 ToggleButton.chip 共用 -->
+  <Style Selector=":is(ToggleButton).chip">
     <Setter Property="Theme">
-      <ControlTheme TargetType="RadioButton">
+      <ControlTheme TargetType="ToggleButton">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
@@ -201,6 +203,58 @@
         </Style>
       </ControlTheme>
     </Setter>
+  </Style>
+
+  <!-- 側邊選單的每一列：chip 的顏色，放大成一整列 -->
+  <Style Selector="ui|SideNav RadioButton.chip">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.chip TextBlock">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.chip TextBlock.caption">
+    <Setter Property="Margin" Value="8,0,0,0" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.chip:checked TextBlock.caption">
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.chip Path">
+    <Setter Property="Stroke" Value="{Binding $parent[RadioButton].Foreground}" />
+    <Setter Property="StrokeThickness" Value="1.7" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
+  <!-- 子項目前面也有一個一樣大的空位，文字才會和上層的對齊 -->
+  <Style Selector="ui|SideNav :is(Control).icon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="0,0,10,0" />
+  </Style>
+  <Style Selector="ui|SideNav Path.icon">
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <!-- 箭頭只有 12 寬。按的範圍伸到這一列左邊和上下的內距，至少 24x24 才好按 -->
+  <Style Selector="ui|SideNav Border.expander">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Margin" Value="-10,-7,0,-7" />
+    <Setter Property="Padding" Value="10,7,6,7" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ui|SideNav Path.expander">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Data" Value="M4.5 2.5l3.5 3.5l-3.5 3.5" />
+  </Style>
+  <Style Selector="ui|SideNav Path.expander.open">
+    <Setter Property="Data" Value="M2.5 4.5l3.5 3.5l3.5-3.5" />
+  </Style>
+  <Style Selector="ui|SideNav Border.group">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,4,0,8" />
+    <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
   </Style>
 
   <Style Selector="Button.item">
