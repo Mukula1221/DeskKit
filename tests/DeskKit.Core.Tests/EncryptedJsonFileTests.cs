@@ -199,6 +199,44 @@ public sealed class EncryptedJsonFileTests : IDisposable
         Assert.False(File.Exists(FilePath));
     }
 
+    private sealed record Empty;
+
+    private sealed record Nested(Versioned Inner);
+
+    [Fact]
+    public void EmptyObject_IsWrittenWithOnlyTheVersion()
+    {
+        new EncryptedJsonFile<Empty>(FilePath, Purpose, _key, 2).Write(new Empty());
+
+        Assert.Equal("""{"Version":2}""", Encoding.UTF8.GetString(new EncryptedFile(FilePath, Purpose, _key).Read()!));
+    }
+
+    [Fact]
+    public void NestedVersion_IsAllowed()
+    {
+        new EncryptedJsonFile<Nested>(FilePath, Purpose, _key, 2).Write(new Nested(new Versioned(5, "a")));
+
+        Assert.Equal("""{"Version":2,"Inner":{"Version":5,"Text":"a"}}""", Encoding.UTF8.GetString(new EncryptedFile(FilePath, Purpose, _key).Read()!));
+    }
+
+    [Fact]
+    public void Write_IgnoresIndentation()
+    {
+        Open(options: new JsonSerializerOptions { WriteIndented = true }).Write(new Journal(["a"]));
+
+        Assert.Equal("""{"Version":2,"Lines":["a"]}""", Encoding.UTF8.GetString(new EncryptedFile(FilePath, Purpose, _key).Read()!));
+    }
+
+    [Fact]
+    public void ValueThatIsNotAnObject_IsRejected()
+    {
+        var file = new EncryptedJsonFile<string[]>(FilePath, Purpose, _key, 2);
+
+        Assert.Throws<ArgumentException>(() => file.Write(["a"]));
+
+        Assert.False(File.Exists(FilePath));
+    }
+
     [Fact]
     public void SecondBrokenFile_ReplacesTheFirst()
     {

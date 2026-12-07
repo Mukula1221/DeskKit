@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace DeskKit.Core.Storage;
@@ -28,6 +29,7 @@ public sealed class EncryptedJsonFile<T> where T : class
     private readonly string _path;
     private readonly int _version;
     private readonly JsonSerializerOptions _options;
+    private readonly JsonSerializerOptions _writeOptions;
     private readonly object _gate = new();
     private volatile bool _wasBroken;
 
@@ -47,6 +49,9 @@ public sealed class EncryptedJsonFile<T> where T : class
         _path = path;
         _version = version;
         _options = options ?? new JsonSerializerOptions();
+
+        // 縮排會讓檔案變大，寫出去的一律不縮排
+        _writeOptions = _options.WriteIndented ? new JsonSerializerOptions(_options) { WriteIndented = false } : _options;
     }
 
     /// <summary>最近一次 <see cref="Read"/> 有沒有發現檔案壞了。壞的檔案已經改名留著。</summary>
@@ -132,23 +137,50 @@ public sealed class EncryptedJsonFile<T> where T : class
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var element = JsonSerializer.SerializeToElement(value, _options);
-        if (element.ValueKind != JsonValueKind.Object)
+        var body = JsonSerializer.SerializeToUtf8Bytes(value, _writeOptions);
+        if (!IsObject(body, out var isEmpty, out var hasVersion))
             throw new ArgumentException("資料序列化後必須是 JSON 物件。", nameof(value));
-        if (element.TryGetProperty(VersionProperty, out _))
+        if (hasVersion)
             throw new ArgumentException($"資料不能自己有 {VersionProperty} 屬性，版本由這個類別記。", nameof(value));
 
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+        // 序列化的結果直接接在版本後面，不經過 JSON 樹，資料大的時候才不會多花好幾倍的時間
+        var prefix = Encoding.UTF8.GetBytes($$"""{"{{VersionProperty}}":{{_version}}""");
+        byte[] result;
+        if (isEmpty)
         {
-            writer.WriteStartObject();
-            writer.WriteNumber(VersionProperty, _version);
-            foreach (var property in element.EnumerateObject())
-                property.WriteTo(writer);
-            writer.WriteEndObject();
+            result = new byte[prefix.Length + 1];
+            prefix.CopyTo(result, 0);
+            result[^1] = (byte)'}';
+        }
+        else
+        {
+            // body 是 { 開頭，換成版本和逗號
+            result = new byte[prefix.Length + body.Length];
+            prefix.CopyTo(result, 0);
+            body.CopyTo(result, prefix.Length);
+            result[prefix.Length] = (byte)',';
         }
 
-        lock (_gate) _file.Write(stream.ToArray());
+        lock (_gate) _file.Write(result);
+    }
+
+    // 只看最外層的屬性名稱，裡面的值整個跳過，所以裡面叫 Version 的屬性不算
+    private static bool IsObject(byte[] json, out bool isEmpty, out bool hasVersion)
+    {
+        isEmpty = false;
+        hasVersion = false;
+        var reader = new Utf8JsonReader(json);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return false;
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            if (reader.ValueTextEquals(VersionProperty)) hasVersion = true;
+            reader.Read();
+            reader.Skip();
+        }
+
+        isEmpty = json.Length == 2;
+        return true;
     }
 
     private byte[] WithoutVersion(JsonElement root)
