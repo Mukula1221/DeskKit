@@ -43,6 +43,18 @@ public sealed class EncryptedJsonFileTests : IDisposable
     }
 
     [Fact]
+    public void Write_UsesTheEncoderFromTheOptions()
+    {
+        var options = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        Open(options: options).Write(new Journal(["今天很忙"]));
+
+        var json = Encoding.UTF8.GetString(new EncryptedFile(FilePath, Purpose, _key).Read()!);
+
+        Assert.Contains("今天很忙", json);
+        Assert.DoesNotContain("\\u", json);
+    }
+
+    [Fact]
     public void MissingFile_IsNull_AndNotBroken()
     {
         var file = Open();

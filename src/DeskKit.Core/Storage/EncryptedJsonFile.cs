@@ -139,7 +139,7 @@ public sealed class EncryptedJsonFile<T> where T : class
             throw new ArgumentException($"資料不能自己有 {VersionProperty} 屬性，版本由這個類別記。", nameof(value));
 
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
         {
             writer.WriteStartObject();
             writer.WriteNumber(VersionProperty, _version);
@@ -151,10 +151,10 @@ public sealed class EncryptedJsonFile<T> where T : class
         lock (_gate) _file.Write(stream.ToArray());
     }
 
-    private static byte[] WithoutVersion(JsonElement root)
+    private byte[] WithoutVersion(JsonElement root)
     {
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
         {
             writer.WriteStartObject();
             foreach (var property in root.EnumerateObject())
@@ -171,9 +171,12 @@ public sealed class EncryptedJsonFile<T> where T : class
 
     private T? MarkBroken()
     {
-        _wasBroken = true;
         // overwrite：以前留下的 .broken 不能讓程式讀不了檔
         File.Move(_path, BrokenFile.PathFor(_path), overwrite: true);
+        _wasBroken = true;
         return null;
     }
+
+    // 預設的 writer 不看 options 的 Encoder，中文會全部變成 \uXXXX，檔案大一倍
+    private JsonWriterOptions WriterOptions => new() { Encoder = _options.Encoder };
 }
