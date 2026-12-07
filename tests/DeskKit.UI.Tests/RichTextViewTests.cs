@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
+using DeskKit.Core.Look;
 using DeskKit.Core.Text;
 using DeskKit.UI.Look;
 
@@ -31,6 +32,22 @@ public sealed class RichTextViewTests
         Assert.Contains("值", texts);
         Assert.Single(window.View.GetVisualDescendants().OfType<ScrollViewer>());
     });
+
+    [Fact]
+    public Task EveryLook_IsReadable() => OnView([.. Everything(), .. Paragraphs(), Styled()], window =>
+    {
+        // 上下兩個按鈕是測試用的，沒套 DeskKit 的樣式
+        (window.Before.IsVisible, window.After.IsVisible) = (false, false);
+
+        foreach (var look in Looks.All)
+        {
+            window.Look.Apply(look);
+            window.UpdateLayout();
+            if (look.Accent == AccentColor.Teal)
+                Picture.Of(window, $"rich-text-{look.Style}-{look.Mode}.png".ToLowerInvariant());
+            Readable.Check(window, window.Look.Colors, $"{look}", window.View);
+        }
+    }, height: 900);
 
     [Fact]
     public Task TooDeepQuotes_AreFlattened_InsteadOfDisappearing()
@@ -191,29 +208,38 @@ public sealed class RichTextViewTests
         new RichRule(),
     ];
 
-    private static Task OnView(IReadOnlyList<RichBlock> blocks, Action<ViewWindow> test, double width = 480) => HeadlessApp.Run(() =>
+    private static RichParagraph Styled() => new(
+    [
+        new RichTextSpan("粗體", RichStyle.Bold), new RichTextSpan(" "), new RichTextSpan("斜體", RichStyle.Italic), new RichTextSpan(" "),
+        new RichTextSpan("刪除線", RichStyle.Strikethrough), new RichTextSpan(" "), new RichTextSpan("code", RichStyle.Code),
+    ]);
+
+    private static Task OnView(IReadOnlyList<RichBlock> blocks, Action<ViewWindow> test, double width = 480, double height = 600) => HeadlessApp.Run(() =>
     {
-        using var window = new ViewWindow(blocks, width);
+        using var window = new ViewWindow(blocks, width, height);
         test(window);
     });
 
     /// <summary>上下各有一個按鈕，中間是內文。</summary>
     private sealed class ViewWindow : Window, IDisposable
     {
-        public ViewWindow(IReadOnlyList<RichBlock> blocks, double width)
+        public ViewWindow(IReadOnlyList<RichBlock> blocks, double width, double height)
         {
-            (Width, Height) = (width, 600);
+            (Width, Height) = (width, height);
             View = new RichTextView { Blocks = blocks };
             View.LinkInvoked += (_, e) => Invoked.Add(e.Link);
             Before = new Button { Content = "上面" };
             After = new Button { Content = "下面" };
             Content = new StackPanel { Children = { Before, View, After }, HorizontalAlignment = HorizontalAlignment.Stretch };
-            new LookManager(this).Apply(Looks.All[0]);
+            Look = new LookManager(this);
+            Look.Apply(Looks.All[0]);
             Show();
             UpdateLayout();
         }
 
         public RichTextView View { get; }
+
+        public LookManager Look { get; }
 
         public List<string?> Texts()
         {
