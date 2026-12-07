@@ -12,7 +12,11 @@ namespace DeskKit.UI;
 /// </summary>
 public sealed class MessageBar : Control
 {
+    // 計時器的上限是 uint.MaxValue - 1 毫秒
+    private static readonly TimeSpan MaxShowFor = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
     private readonly TimeProvider _time;
+    private TimeSpan _showFor = TimeSpan.FromSeconds(5);
     private readonly TextBlock _text = new() { Classes = { "message" } };
     private readonly Button _button = new() { Classes = { "flat", "accent" } };
     private ITimer? _timer;
@@ -38,8 +42,21 @@ public sealed class MessageBar : Control
         _button.Click += OnButtonClick;
     }
 
-    /// <summary><see cref="Show"/> 之後要開多久，預設 5 秒。下一次 <see cref="Show"/> 才會用到新的值。</summary>
-    public TimeSpan ShowFor { get; set; } = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// <see cref="Show"/> 之後要開多久，預設 5 秒。下一次 <see cref="Show"/> 才會用到新的值。
+    /// 不能是 0 或負的（包含 <see cref="Timeout.InfiniteTimeSpan"/>，不能設成永遠不關），也不能超過約 49 天。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">設的值不在上面的範圍內。</exception>
+    public TimeSpan ShowFor
+    {
+        get => _showFor;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxShowFor);
+            _showFor = value;
+        }
+    }
 
     /// <summary>現在有沒有開著。</summary>
     public bool IsOpen { get; private set; }
@@ -53,6 +70,7 @@ public sealed class MessageBar : Control
     /// <param name="text">一行訊息。</param>
     /// <param name="actionText">按鈕上的字。</param>
     /// <param name="action">按下按鈕時呼叫，這時訊息列已經關了。</param>
+    /// <exception cref="ArgumentNullException">任何一個參數是 <c>null</c>。</exception>
     public void Show(string text, string actionText, Action action)
     {
         ArgumentNullException.ThrowIfNull(text);

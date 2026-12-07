@@ -145,6 +145,18 @@ public sealed class MessageBarTests
         Assert.False(window.Bar.IsOpen);
     });
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(-1000)]
+    [InlineData(4_294_967_295)]
+    public Task ShowFor_RejectsValuesTheTimerCannotUse(long milliseconds) => HeadlessApp.Run(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MessageBar().ShowFor = TimeSpan.FromMilliseconds(milliseconds)));
+
+    [Fact]
+    public Task ShowFor_RejectsInfinite() => HeadlessApp.Run(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MessageBar().ShowFor = Timeout.InfiniteTimeSpan));
+
     private static Task OnBar(Action<BarWindow, FakeTimeProvider> test) => HeadlessApp.Run(() =>
     {
         var time = new FakeTimeProvider();
