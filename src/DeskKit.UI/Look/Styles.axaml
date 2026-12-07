@@ -16,6 +16,17 @@
     <Setter Property="look:GrayText.IsOn" Value="True" />
   </Style>
 
+  <!-- 視窗沒有底色，Mica 才透得出來。畫面要自己決定哪幾塊畫底色 -->
+  <Style Selector=":is(Window).mica">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Fluent 的進度條用 Windows 的主題色，不是外觀選的顏色 -->
+  <Style Selector=":is(Window).deskkit ProgressBar">
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
+  </Style>
+
   <!-- 選取的文字底色是主題色，原本的文字顏色放在上面看不清楚。兩種控制項共用同一個底色資源，所以都要改 -->
   <Style Selector=":is(Window).deskkit TextBox">
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource DeskKitBackgroundBrush}" />

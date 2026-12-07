@@ -21,12 +21,14 @@ public sealed class MotionTests
         Assert.Contains("motion", gallery.Classes);
         Assert.Contains("mica", gallery.Classes);
         Assert.Contains(WindowTransparencyLevel.Mica, gallery.TransparencyLevelHint);
+        Assert.Equal(Avalonia.Media.Colors.Transparent, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(gallery.Background).Color);
 
         gallery.Look.Motion = false;
         gallery.Look.Mica = false;
 
         Assert.DoesNotContain("motion", gallery.Classes);
         Assert.Empty(gallery.TransparencyLevelHint);
+        Assert.NotEqual(Avalonia.Media.Colors.Transparent, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(gallery.Background).Color);
     });
 
     [Fact]
@@ -78,5 +80,16 @@ public sealed class MotionTests
         Assert.Same(gallery.FindResource("DeskKitSubtleHoverBrush"), selected.Background);
 
         static Border Indicator(RadioButton row) => row.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Indicator");
+    });
+
+    [Fact]
+    public Task ProgressBar_UsesTheLookColors() => HeadlessApp.OnGallery(gallery =>
+    {
+        var bar = new ProgressBar { IsIndeterminate = true };
+        gallery.Nav.GetVisualAncestors().OfType<Panel>().First().Children.Add(bar);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Same(gallery.FindResource("DeskKitAccentBrush"), bar.Foreground);
+        Assert.Same(gallery.FindResource("DeskKitLineBrush"), bar.Background);
     });
 }
