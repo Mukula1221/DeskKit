@@ -9,7 +9,73 @@
     <StreamGeometry x:Key="DeskKitStatusIdleIcon">M6 1.75a4.25 4.25 0 1 0 0 8.5a4.25 4.25 0 1 0 0-8.5z</StreamGeometry>
     <StreamGeometry x:Key="DeskKitStatusAttentionIcon">M6 1.5v4.75 M6 10.4v0.1</StreamGeometry>
     <StreamGeometry x:Key="DeskKitStatusNotLoadedIcon">M2.5 2.5l7 7 M9.5 2.5l-7 7</StreamGeometry>
+
+    <!--
+      標題列延伸進視窗時，Avalonia 自己畫最小化、最大化、關閉按鈕。Fluent 原本的還會多畫一次標題、全螢幕按鈕和黑底，
+      這裡只留三顆按鈕，樣子照 Windows 11：46 寬、Segoe Fluent Icons、關閉移過去是紅底。標題由畫面自己畫
+    -->
+    <ControlTheme x:Key="DeskKitWindowDecorations" TargetType="WindowDrawnDecorations">
+      <Setter Property="DefaultTitleBarHeight" Value="32" />
+      <Setter Property="Template">
+        <WindowDrawnDecorationsTemplate>
+          <WindowDrawnDecorationsContent>
+            <WindowDrawnDecorationsContent.Overlay>
+              <StackPanel Height="{TemplateBinding TitleBarHeight}" Orientation="Horizontal"
+                          HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button x:Name="PART_MinimizeButton" Classes="caption" Content="&#xE921;"
+                        WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="最小化" />
+                <Button x:Name="PART_MaximizeButton" Classes="caption" Content="&#xE922;"
+                        WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="最大化" />
+                <Button x:Name="PART_CloseButton" Classes="caption close" Content="&#xE8BB;"
+                        WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="關閉" />
+              </StackPanel>
+            </WindowDrawnDecorationsContent.Overlay>
+          </WindowDrawnDecorationsContent>
+        </WindowDrawnDecorationsTemplate>
+      </Setter>
+
+      <Style Selector="^ /template/ Button.caption">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="{Binding $parent[StackPanel].Height}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}">
+              <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+      </Style>
+      <Style Selector="^ /template/ Button.caption:pointerover">
+        <Setter Property="Background" Value="{DynamicResource DeskKitSubtleHoverBrush}" />
+      </Style>
+      <Style Selector="^ /template/ Button.caption:pressed">
+        <Setter Property="Background" Value="{DynamicResource DeskKitSubtlePressedBrush}" />
+      </Style>
+      <Style Selector="^ /template/ Button.close:pointerover">
+        <Setter Property="Background" Value="#C42B1C" />
+        <Setter Property="Foreground" Value="White" />
+      </Style>
+      <Style Selector="^ /template/ Button.close:pressed">
+        <Setter Property="Background" Value="#C83C31" />
+        <Setter Property="Foreground" Value="White" />
+      </Style>
+      <Style Selector="^:maximized /template/ Button#PART_MaximizeButton">
+        <Setter Property="Content" Value="&#xE923;" />
+        <Setter Property="AutomationProperties.Name" Value="還原" />
+      </Style>
+    </ControlTheme>
   </Styles.Resources>
+
+  <Style Selector=":is(Window).deskkit">
+    <Setter Property="WindowDecorationsTheme" Value="{StaticResource DeskKitWindowDecorations}" />
+  </Style>
 
   <!-- 彩色平滑會讓小字帶一點橘色或藍色。下拉選單在 Windows 上是另一個視窗，不會跟著主視窗，所以要另外寫 -->
   <Style Selector=":is(Window).deskkit, :is(Window).deskkit PopupRoot">
