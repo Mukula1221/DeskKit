@@ -511,6 +511,33 @@ public sealed class FormViewTests
     });
 
     [Fact]
+    public Task CoveredOption_IsSkippedByTheKeyboard() => HeadlessApp.Run(() =>
+    {
+        var model = FormWindow.Model(fields:
+        [
+            new("folders", "資料夾", FieldKind.MultiChoice)
+            {
+                Choices = [new("p", "專案"), new("p/a", "客戶A") { Parent = "p" }, new("n", "電子報")],
+            },
+        ]);
+        using var window = new FormWindow(model, height: 400);
+
+        window.Option("資料夾", "專案").Focus(NavigationMethod.Tab);
+        window.Press(PhysicalKey.Space);
+        Assert.Equal("""["p"]""", model.Values["folders"]);
+
+        // 客戶A 被蓋住，方向鍵直接跳到電子報，按空白鍵勾的是電子報
+        window.Press(PhysicalKey.ArrowDown);
+        Assert.Same(window.Option("資料夾", "電子報"), window.FocusManager!.GetFocusedElement());
+        window.Press(PhysicalKey.Space);
+        Assert.Equal("""["p","n"]""", model.Values["folders"]);
+
+        window.Press(PhysicalKey.ArrowUp);
+        Assert.Same(window.Option("資料夾", "專案"), window.FocusManager!.GetFocusedElement());
+        Assert.False(window.Option("資料夾", "客戶A").IsEnabled);
+    });
+
+    [Fact]
     public Task FocusMovedWhileLoading_IsLeftAlone() => HeadlessApp.RunAsync(async () =>
     {
         var result = new TaskCompletionSource<IReadOnlyList<FieldChoice>>();

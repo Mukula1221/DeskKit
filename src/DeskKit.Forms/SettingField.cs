@@ -20,7 +20,11 @@ public enum FieldKind
 /// <summary>單選或多選欄位的一個選項。</summary>
 /// <param name="Value">存進設定的值。</param>
 /// <param name="Label">畫面上顯示的文字。</param>
-public sealed record FieldChoice(string Value, string Label);
+public sealed record FieldChoice(string Value, string Label)
+{
+    /// <summary>上層選項的 <see cref="Value"/>。null 或找不到上層時當成最上層。只有多選欄位會縮排。</summary>
+    public string? Parent { get; init; }
+}
 
 /// <summary>欄位顯示的條件：另一個欄位的值等於指定的值時才顯示。</summary>
 /// <param name="Key">條件欄位的 key。</param>

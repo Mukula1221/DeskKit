@@ -736,6 +736,102 @@ public sealed class FormModelTests
         Assert.All(form.Fields.Cast<object>().Append(form), o => Assert.DoesNotContain("我的密碼", o.ToString()));
     }
 
+    [Fact]
+    public async Task NestedChoices_AreOrderedAsATree_WithDepth()
+    {
+        var (_, folders) = await LoadFolders();
+
+        Assert.Equal(["p", "p/a", "p/a/x", "n", "n/b", "orphan"], folders.Options.Select(o => o.Value));
+        Assert.Equal([0, 1, 2, 0, 1, 0], folders.Options.Select(o => o.Depth));
+    }
+
+    [Fact]
+    public async Task CheckingAParent_CoversAllDescendants_AndStoresOnlyTheParent()
+    {
+        var (form, folders) = await LoadFolders();
+
+        Option(folders, "p/a").IsChecked = true;
+        Option(folders, "p").IsChecked = true;
+
+        Assert.Equal("""["p"]""", form.Values["folders"]);
+        Assert.All(["p/a", "p/a/x"], v => Assert.True(Option(folders, v) is { IsChecked: true, IsCoveredByParent: true }));
+        Assert.Equal("專案", Option(folders, "p/a/x").CoveringParentLabel);
+        Assert.True(Option(folders, "n/b") is { IsChecked: false, IsCoveredByParent: false });
+        Assert.False(Option(folders, "p").IsCoveredByParent);
+    }
+
+    [Fact]
+    public async Task UncheckingAParent_LeavesDescendantsUnchecked()
+    {
+        // 存的是 [] 不是空字串：選回和以前一樣時，值會用以前的文字
+        var (form, folders) = await LoadFolders("[]");
+
+        Option(folders, "p").IsChecked = true;
+        Option(folders, "p").IsChecked = false;
+
+        Assert.Equal("[]", form.Values["folders"]);
+        Assert.All(["p/a", "p/a/x"], v => Assert.True(Option(folders, v) is { IsChecked: false, IsCoveredByParent: false, CoveringParentLabel: null }));
+    }
+
+    [Fact]
+    public async Task SavedNestedValue_IsCoveredBeforeAndAfterLoading()
+    {
+        SettingField field = new("folders", "資料夾", FieldKind.MultiChoice)
+        {
+            Choices = [new("n", "電子報"), new("n/b", "廠商B") { Parent = "n" }],
+        };
+        var form = Create([field], new() { ["folders"] = """["n"]""" }, (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("n", "電子報"), new("n/b", "廠商B") { Parent = "n" }]));
+        var folders = Field<MultiChoiceFieldModel>(form, "folders");
+        Assert.True(Option(folders, "n/b") is { IsChecked: true, IsCoveredByParent: true });
+
+        await folders.LoadAsync();
+
+        Assert.True(Option(folders, "n/b") is { IsChecked: true, IsCoveredByParent: true });
+        Assert.False(form.HasChanges);
+    }
+
+    [Fact]
+    public void FlatChoices_KeepTheirCurrentOrder()
+    {
+        var form = Create([Rooms], new() { ["rooms"] = """["old"]""" });
+        var rooms = Field<MultiChoiceFieldModel>(form, "rooms");
+
+        Assert.Equal(["old", "a", "b"], rooms.Options.Select(o => o.Value));
+        Assert.All(rooms.Options, o => Assert.True(o is { Depth: 0, IsCoveredByParent: false }));
+    }
+
+    [Fact]
+    public async Task ParentCycle_IsTreatedAsTopLevel()
+    {
+        IReadOnlyList<FieldChoice> loaded = [new("a", "A") { Parent = "b" }, new("b", "B") { Parent = "a" }];
+        var form = Create([LoadedFolders], [], (_, _) => Task.FromResult(loaded));
+        var folders = Field<MultiChoiceFieldModel>(form, "folders");
+
+        await folders.LoadAsync();
+
+        Assert.Equal(["a", "b"], folders.Options.Select(o => o.Value));
+        Assert.All(folders.Options, o => Assert.Equal(0, o.Depth));
+    }
+
+    private static SettingField LoadedFolders => new("folders", "資料夾", FieldKind.MultiChoice) { LoadsChoices = true };
+
+    private static async Task<(FormModel Form, MultiChoiceFieldModel Folders)> LoadFolders(string saved = "")
+    {
+        IReadOnlyList<FieldChoice> loaded =
+        [
+            new("p", "專案"),
+            new("p/a", "客戶A") { Parent = "p" },
+            new("p/a/x", "X") { Parent = "p/a" },
+            new("n", "電子報"),
+            new("n/b", "廠商B") { Parent = "n" },
+            new("orphan", "孤兒") { Parent = "不存在" },
+        ];
+        var form = Create([LoadedFolders], new() { ["folders"] = saved }, (_, _) => Task.FromResult(loaded));
+        var folders = Field<MultiChoiceFieldModel>(form, "folders");
+        await folders.LoadAsync();
+        return (form, folders);
+    }
+
     private static SettingField Rooms => new("rooms", "頻道", FieldKind.MultiChoice) { Choices = [new("a", "A"), new("b", "B")] };
 
     private static SettingField LoadedRoom => new("room", "頻道", FieldKind.Choice) { LoadsChoices = true };

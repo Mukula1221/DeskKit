@@ -11,6 +11,7 @@
 - `SettingField`：描述一個設定欄位。有文字、網址、密碼、單選、勾選、多選六種，可以依別的欄位決定要不要顯示。
 - `FormRules`：檢查使用者填的內容。
 - `FieldValues`：把填好的內容依型別讀出來。
+- `FieldChoice.Parent`：選項的上層，多選欄位會照層次縮排。
 
 ### DeskKit.Core
 
@@ -37,6 +38,7 @@
 - 共用樣式 `Path.status`：四種狀態圖示，形狀都不一樣，「正常」用綠色。
 - 共用樣式 `Button.flat` 加 `accent`、`flush`：字用主題色，以及往左對齊上面的文字。
 - `FormModel`、`FormView`：從欄位清單產生設定表單。
+- 多選欄位可以巢狀：勾了上層，底下全部跟著勾、不能單獨取消，值只存自己勾的。
 - `ToastService`：系統通知。
 - `BadgeIcon`：畫可以加小字的常駐圖示。
 - `FilePicker`：請使用者選檔案，讀寫文字，也可以讀二進位檔（`ReadBytesAsync`）。

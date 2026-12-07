@@ -22,14 +22,63 @@ internal sealed class OptionModel(string value, string label) : ObservableObject
     public string Label { get; } =
         new[] { label, value }.Select(t => DisplayText.Clean(t, MaxLabel)).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "（沒有名稱）";
 
+    /// <summary>上層選項。最上層是 null。只有多選欄位會設。</summary>
+    public OptionModel? Parent { get; set; }
+
+    /// <summary>第幾層，最上層是 0。</summary>
+    public int Depth { get; set; }
+
+    /// <summary>上層勾了，所以這一項跟著勾、不能單獨改。</summary>
+    public bool IsCoveredByParent => CoveringParent is not null;
+
+    public string? CoveringParentLabel => CoveringParent?.Label;
+
+    /// <summary>螢幕報讀程式讀的補充說明。最上層而且沒被蓋住時沒有。被蓋住的一定不是最上層。</summary>
+    public string? HelpText => (Depth, CoveringParent) switch
+    {
+        (0, null) => null,
+        (_, null) => $"第 {Depth + 1} 層",
+        _ => $"第 {Depth + 1} 層，上層「{CoveringParentLabel}」已勾選，不能單獨取消",
+    };
+
+    /// <summary>勾了的上層。有好幾層都勾的時候是最上面那一個。</summary>
+    public OptionModel? CoveringParent { get; private set; }
+
+    /// <summary>使用者自己勾的。被蓋住的不算，所以值裡只會有這些。</summary>
+    public bool IsOwnChecked => _isChecked;
+
+    // 被蓋住時顯示打勾，但勾選框是 disabled，使用者改不到。Toggled 只在自己的勾變了才觸發
     public bool IsChecked
     {
-        get => _isChecked;
+        get => _isChecked || IsCoveredByParent;
         set
         {
+            if (IsCoveredByParent)
+                return;
             if (SetProperty(ref _isChecked, value))
                 Toggled?.Invoke(this);
         }
+    }
+
+    /// <summary>拿掉自己的勾，不觸發 <see cref="Toggled"/>。上層勾起來時，用來拿掉子項目自己的勾。</summary>
+    public void ClearOwnCheck()
+    {
+        if (_isChecked)
+        {
+            _isChecked = false;
+            OnPropertyChanged(nameof(IsChecked));
+        }
+    }
+
+    public void SetCoveringParent(OptionModel? parent)
+    {
+        if (CoveringParent == parent)
+            return;
+        CoveringParent = parent;
+        OnPropertyChanged(nameof(IsChecked));
+        OnPropertyChanged(nameof(IsCoveredByParent));
+        OnPropertyChanged(nameof(CoveringParentLabel));
+        OnPropertyChanged(nameof(HelpText));
     }
 
     // 在選單裡打字跳到某一項，以及螢幕報讀程式讀出選了什麼，用的都是 ToString
@@ -127,7 +176,7 @@ internal abstract class ChoicesFieldModel(
     /// 做出選項。<paramref name="keep"/> 是不能不見的值，不在清單裡的放最上面，清單很長時使用者才看得到。
     /// 欄位給的選項和載入的一樣時，位置照欄位的，名稱用載入的，因為欄位給的可能是程式以前存的舊名稱。
     /// </summary>
-    protected List<OptionModel> CreateOptions(IReadOnlyList<FieldChoice> loaded, IEnumerable<string> keep)
+    protected List<OptionModel> CreateOptions(IReadOnlyList<FieldChoice> loaded, IEnumerable<string> keep, bool nested = false)
     {
         if (loaded.Concat(Definition.Choices).Any(c => c.Value is null || c.Label is null))
             throw new InvalidDataException("清單裡有空的選項。");
@@ -135,11 +184,69 @@ internal abstract class ChoicesFieldModel(
         var loadedByValue = loaded.DistinctBy(c => c.Value).ToDictionary(c => c.Value);
         var listed = Definition.Choices.Concat(loaded).DistinctBy(c => c.Value).Select(c => loadedByValue.GetValueOrDefault(c.Value, c)).ToList();
         var known = listed.Select(c => c.Value).ToHashSet();
-        return
-        [
-            .. keep.Where(v => !known.Contains(v)).Distinct().Select(v => new OptionModel(v, v)),
-            .. listed.Select(c => new OptionModel(c.Value, c.Label)),
-        ];
+        var kept = keep.Where(v => !known.Contains(v)).Distinct().Select(v => new OptionModel(v, v));
+        var options = listed.Select(c => new OptionModel(c.Value, c.Label)).ToList();
+        return [.. kept, .. nested ? ArrangeAsTree(listed, options) : options];
+    }
+
+    /// <summary>
+    /// 照樹狀排：上層在子項目前面，同一層照清單給的順序。找不到上層，或上層繞成一圈的，當成最上層。
+    /// 一個選項底下的所有子孫會接在它後面，所以子孫就是後面 <see cref="OptionModel.Depth"/> 比它大的那一段。
+    /// </summary>
+    private static List<OptionModel> ArrangeAsTree(List<FieldChoice> listed, List<OptionModel> options)
+    {
+        var indexOf = new Dictionary<string, int>(listed.Count);
+        for (var i = 0; i < listed.Count; i++)
+            indexOf[listed[i].Value] = i;
+
+        var parent = new int[listed.Count];
+        for (var i = 0; i < parent.Length; i++)
+            parent[i] = listed[i].Parent is { } p && p != listed[i].Value && indexOf.TryGetValue(p, out var at) ? at : -1;
+
+        // 沿著上層一路往上走回到自己，就是繞成一圈。清單最多一萬個，走到一萬步還沒回來表示走進別人的圈了
+        // 圈裡的每一個都要找出來才能一起拿掉，所以先找完再改
+        var inCycle = new bool[parent.Length];
+        for (var i = 0; i < parent.Length; i++)
+        {
+            var at = parent[i];
+            for (var steps = 0; at >= 0 && at != i && steps < parent.Length; steps++)
+                at = parent[at];
+            inCycle[i] = at == i;
+        }
+
+        for (var i = 0; i < parent.Length; i++)
+        {
+            if (inCycle[i])
+                parent[i] = -1;
+        }
+
+        if (parent.All(p => p < 0))
+            return options;
+
+        var children = new List<int>[listed.Count];
+        var roots = new List<int>();
+        for (var i = 0; i < parent.Length; i++)
+        {
+            if (parent[i] < 0)
+                roots.Add(i);
+            else
+                (children[parent[i]] ??= []).Add(i);
+        }
+
+        var arranged = new List<OptionModel>(options.Count);
+        var pending = new Stack<int>(Enumerable.Reverse(roots));
+        while (pending.Count > 0)
+        {
+            var at = pending.Pop();
+            var option = options[at];
+            option.Parent = parent[at] < 0 ? null : options[parent[at]];
+            option.Depth = option.Parent is null ? 0 : option.Parent.Depth + 1;
+            arranged.Add(option);
+            foreach (var child in Enumerable.Reverse(children[at] ?? []))
+                pending.Push(child);
+        }
+
+        return arranged;
     }
 
     // 沒有人看的例外會觸發 TaskScheduler.UnobservedTaskException，很多程式會當成錯誤記下來。取消之後的錯誤不用管，讀過就不會觸發
@@ -240,7 +347,7 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
 
     protected override void ShowOptions(IReadOnlyList<FieldChoice> loaded)
     {
-        var options = CreateOptions(loaded, [.. _saved ?? [], .. _selected]);
+        var options = CreateOptions(loaded, [.. _saved ?? [], .. _selected], nested: true);
         var selected = _selected.ToHashSet();
         foreach (var option in options)
         {
@@ -248,10 +355,21 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
             option.Toggled += OnToggled;
         }
 
+        UpdateCovered(options);
         foreach (var old in Options)
             old.Toggled -= OnToggled;
         Options = options;
         OnPropertyChanged(nameof(EmptyText));
+    }
+
+    // 上層一定排在子項目前面，所以由上往下算一遍就夠了
+    private static void UpdateCovered(IReadOnlyList<OptionModel> options)
+    {
+        foreach (var option in options)
+        {
+            var parent = option.Parent;
+            option.SetCoveringParent(parent is null ? null : parent.CoveringParent ?? (parent.IsOwnChecked ? parent : null));
+        }
     }
 
     // 讀不出來時回傳 null。和 FormRules、使用的程式用同一個方法讀，三邊才會一致
@@ -269,10 +387,18 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
 
     private void OnToggled(OptionModel option)
     {
-        if (option.IsChecked)
+        if (option.IsOwnChecked)
             _selected.Add(option.Value);
         else
             _selected.Remove(option.Value);
+
+        // 值裡只留最上面勾的那一個，被蓋住的子孫自己的勾要拿掉，上層取消時它們才會是沒勾
+        UpdateCovered(Options);
+        foreach (var covered in Options.Where(o => o.IsCoveredByParent))
+        {
+            _selected.Remove(covered.Value);
+            covered.ClearOwnCheck();
+        }
 
         // 選回和以前一樣，就用以前的文字，不然順序或空白不同也會被當成有改。以前的文字讀不懂的話就不能用了
         Edit(_saved is not null && _selected.ToHashSet().SetEquals(_saved) ? _original : JsonSerializer.Serialize(_selected));

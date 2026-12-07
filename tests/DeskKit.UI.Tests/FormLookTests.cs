@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
@@ -61,6 +62,42 @@ public sealed class FormLookTests
             window.Look.Apply(look);
             window.UpdateLayout();
             Readable.Check(window, window.Look.Colors, $"{look}", window);
+        }
+    });
+
+    [Fact]
+    public Task NestedChoices_AreIndented_AndReadable() => HeadlessApp.Run(() =>
+    {
+        var model = FormWindow.Model(
+            new() { ["folders"] = """["p"]""" },
+            fields:
+            [
+                new("folders", "不用跳通知的資料夾", FieldKind.MultiChoice)
+                {
+                    Choices =
+                    [
+                        new("p", "專案"), new("p/a", "客戶A") { Parent = "p" }, new("p/a/x", "報價單") { Parent = "p/a" },
+                        new("n", "電子報"), new("n/b", "廠商B") { Parent = "n" },
+                    ],
+                },
+            ]);
+        using var window = new FormWindow(model, width: 400, height: 450);
+
+        // 被蓋住的勾選框不能按，不算進對比
+        string[] labels = ["專案", "客戶A", "報價單", "電子報", "廠商B"];
+        Assert.Equal(new double[] { 0, 20, 40, 0, 20 }, labels.Select(l => window.Option("不用跳通知的資料夾", l).Margin.Left));
+        Assert.Equal(new[] { true, false, false, true, true }, labels.Select(l => window.Option("不用跳通知的資料夾", l).IsEnabled));
+        Assert.Equal("第 3 層，上層「專案」已勾選，不能單獨取消", AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "報價單")));
+        Assert.Equal("第 2 層", AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "廠商B")));
+        Assert.Null(AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "專案")));
+
+        foreach (var look in Looks.All)
+        {
+            window.Look.Apply(look);
+            window.UpdateLayout();
+            Readable.Check(window, window.Look.Colors, $"{look}", window);
+            if (look.Accent == AccentColor.Teal)
+                _ = Picture.Of(window, $"form-nested-{look.Style}-{look.Mode}.png".ToLowerInvariant());
         }
     });
 
