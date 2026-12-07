@@ -46,7 +46,7 @@ internal static class Readable
         }
     }
 
-    // 有幾個顏色是配色表的兩個顏色混出來的，例如滑鼠移到主要按鈕上
+    // 有幾個顏色是配色表的兩個顏色混出來的，例如滑鼠移到主要按鈕上，或移到無框按鈕、選單上的淡灰底
     private static bool IsFromThePalette(PaletteColors colors, Color color) =>
         new[]
         {
@@ -54,7 +54,8 @@ internal static class Readable
             colors.AccentBackground, Palette.Ok, Palette.Problem(dark: Palette.Contrast(colors.Background, Colors.White) > 4.5),
         }.Contains(color)
         || IsBetween(colors.Accent, colors.Text, color)
-        || IsBetween(colors.Line, colors.Text, color);
+        || IsBetween(colors.Line, colors.Text, color)
+        || IsBetween(colors.Background, colors.Text, color);
 
     private static bool IsBetween(Color from, Color to, Color color)
     {

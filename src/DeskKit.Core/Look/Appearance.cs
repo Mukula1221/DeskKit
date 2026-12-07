@@ -37,6 +37,9 @@ public enum AccentColor
 
     /// <summary>橘色。</summary>
     Coral,
+
+    /// <summary>跟著 Windows「個人化 &gt; 色彩」選的主題色。對比不夠時會自動調深或調淺。</summary>
+    System,
 }
 
 /// <summary>
@@ -49,6 +52,6 @@ public enum AccentColor
 /// <param name="Accent">主題色。</param>
 public sealed record Appearance(LookStyle Style, ColorMode Mode, AccentColor Accent)
 {
-    /// <summary>使用者還沒選過時用的外觀：卡片、跟著系統、綠色。</summary>
-    public static Appearance Default { get; } = new(LookStyle.Cards, ColorMode.System, AccentColor.Teal);
+    /// <summary>使用者還沒選過時用的外觀：卡片、跟著系統的明暗、跟著 Windows 的主題色。</summary>
+    public static Appearance Default { get; } = new(LookStyle.Cards, ColorMode.System, AccentColor.System);
 }

@@ -200,6 +200,50 @@ public sealed class MessageBarTests
     public Task ShowFor_RejectsInfinite() => HeadlessApp.Run(() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => new MessageBar().ShowFor = Timeout.InfiniteTimeSpan));
 
+    [Fact]
+    public Task WithMotion_StaysVisibleWhileFading_ThenHides() => OnBar((window, time) =>
+    {
+        window.Look.Motion = true;
+        window.Bar.Show("已封存", "復原", () => { });
+        window.UpdateLayout();
+
+        window.Bar.Close();
+
+        // 程式判斷用 IsOpen，一關就是 false。畫面上淡出跑完才藏起來
+        Assert.False(window.Bar.IsOpen);
+        Assert.True(window.Bar.IsVisible);
+
+        PlayAnimations();
+        Assert.False(window.Bar.IsVisible);
+    });
+
+    [Fact]
+    public Task WithMotion_ShowWhileFading_KeepsItVisible() => OnBar((window, time) =>
+    {
+        window.Look.Motion = true;
+        window.Bar.Show("已封存", "復原", () => { });
+        window.UpdateLayout();
+        window.Bar.Close();
+
+        window.Bar.Show("已刪除", "復原", () => { });
+        PlayAnimations();
+
+        Assert.True(window.Bar.IsOpen);
+        Assert.True(window.Bar.IsVisible);
+        Assert.Equal("已刪除", window.Bar.Text);
+    });
+
+    // 動畫的時鐘是真的時間，要真的等，再讓畫面跑幾格
+    private static void PlayAnimations()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            Thread.Sleep(100);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
     private static Task OnBar(Action<BarWindow, FakeTimeProvider> test) => HeadlessApp.Run(() =>
     {
         var time = new FakeTimeProvider();

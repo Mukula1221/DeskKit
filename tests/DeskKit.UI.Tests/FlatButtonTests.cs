@@ -49,11 +49,13 @@ public sealed partial class FlatButtonTests
             gallery.Look.Apply(look);
             gallery.UpdateLayout();
             Assert.Same(gallery.FindResource("DeskKitAccentBrush"), gallery.AccentFlush.Foreground);
-            Assert.Same(gallery.FindResource("DeskKitSubtleBrush"), gallery.Flat.Foreground);
+            Assert.Same(gallery.FindResource("DeskKitTextBrush"), gallery.Flat.Foreground);
 
+            // Windows 11 的無框按鈕：滑鼠移過只多一塊淡灰底，字不變色
             gallery.MouseMove(Shown.Area(gallery.AccentFlush).Center);
             Assert.True(gallery.AccentFlush.IsPointerOver);
-            Assert.Same(gallery.FindResource("DeskKitTextBrush"), gallery.AccentFlush.Foreground);
+            Assert.Same(gallery.FindResource("DeskKitAccentBrush"), gallery.AccentFlush.Foreground);
+            Assert.Same(gallery.FindResource("DeskKitSubtleHoverBrush"), gallery.AccentFlush.Background);
             gallery.MouseMove(new Point(1, 1));
         }
     });

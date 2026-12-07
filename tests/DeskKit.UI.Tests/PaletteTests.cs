@@ -8,6 +8,10 @@ public sealed class PaletteTests
 {
     public static MatrixTheoryData<bool, AccentColor> Combinations => new([false, true], Enum.GetValues<AccentColor>());
 
+    // Windows 可以選的主題色裡，最淺、最深、最鮮豔的幾個，加上預設的藍
+    public static MatrixTheoryData<bool, string> SystemColors =>
+        new([false, true], ["#0078D4", "#FFB900", "#FFFFFF", "#000000", "#E81123", "#00CC6A", "#744DA9", "#C30052", "#2D7D9A", "#FCE100"]);
+
     [Theory]
     [MemberData(nameof(Combinations))]
     public void EveryCombination_IsReadable(bool dark, AccentColor accent)
@@ -26,12 +30,12 @@ public sealed class PaletteTests
 
     // 背景、側邊欄、卡片、主要文字、次要文字、線條、主題色、主題色的底色，照設計文件「外觀」的表
     [Theory]
-    [InlineData(false, AccentColor.Teal, "#FBFBFA #F3F3F0 #FFFFFF #232321 #62625D #DEDED8 #0F6E56 #E1F5EE")]
-    [InlineData(false, AccentColor.Blue, "#FBFBFA #F3F3F0 #FFFFFF #232321 #62625D #DEDED8 #185FA5 #E6F1FB")]
-    [InlineData(false, AccentColor.Coral, "#FBFBFA #F3F3F0 #FFFFFF #232321 #62625D #DEDED8 #993C1D #FAECE7")]
-    [InlineData(true, AccentColor.Teal, "#1C1D1F #242528 #26282B #ECECE8 #A9AAA5 #3A3C40 #5DCAA5 #04342C")]
-    [InlineData(true, AccentColor.Blue, "#1C1D1F #242528 #26282B #ECECE8 #A9AAA5 #3A3C40 #85B7EB #042C53")]
-    [InlineData(true, AccentColor.Coral, "#1C1D1F #242528 #26282B #ECECE8 #A9AAA5 #3A3C40 #F0997B #4A1B0C")]
+    [InlineData(false, AccentColor.Teal, "#F9F9F9 #F3F3F3 #FFFFFF #1B1B1B #5E5E5E #E5E5E5 #0F6E56 #E1F5EE")]
+    [InlineData(false, AccentColor.Blue, "#F9F9F9 #F3F3F3 #FFFFFF #1B1B1B #5E5E5E #E5E5E5 #005FB8 #E6F1FB")]
+    [InlineData(false, AccentColor.Coral, "#F9F9F9 #F3F3F3 #FFFFFF #1B1B1B #5E5E5E #E5E5E5 #993C1D #FAECE7")]
+    [InlineData(true, AccentColor.Teal, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #5DCAA5 #04342C")]
+    [InlineData(true, AccentColor.Blue, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #60CDFF #042C53")]
+    [InlineData(true, AccentColor.Coral, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #F0997B #4A1B0C")]
     public void Colors_AreTheOnesInTheDesign(bool dark, AccentColor accent, string expected)
     {
         var c = expected.Split(' ').Select(Color.Parse).ToArray();
@@ -75,6 +79,37 @@ public sealed class PaletteTests
         Assert.Equal(1, Palette.Contrast(Colors.Teal, Colors.Teal), 2);
         Assert.Equal(4.54, Palette.Contrast(Color.Parse("#767676"), Colors.White), 2);
     }
+
+    [Theory]
+    [MemberData(nameof(SystemColors))]
+    public void SystemAccent_IsAlwaysReadable(bool dark, string system)
+    {
+        var colors = Palette.Get(dark, AccentColor.System, Color.Parse(system));
+
+        foreach (var background in new[] { colors.Background, colors.Panel, colors.Card, colors.AccentBackground })
+        {
+            Assert.InRange(Palette.Contrast(colors.Text, background), 4.5, 21);
+            Assert.InRange(Palette.Contrast(colors.Subtle, background), 4.5, 21);
+            Assert.InRange(Palette.Contrast(colors.Accent, background), 4.5, 21);
+            Assert.InRange(Palette.Contrast(Palette.Problem(dark), background), 4.5, 21);
+        }
+
+        Assert.InRange(Palette.Contrast(Palette.Ok, colors.AccentBackground), dark ? 3 : 2.9, 21);
+    }
+
+    [Fact]
+    public void SystemAccent_KeepsAReadableColorAsItIs()
+    {
+        var blue = Color.Parse("#005FB8");
+
+        Assert.Equal(blue, Palette.Get(dark: false, AccentColor.System, blue).Accent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SystemAccent_FallsBackToBlue_WhenWindowsDoesNotSay(bool dark) =>
+        Assert.Equal(Palette.Get(dark, AccentColor.Blue), Palette.Get(dark, AccentColor.System));
 
     [Fact]
     public void UnknownAccent_IsRejected() =>

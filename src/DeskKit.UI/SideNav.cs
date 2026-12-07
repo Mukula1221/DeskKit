@@ -276,7 +276,7 @@ public sealed class SideNav : Control
         public Row(SideNav nav, SideNavItem item)
         {
             Item = item;
-            Button = new RadioButton { Classes = { "chip" }, DataContext = item };
+            Button = new RadioButton { Classes = { "chip", "nav" }, DataContext = item };
 
             var icon = new Path { Classes = { "icon" } };
             icon.Bind(Path.DataProperty, CompiledBinding.Create((SideNavItem i) => i.Icon));

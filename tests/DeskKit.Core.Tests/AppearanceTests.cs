@@ -10,8 +10,8 @@ public sealed class AppearanceTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
-    public void Default_IsCards_FollowingTheSystem_InTeal() =>
-        Assert.Equal(new Appearance(LookStyle.Cards, ColorMode.System, AccentColor.Teal), Appearance.Default);
+    public void Default_IsCards_FollowingTheSystem_InTheWindowsAccent() =>
+        Assert.Equal(new Appearance(LookStyle.Cards, ColorMode.System, AccentColor.System), Appearance.Default);
 
     [Fact]
     public void Appearance_SurvivesASaveAndLoad()

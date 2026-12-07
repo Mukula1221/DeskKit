@@ -30,7 +30,7 @@
       <FocusAdornerTemplate>
         <!-- 最外層不能有 Margin：Avalonia 12.2.1 會把捲動範圍的邊界跟著 Margin 移動，右邊和下面的外框就少 4 個單位 -->
         <Panel>
-          <Border Margin="-4" BorderThickness="2" CornerRadius="6" BorderBrush="{DynamicResource DeskKitAccentBrush}" />
+          <Border Margin="-4" BorderThickness="2" CornerRadius="8" BorderBrush="{DynamicResource DeskKitAccentBrush}" />
         </Panel>
       </FocusAdornerTemplate>
     </Setter>
@@ -63,10 +63,10 @@
     <Setter Property="Theme">
       <ControlTheme TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="2" />
-        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="CornerRadius" Value="{DynamicResource DeskKitControlCornerRadius}" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -86,10 +86,11 @@
           </ControlTemplate>
         </Setter>
         <Style Selector="^:pointerover">
-          <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+          <Setter Property="Background" Value="{DynamicResource DeskKitSubtleHoverBrush}" />
         </Style>
         <Style Selector="^:pressed">
-          <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+          <Setter Property="Background" Value="{DynamicResource DeskKitSubtlePressedBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
         </Style>
         <Style Selector="^:focus-visible">
           <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
@@ -104,9 +105,6 @@
   <Style Selector="Button.flat.accent">
     <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
   </Style>
-  <Style Selector="Button.flat.accent:pointerover">
-    <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
-  </Style>
   <!-- 邊框 2 加內距 10，字會比上面的文字往右 12。往左移回去，按下去的底色和焦點外框也跟著伸到左邊 -->
   <Style Selector="Button.flat.flush">
     <Setter Property="Margin" Value="-12,0,0,0" />
@@ -117,7 +115,7 @@
       <ControlTheme TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource DeskKitAccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource DeskKitBackgroundBrush}" />
-        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="CornerRadius" Value="{DynamicResource DeskKitControlCornerRadius}" />
         <Setter Property="Padding" Value="14,9" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -137,7 +135,7 @@
               </Border>
               <!-- 按鈕本身就是主題色，同樣顏色的外框貼在邊緣會看不出來，所以畫在裡面，用和文字一樣的顏色 -->
               <Border x:Name="FocusRing" IsHitTestVisible="False" IsVisible="False" Margin="2" BorderThickness="2"
-                      BorderBrush="{TemplateBinding Foreground}" CornerRadius="7" />
+                      BorderBrush="{TemplateBinding Foreground}" CornerRadius="2" />
             </Panel>
           </ControlTemplate>
         </Setter>
@@ -151,7 +149,9 @@
           <Setter Property="IsVisible" Value="True" />
         </Style>
         <Style Selector="^:disabled">
-          <Setter Property="Opacity" Value="0.5" />
+          <!-- 半透明會透出後面的顏色，變成一塊淡淡的主題色。Windows 11 的停用按鈕是固定的灰底灰字 -->
+          <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
         </Style>
       </ControlTheme>
     </Setter>
@@ -165,7 +165,7 @@
         <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="2" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{DynamicResource DeskKitControlCornerRadius}" />
         <Setter Property="Padding" Value="9,4" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="HorizontalAlignment" Value="Left" />
@@ -175,25 +175,43 @@
         <Setter Property="FocusAdorner" Value="{x:Null}" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
-              <ContentPresenter x:Name="PART_ContentPresenter" RecognizesAccessKey="True"
-                                Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
-                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-            </Border>
+            <Panel>
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                <ContentPresenter x:Name="PART_ContentPresenter" RecognizesAccessKey="True"
+                                  Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+              <!-- 選單選到的那一列左邊的直條，只有 nav 用。往內留 4，才不會和焦點外框疊在一起看不出外框 -->
+              <Border x:Name="Indicator" IsVisible="False" IsHitTestVisible="False" Width="3" Height="16" CornerRadius="1.5" Margin="4,0,0,0"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource DeskKitAccentBrush}" />
+            </Panel>
           </ControlTemplate>
         </Setter>
         <Style Selector="^:pointerover">
+          <Setter Property="Background" Value="{DynamicResource DeskKitSubtleHoverBrush}" />
           <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
         </Style>
         <Style Selector="^:pressed">
-          <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+          <Setter Property="Background" Value="{DynamicResource DeskKitSubtlePressedBrush}" />
         </Style>
+        <!-- 篩選和設定的選項：選到是「開著」的意思，跟 Windows 11 的切換按鈕一樣用主題色 -->
         <Style Selector="^:checked">
           <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
           <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+        </Style>
+        <!-- 導覽選單：選到的那一列是灰底加左邊主題色直條，字維持主要文字色，跟 Windows 11 的 NavigationView 一樣 -->
+        <Style Selector="^.nav">
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+        </Style>
+        <Style Selector="^.nav:checked">
+          <Setter Property="Background" Value="{DynamicResource DeskKitSubtleHoverBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+        </Style>
+        <Style Selector="^.nav:checked /template/ Border#Indicator">
+          <Setter Property="IsVisible" Value="True" />
         </Style>
         <Style Selector="^:focus-visible">
           <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
@@ -210,7 +228,9 @@
     <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
+    <!-- 訊息列浮在內容上面，加陰影才看得出是另一層 -->
+    <Setter Property="BoxShadow" Value="0 4 12 0 #33000000" />
     <Setter Property="Padding" Value="16,6,8,6" />
   </Style>
   <Style Selector="ui|MessageBar TextBlock.message">
@@ -230,9 +250,6 @@
   </Style>
   <Style Selector="ui|SideNav RadioButton.chip TextBlock.caption">
     <Setter Property="Margin" Value="8,0,0,0" />
-  </Style>
-  <Style Selector="ui|SideNav RadioButton.chip:checked TextBlock.caption">
-    <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
   </Style>
   <Style Selector="ui|SideNav RadioButton.chip Path">
     <Setter Property="Stroke" Value="{Binding $parent[RadioButton].Foreground}" />
@@ -312,7 +329,7 @@
   </Style>
 
   <Style Selector="Border.tile">
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
   </Style>
@@ -354,7 +371,7 @@
     <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
     <Setter Property="Padding" Value="14,12" />
     <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
@@ -380,7 +397,7 @@
 
   <Style Selector=":is(Window).compact Button.item">
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DeskKitControlCornerRadius}" />
     <Setter Property="Padding" Value="4,3" />
   </Style>
   <Style Selector=":is(Window).compact Border.tile">
@@ -394,10 +411,29 @@
   </Style>
 
   <!-- 放在三種風格後面，滑鼠和焦點的效果才不會被蓋掉 -->
+  <!-- 鍵盤焦點只畫外框，不填底色，才分得出「焦點在這裡」和「按下去」 -->
   <Style Selector=":is(Window).deskkit Button.item:pointerover">
-    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitSubtleBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DeskKitSubtleHoverBrush}" />
   </Style>
-  <Style Selector=":is(Window).deskkit Button.item:pressed, :is(Window).deskkit Button.item:focus-visible">
-    <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+  <Style Selector=":is(Window).deskkit Button.item:pressed">
+    <Setter Property="Background" Value="{DynamicResource DeskKitSubtlePressedBrush}" />
   </Style>
+
+  <!-- 轉場只寫在 motion 底下：Windows 關掉「動畫效果」時程式拿掉這個 class，測試也沒有，截圖不會拍到變到一半。時間照 Windows 11 的動態規範 -->
+  <Style Selector=":is(Window).motion Button.flat, :is(Window).motion Button.item, :is(Window).motion :is(ToggleButton).chip">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.083" />
+        <BrushTransition Property="Foreground" Duration="0:0:0.083" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=":is(Window).motion Button.primary">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.083" />
+      </Transitions>
+    </Setter>
+  </Style>
+
 </Styles>

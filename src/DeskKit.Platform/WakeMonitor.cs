@@ -200,7 +200,7 @@ public sealed class WakeMonitor : IWakeMonitor
     // SystemEvents 會記住訂閱時的 SynchronizationContext，之後的通知都用 Send 在那裡執行。
     // 如果是 UI 的，UI 忙的時候整個程式的系統事件都會卡住。
     // 沒有 context 的執行緒，SystemEvents 會自己設定一個，所以最後要還原
-    private static void WithoutCallersContext(Action action)
+    internal static void WithoutCallersContext(Action action)
     {
         var context = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);

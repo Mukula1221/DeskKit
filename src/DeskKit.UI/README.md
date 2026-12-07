@@ -65,6 +65,11 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 - `Button.item` 裡的 `title` 和 `preview` 要放在同一個 `DockPanel`，`Compact` 風格才能排成一行。
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。
 - Fluent 的 `TextBox`、`ComboBox`、`CheckBox`、`ToggleSwitch` 和捲軸也會跟著配色，不用指定樣式。**其他 Fluent 控制項還是原本的顏色**，例如沒有指定樣式的 `Button`、`RadioButton` 和 `Slider`。
+- 視窗外觀的兩個開關，預設都關：
+  - `LookManager.Motion`：轉場動畫。程式用 `DeskKit.Platform` 的 `ClientAreaAnimation` 讀 Windows「動畫效果」的設定，跟著開關。
+  - `LookManager.Mica`：視窗底色用 Windows 11 的 Mica 材質。自己畫底色的地方會蓋住 Mica，要透出來的地方不要畫底色。
+- 東西變成看得到時要進場動畫，加 `look:Entrance.Kind="Up"`（換頁）或 `FromRight`、`FromLeft`、`Fade`。清單整份換掉這種不是切換可見的，在程式裡呼叫 `Entrance.Play`。沒開 `Motion` 時什麼都不做。
+- 切換頁面的選單用 `RadioButton.chip.nav`：選到的那一列是灰底加左邊主題色直條。篩選這種「開著、關著」的選項用 `chip`，選到是主題色淡底。
 - **不支援可以打字的 `ComboBox`（`IsEditable`）。** 用鍵盤移到上面的時候沒有焦點外框，看不出現在在哪裡。
 - 文字固定用灰階平滑，不會照 Windows 的 ClearType 設定，因為彩色平滑會讓小字帶一點橘色或藍色。
 - `CheckBox` 和 `ToggleSwitch` 的焦點外框會超出控制項 4 個單位。放在 `ScrollViewer` 裡時，內容四周要留 4 以上，外框才不會被切掉。

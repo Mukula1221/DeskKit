@@ -13,11 +13,15 @@ internal sealed class LookResources : ResourceDictionary
     public LookResources(PaletteColors colors, Color problem)
     {
         // 往文字的顏色靠，和 Background 的對比只會更高，所以放在主題色上的字不會變得難讀
-        var accentHover = Mix(colors.Accent, colors.Text, 0.15);
-        var accentPressed = Mix(colors.Accent, colors.Text, 0.3);
+        var accentHover = Palette.Mix(colors.Accent, colors.Text, 0.15);
+        var accentPressed = Palette.Mix(colors.Accent, colors.Text, 0.3);
 
         // 輸入框和勾選框沒有邊框就看不出在哪裡，Line 太淡，要深到對比 3 以上
-        var controlBorder = Mix(colors.Line, colors.Text, 0.45);
+        var controlBorder = Palette.Mix(colors.Line, colors.Text, 0.45);
+
+        // Windows 11 的無框按鈕和選單：滑鼠移過、按下只換成淡淡的灰底，字不變色
+        var subtleHover = Palette.Mix(colors.Background, colors.Text, 0.06);
+        var subtlePressed = Palette.Mix(colors.Background, colors.Text, 0.04);
 
         SetBrush(colors.Background, "DeskKitBackgroundBrush");
         SetBrush(colors.Panel, "DeskKitPanelBrush");
@@ -31,12 +35,18 @@ internal sealed class LookResources : ResourceDictionary
         SetBrush(accentPressed, "DeskKitAccentPressedBrush");
         SetBrush(problem, "DeskKitProblemBrush");
         SetBrush(Palette.Ok, "DeskKitOkBrush");
+        SetBrush(subtleHover, "DeskKitSubtleHoverBrush");
+        SetBrush(subtlePressed, "DeskKitSubtlePressedBrush");
+
+        // Windows 11 只用兩種圓角：按鈕、輸入框、清單項目 4，卡片、浮在上面的東西 8
+        this["DeskKitControlCornerRadius"] = new CornerRadius(4);
+        this["DeskKitCardCornerRadius"] = new CornerRadius(8);
 
         // 視窗，以及下拉選單這類另外開的小視窗
         SetBrush(colors.Background, "SystemRegionBrush", "SystemControlBackgroundAltHighBrush");
         SetBrush(colors.Text, "SystemControlForegroundBaseHighBrush");
         this["ContentControlThemeFontFamily"] = new FontFamily("Microsoft JhengHei UI, PingFang TC");
-        this["ControlCornerRadius"] = new CornerRadius(6);
+        this["ControlCornerRadius"] = new CornerRadius(4);
         this["OverlayCornerRadius"] = new CornerRadius(8);
 
         // 沒有自己的焦點外框時，Fluent 畫的那一圈，例如下拉選單打開之後的每一項
@@ -121,13 +131,6 @@ internal sealed class LookResources : ResourceDictionary
         SetBrush(colors.Text,
             "ScrollBarThumbFillPressed", "ScrollBarButtonArrowForegroundPointerOver", "ScrollBarButtonArrowForegroundPressed");
         SetBrush(colors.Line, "ScrollBarButtonBackgroundPointerOver", "ScrollBarButtonBackgroundPressed");
-    }
-
-    private static Color Mix(Color from, Color to, double amount)
-    {
-        return Color.FromRgb(Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
-
-        byte Channel(byte a, byte b) => (byte)Math.Round(a + ((b - a) * amount));
     }
 
     private void SetBrush(Color color, params ReadOnlySpan<string> keys)

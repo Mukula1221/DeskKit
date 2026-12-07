@@ -21,7 +21,7 @@ public sealed class LookManagerTests
     {
         using var gallery = new GalleryWindow();
 
-        Assert.Equal(Palette.Get(dark: false, AccentColor.Teal), gallery.Look.Colors);
+        Assert.Equal(Palette.Get(dark: false, AccentColor.System, LookManager.SystemAccent()), gallery.Look.Colors);
         Assert.Equal(gallery.Look.Colors.Background, ColorOf(gallery.Background));
         Assert.Contains("cards", gallery.Classes);
     });
@@ -124,7 +124,7 @@ public sealed class LookManagerTests
     {
         Application.Current!.RequestedThemeVariant = new ThemeVariant("Midnight", ThemeVariant.Dark);
 
-        Assert.Equal(Palette.Get(dark: true, AccentColor.Teal), gallery.Look.Colors);
+        Assert.Equal(Palette.Get(dark: true, AccentColor.System, LookManager.SystemAccent()), gallery.Look.Colors);
     });
 
     [Fact]

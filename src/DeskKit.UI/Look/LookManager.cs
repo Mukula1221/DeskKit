@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using DeskKit.Core.Look;
 
@@ -64,11 +67,41 @@ public sealed class LookManager
         _window = window;
         Apply(Appearance.Default);
         window.ActualThemeVariantChanged += OnThemeVariantChanged;
+        if (Application.Current?.PlatformSettings is { } platform)
+            platform.ColorValuesChanged += OnColorValuesChanged;
         window.Closed += OnClosed;
     }
 
     /// <summary>視窗現在用的顏色。視窗關閉後是關閉前的顏色。</summary>
     public PaletteColors Colors { get; private set; } = Palette.Get(dark: false, Appearance.Default.Accent);
+
+    /// <summary>
+    /// 要不要有轉場動畫。開的時候視窗加 class <c>motion</c>，DeskKit 的轉場都只寫在 <c>:is(Window).motion</c> 底下。
+    /// 預設關。程式照 Windows「動畫效果」的設定開關（<c>DeskKit.Platform</c> 的 <c>ClientAreaAnimation</c>），
+    /// 測試保持關的，截圖才不會拍到變到一半的畫面。只能在畫面執行緒設定。
+    /// </summary>
+    public bool Motion
+    {
+        get => _window?.Classes.Contains("motion") ?? false;
+        set => _window?.Classes.Set("motion", value);
+    }
+
+    /// <summary>
+    /// 視窗底色要不要用 Windows 11 的 Mica 材質。開的時候視窗加 class <c>mica</c>，視窗底色變透明，
+    /// Mica 從沒有畫底色的地方透出來。Windows 10、關掉透明效果、視窗不在前面時，系統會自動改成實色。
+    /// 預設關。下拉選單這類小視窗不受影響。只能在畫面執行緒設定。
+    /// </summary>
+    public bool Mica
+    {
+        get => _window?.Classes.Contains("mica") ?? false;
+        set
+        {
+            if (_window is not { } window)
+                return;
+            window.Classes.Set("mica", value);
+            window.TransparencyLevelHint = value ? [WindowTransparencyLevel.Mica] : [];
+        }
+    }
 
     /// <summary>
     /// 換成指定的外觀，返回時視窗已經是新的顏色。<see cref="ColorMode.System"/> 會一直跟著程式的明暗，
@@ -109,7 +142,7 @@ public sealed class LookManager
     private void ShowColors(Window window)
     {
         var dark = IsDark(window.ActualThemeVariant);
-        Colors = Palette.Get(dark, _appearance.Accent);
+        Colors = Palette.Get(dark, _appearance.Accent, SystemAccent());
 
         // 先加新的再拿掉舊的，中間才不會閃過 Fluent 原本的顏色。
         // 舊的從視窗裡找，不記在欄位：程式可能在建立 LookManager 之後才載入 XAML，把整個 Resources 換掉
@@ -120,6 +153,17 @@ public sealed class LookManager
         foreach (var old in dictionaries.OfType<LookResources>().SkipLast(1).ToList())
             dictionaries.Remove(old);
     }
+
+    // Windows 換主題色時，只有選「跟著 Windows」的要重畫
+    private void OnColorValuesChanged(object? sender, PlatformColorValues e)
+    {
+        if (_window is { } window && _appearance.Accent == AccentColor.System)
+            ShowColors(window);
+    }
+
+    // 測試用的 headless 平台和非 Windows 的平台可能給全透明的預設值，當成拿不到
+    internal static Color? SystemAccent() =>
+        Application.Current?.PlatformSettings?.GetColorValues().AccentColor1 is { A: 255 } color ? color : null;
 
     private void OnThemeVariantChanged(object? sender, EventArgs e)
     {
@@ -132,6 +176,8 @@ public sealed class LookManager
         if (_window is { } window)
         {
             window.ActualThemeVariantChanged -= OnThemeVariantChanged;
+            if (Application.Current?.PlatformSettings is { } platform)
+                platform.ColorValuesChanged -= OnColorValuesChanged;
             window.Closed -= OnClosed;
             _window = null;
         }

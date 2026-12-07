@@ -2,7 +2,9 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Animation.Easings;
 using Avalonia.Threading;
+using DeskKit.UI.Look;
 
 namespace DeskKit.UI;
 
@@ -23,6 +25,7 @@ public sealed class MessageBar : Control
     private readonly Button _button = new() { Classes = { "flat", "accent" } };
     private ITimer? _timer;
     private int _round;
+    private int _closing;
     private Action? _action;
 
     /// <summary>建立關著的訊息列，用系統的時間計時。</summary>
@@ -93,25 +96,62 @@ public sealed class MessageBar : Control
         ArgumentNullException.ThrowIfNull(action);
 
         Text = text;
+
+        // 淡出途中又 Show 同一句話時，先清掉文字才算有變，螢幕報讀程式才會再念一次
+        _text.Text = null;
         _text.Text = text;
         _button.Content = actionText;
         _action = action;
+        var wasOpen = IsOpen;
         IsOpen = true;
         IsVisible = true;
+        _closing++;
+
+        // 已經開著時只換文字，不再滑一次
+        if (!wasOpen && Entrance.HasMotion(this))
+            _ = Entrance.Run(this, 167, Entrance.Decelerating, (0, 0, 16), (1, 0, 0));
         Restart();
     }
 
-    /// <summary>關掉訊息列，沒開著時什麼都不做。不會呼叫 <see cref="Show"/> 給的動作。</summary>
-    public void Close()
+    /// <summary>
+    /// 關掉訊息列，沒開著時什麼都不做。不會呼叫 <see cref="Show"/> 給的動作。<see cref="IsOpen"/> 馬上變成 false。
+    /// 視窗有 class <c>motion</c> 時，淡出跑完才藏起來，沒有的話馬上藏起來。
+    /// </summary>
+    public void Close() => Close(byAction: false);
+
+    private void Close(bool byAction)
     {
+        var wasOpen = IsOpen;
         IsOpen = false;
         Text = null;
+        _action = null;
+        Stop();
 
+        var closing = ++_closing;
+        if (!wasOpen || !Entrance.HasMotion(this))
+        {
+            Hide();
+            return;
+        }
+
+        // 自己到時間關掉的往下滑出去，按了按鈕的只淡出，比較快讓出位置
+        var exit = byAction
+            ? Entrance.Run(this, 83, new LinearEasing(), (1, 0, 0), (0, 0, 0))
+            : Entrance.Run(this, 167, Entrance.Decelerating, (1, 0, 0), (0, 0, 8));
+        exit.ContinueWith(_ => Dispatcher.UIThread.Post(() =>
+        {
+            // 淡出途中又 Show 了就不藏
+            if (closing == _closing)
+                Hide();
+        }), TaskScheduler.Default);
+    }
+
+    // 淡出時文字還留著，藏起來才清掉
+    private void Hide()
+    {
         // 下次 Show 同一句話時文字才算有變，螢幕報讀程式才會再念一次
         _text.Text = null;
-        _action = null;
         IsVisible = false;
-        Stop();
     }
 
     /// <inheritdoc />
@@ -125,7 +165,7 @@ public sealed class MessageBar : Control
     private void OnButtonClick(object? sender, RoutedEventArgs e)
     {
         var action = _action;
-        Close();
+        Close(byAction: true);
         action?.Invoke();
     }
 

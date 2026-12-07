@@ -22,6 +22,8 @@ public sealed record PaletteColors(
 /// <remarks>可以從多個執行緒使用。</remarks>
 public static class Palette
 {
+    private const double TextContrast = 4.5;
+
     /// <summary>「狀態正常」的圓點用的綠色。不跟著主題色變，不然選橘色時會看起來像警告。</summary>
     public static Color Ok { get; } = Color.Parse("#1D9E75");
 
@@ -32,23 +34,31 @@ public static class Palette
     /// <summary>取得一組配色。</summary>
     /// <param name="dark">深色是 true，淺色是 false。</param>
     /// <param name="accent">主題色。</param>
+    /// <param name="system">
+    /// Windows 的主題色，只有 <paramref name="accent"/> 是 <see cref="AccentColor.System"/> 時才用。
+    /// 對比不夠時會往深（淺色）或往淺（深色）調。<c>null</c> 表示拿不到，改用藍色。
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="accent"/> 不是 <see cref="AccentColor"/> 定義的值。</exception>
-    public static PaletteColors Get(bool dark, AccentColor accent)
+    public static PaletteColors Get(bool dark, AccentColor accent, Color? system = null)
     {
+        var neutral = dark
+            ? Create("#272727", "#202020", "#2D2D2D", "#FFFFFF", "#B4B4B4", "#3D3D3D", "#000000", "#000000")
+            : Create("#F9F9F9", "#F3F3F3", "#FFFFFF", "#1B1B1B", "#5E5E5E", "#E5E5E5", "#000000", "#000000");
+
+        if (accent == AccentColor.System)
+            return system is { } color ? FromSystem(neutral, dark, color) : Get(dark, AccentColor.Blue);
+
         var (accentColor, accentBackground) = (accent, dark) switch
         {
             (AccentColor.Teal, false) => ("#0F6E56", "#E1F5EE"),
             (AccentColor.Teal, true) => ("#5DCAA5", "#04342C"),
-            (AccentColor.Blue, false) => ("#185FA5", "#E6F1FB"),
-            (AccentColor.Blue, true) => ("#85B7EB", "#042C53"),
+            (AccentColor.Blue, false) => ("#005FB8", "#E6F1FB"),
+            (AccentColor.Blue, true) => ("#60CDFF", "#042C53"),
             (AccentColor.Coral, false) => ("#993C1D", "#FAECE7"),
             (AccentColor.Coral, true) => ("#F0997B", "#4A1B0C"),
             _ => throw new ArgumentOutOfRangeException(nameof(accent), accent, "沒有這種主題色。"),
         };
-
-        return dark
-            ? Create("#1C1D1F", "#242528", "#26282B", "#ECECE8", "#A9AAA5", "#3A3C40", accentColor, accentBackground)
-            : Create("#FBFBFA", "#F3F3F0", "#FFFFFF", "#232321", "#62625D", "#DEDED8", accentColor, accentBackground);
+        return neutral with { Accent = Color.Parse(accentColor), AccentBackground = Color.Parse(accentBackground) };
     }
 
     /// <summary>
@@ -61,6 +71,39 @@ public static class Palette
     {
         var (first, second) = (Luminance(a), Luminance(b));
         return (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
+    }
+
+    /// <summary>從 <paramref name="from"/> 往 <paramref name="to"/> 混 <paramref name="amount"/>（0 到 1）。</summary>
+    internal static Color Mix(Color from, Color to, double amount)
+    {
+        return Color.FromRgb(Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
+
+        byte Channel(byte a, byte b) => (byte)Math.Round(a + ((b - a) * amount));
+    }
+
+    // 使用者可能選很淺的黃或很深的藍，所以先定淡底，再把主題色往黑或往白推，推到放在每一種底色上都讀得清楚
+    private static PaletteColors FromSystem(PaletteColors neutral, bool dark, Color system)
+    {
+        var tintBase = dark ? neutral.Panel : neutral.Card;
+        var amount = dark ? 0.3 : 0.12;
+        var background = Mix(tintBase, system, amount);
+        while (amount > 0 && !BackgroundIsReadable(background))
+        {
+            amount = Math.Max(0, amount - 0.02);
+            background = Mix(tintBase, system, amount);
+        }
+
+        var push = dark ? Colors.White : Colors.Black;
+        Color[] backgrounds = [neutral.Background, neutral.Panel, neutral.Card, background];
+        var accent = system;
+        for (var step = 0.05; backgrounds.Any(b => Contrast(accent, b) < TextContrast) && step <= 1; step += 0.05)
+            accent = Mix(system, push, step);
+
+        return neutral with { Accent = accent, AccentBackground = background };
+
+        bool BackgroundIsReadable(Color candidate) =>
+            Contrast(neutral.Text, candidate) >= TextContrast && Contrast(neutral.Subtle, candidate) >= TextContrast
+            && Contrast(Problem(dark), candidate) >= TextContrast && Contrast(Ok, candidate) >= (dark ? 3 : 2.9);
     }
 
     private static PaletteColors Create(
