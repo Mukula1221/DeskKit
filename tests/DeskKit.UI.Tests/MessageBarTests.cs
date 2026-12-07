@@ -121,6 +121,8 @@ public sealed class MessageBarTests
         window.Click(window.Action);
         Assert.Equal(["第二個"], calls);
 
+        // 滑鼠還停在按鈕上的話，新的訊息列一出現就算滑鼠在上面，不會計時
+        window.MouseMove(new Point(1, 1));
         window.Bar.Show("已封存第三則", "復原", () => { });
         window.Wait(Almost);
         Assert.True(window.Bar.IsOpen);
