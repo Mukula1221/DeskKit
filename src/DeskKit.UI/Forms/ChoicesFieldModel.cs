@@ -356,6 +356,14 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
         }
 
         UpdateCovered(options);
+
+        // 存的值同時有上層和子項目時，子項目自己的勾也要拿掉，上層取消後它才會是沒勾。值的文字不動，所以不算有改
+        foreach (var covered in options.Where(o => o.IsCoveredByParent))
+        {
+            _selected.Remove(covered.Value);
+            covered.ClearOwnCheck();
+        }
+
         foreach (var old in Options)
             old.Toggled -= OnToggled;
         Options = options;

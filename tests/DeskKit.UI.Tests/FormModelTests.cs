@@ -791,6 +791,23 @@ public sealed class FormModelTests
     }
 
     [Fact]
+    public async Task SavedParentAndChild_UncheckingTheParent_LeavesTheChildUnchecked()
+    {
+        IReadOnlyList<FieldChoice> loaded = [new("n", "電子報"), new("n/b", "廠商B") { Parent = "n" }];
+        var form = Create([LoadedFolders], new() { ["folders"] = """["n","n/b"]""" }, (_, _) => Task.FromResult(loaded));
+        var folders = Field<MultiChoiceFieldModel>(form, "folders");
+
+        await folders.LoadAsync();
+        Assert.True(Option(folders, "n/b") is { IsChecked: true, IsCoveredByParent: true });
+        Assert.False(form.HasChanges);
+
+        Option(folders, "n").IsChecked = false;
+
+        Assert.Equal("[]", form.Values["folders"]);
+        Assert.True(Option(folders, "n/b") is { IsChecked: false, IsCoveredByParent: false });
+    }
+
+    [Fact]
     public void FlatChoices_KeepTheirCurrentOrder()
     {
         var form = Create([Rooms], new() { ["rooms"] = """["old"]""" });
