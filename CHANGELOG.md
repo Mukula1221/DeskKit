@@ -24,6 +24,11 @@
 - `Supervisor`：讓背景工作一直活著，失敗時重試，要求停止時在時限內停下來。
 - `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。資料夾名稱和主檔名稱不同時，用 `Load` 指定主檔名稱。載入失敗的原因是 `PluginLoadException`，中文原因和 .NET 的訊息分開放。
 - `DisplayText`：整理外面來的文字再顯示。
+- `MultilineText`：整理外面來的整篇內文，保留換行。截斷時告訴你，不加 `…`。
+- `RichBlock`、`RichSpan` 和它們的子型別：一篇內文的段落、清單、引用、程式碼、表格和連結。
+- `PlainTextBlocks`：把純文字切成段落，網址變成連結。
+- `RichLinks`：檢查網址能不能當連結，以及要給使用者看的網址（中文網域顯示成 `xn--` 開頭）。
+- `EncryptedFolder`：一個資料夾裡很多個加密小檔，用名稱存取。
 - `IToastService`、`Appearance`：系統通知的介面，以及使用者選的外觀。
 
 ### DeskKit.Platform（只有 Windows）
@@ -48,6 +53,8 @@
 - `MessageBar`：視窗下方的一行訊息加一個按鈕，幾秒後自動關掉。滑鼠或鍵盤焦點在上面時不關。
 - `MessageBar.ActionTip`：按鈕的 tooltip，例如寫上可以代替按鈕的快速鍵。
 - `MessageBar` 打開時，螢幕報讀程式會念出訊息。
+- `SideNav.ItemInvoked`：使用者點了一列或按 Enter、空白鍵，點已經選到的那一列也算。
+- `RichTextView`：顯示一篇內文，文字可以選取複製，連結可以用鍵盤一個一個走。
 
 ### 已知的限制
 

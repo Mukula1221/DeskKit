@@ -17,6 +17,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 存設定檔，寫到一半當機也不會壞 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 讓背景工作失敗後自動重試 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 加密檔案 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 整理外面來的整篇內文，找出網址 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 寫 log | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 載入插件 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 用一份清單描述設定欄位 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
@@ -30,6 +31,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 畫有數字的常駐圖示 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 請使用者選檔案 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 顯示一篇有連結、可以選取文字的內文 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 
 [Avalonia](https://avaloniaui.net/) 是畫視窗的函式庫，Windows 和 macOS 用同一份程式碼。沒有畫面的程式只裝 `DeskKit.Core` 就好，不會帶進 Avalonia。
 

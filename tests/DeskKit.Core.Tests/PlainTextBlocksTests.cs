@@ -1,0 +1,73 @@
+using DeskKit.Core.Text;
+
+namespace DeskKit.Core.Tests;
+
+public sealed class PlainTextBlocksTests
+{
+    // 段落用 ¶ 分開，換行寫成 ⏎，連結寫成 [文字](網址)
+    private static string Show(IReadOnlyList<RichBlock> blocks) => string.Join("¶", blocks.Select(b =>
+        string.Concat(((RichParagraph)b).Spans.Select(s => s switch
+        {
+            RichTextSpan t => t.Text,
+            RichLink l => $"[{l.Text}]({l.Target.OriginalString})",
+            RichLineBreak => "⏎",
+            _ => "?",
+        }))));
+
+    [Fact]
+    public void BlankLines_SplitParagraphs_AndSingleNewLines_AreBreaks() =>
+        Assert.Equal("各位好，¶本週進度：⏎- 登入改版", Show(PlainTextBlocks.Parse("各位好，\n\n本週進度：\n- 登入改版")));
+
+    [Fact]
+    public void Empty_HasNoBlocks() => Assert.Empty(PlainTextBlocks.Parse("  \n \n"));
+
+    [Theory]
+    [InlineData("看 https://example.com/a 這裡", "看 [https://example.com/a](https://example.com/a) 這裡")]
+    [InlineData("清單 (https://example.com/checklist)", "清單 ([https://example.com/checklist](https://example.com/checklist))")]
+    [InlineData("網址是https://example.com。", "網址是[https://example.com](https://example.com)。")]
+    [InlineData("結尾 https://example.com/a.", "結尾 [https://example.com/a](https://example.com/a).")]
+    [InlineData("維基 https://example.com/A_(b) 好", "維基 [https://example.com/A_(b)](https://example.com/A_(b)) 好")]
+    [InlineData("<https://example.com>", "<[https://example.com](https://example.com)>")]
+    [InlineData("HTTP://EXAMPLE.COM", "[HTTP://EXAMPLE.COM](HTTP://EXAMPLE.COM)")]
+    [InlineData("沒加密 http://example.com", "沒加密 [http://example.com](http://example.com)")]
+    public void Addresses_BecomeLinks(string text, string expected) => Assert.Equal(expected, Show(PlainTextBlocks.Parse(text)));
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("mailto:a@example.com")]
+    [InlineData("file:///C:/a.txt")]
+    [InlineData("https://bank.example@evil.example/")]
+    [InlineData("abchttps://example.com")]
+    [InlineData("https://")]
+    public void OtherThings_StayText(string text) => Assert.Equal(text, Show(PlainTextBlocks.Parse(text)));
+
+    [Fact]
+    public void TooManyLinks_AfterTheLimit_StayText()
+    {
+        var text = string.Join(' ', Enumerable.Range(0, RichLinks.MaxLinks + 1).Select(i => $"https://example.com/{i}"));
+
+        var spans = ((RichParagraph)Assert.Single(PlainTextBlocks.Parse(text))).Spans;
+
+        Assert.Equal(RichLinks.MaxLinks, spans.OfType<RichLink>().Count());
+        Assert.EndsWith($"https://example.com/{RichLinks.MaxLinks}", ((RichTextSpan)spans[^1]).Text);
+    }
+
+    [Fact]
+    public void TooManyParagraphs_AreJoinedIntoTheLastOne()
+    {
+        var text = string.Join("\n\n", Enumerable.Range(1, PlainTextBlocks.MaxBlocks + 2));
+
+        var blocks = PlainTextBlocks.Parse(text);
+
+        Assert.Equal(PlainTextBlocks.MaxBlocks, blocks.Count);
+        Assert.Equal($"{PlainTextBlocks.MaxBlocks}⏎⏎{PlainTextBlocks.MaxBlocks + 1}⏎⏎{PlainTextBlocks.MaxBlocks + 2}", Show([blocks[^1]]));
+    }
+
+    [Fact]
+    public void LongAddress_StaysText()
+    {
+        var address = "https://example.com/" + new string('a', RichLinks.MaxTargetLength);
+
+        Assert.Equal(address, Show(PlainTextBlocks.Parse(address)));
+    }
+}

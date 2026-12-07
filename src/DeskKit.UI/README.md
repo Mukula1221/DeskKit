@@ -374,6 +374,7 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。`SelectedItem` 不用指定 `M
 **選到哪一列**
 
 - 使用者點了或用鍵盤移動，`SelectedItem` 會跟著變。按箭頭只收合或展開，不會改選。
+- 使用者點了一列、或在一列上按 Enter 或空白鍵，會觸發 `ItemInvoked`，點已經選到的那一列也會。用上下鍵移動不會。例如右邊開著一封信的內文時，再點一次「收件匣」要回到清單，就接這個事件。
 - 收合上層時，選到的是它的子項目，會改選這個上層。
 - 選到的那一列從 `Items` 或 `Children` 拿掉，有上層就改選上層，沒有就變成 null。
 - 程式選了收合起來的子項目，上層會自己展開。
@@ -394,6 +395,49 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。`SelectedItem` 不用指定 `M
 - 上下鍵在看得到的列之間移動並選取，Home 和 End 到第一列和最後一列。
 - 左鍵收合展開的上層，在子項目上按會回到上層。右鍵展開收合的上層。
 - 螢幕報讀程式念的是文字加數字，例如「工作 3」。
+
+## 內文
+
+`RichTextView` 顯示一篇有段落、清單、引用、程式碼、表格和連結的內文。內容是 DeskKit.Core 的 `RichBlock` 清單，純文字用 `PlainTextBlocks.Parse` 轉：
+
+```csharp
+using DeskKit.Core.Text;
+using DeskKit.UI;
+
+namespace MyApp;
+
+internal sealed class MessagePage
+{
+    // 右邊放 <ui:RichTextView x:Name="Body" />
+    private readonly RichTextView _body = new();
+
+    public MessagePage() => _body.LinkInvoked += (_, e) => AskThenOpen(e.Link.Target);
+
+    public bool IsTruncated { get; private set; }
+
+    public void Show(string text)
+    {
+        var cleaned = MultilineText.Clean(text, 200_000);
+        _body.Blocks = PlainTextBlocks.Parse(cleaned.Text);
+
+        // 是 true 的話，在內文下面寫「內文太長，只顯示前面一部分」
+        IsTruncated = cleaned.IsTruncated;
+    }
+
+    // 開瀏覽器之前先問使用者，問的時候用 RichLinks.Display(link) 顯示網址
+    private static void AskThenOpen(Uri link)
+    {
+    }
+}
+```
+
+- 文字都可以用滑鼠拖曳選取、複製。
+- 點連結（沒有拖曳選文字）會觸發 `LinkInvoked`。`RichTextView` 自己不開瀏覽器，開之前要不要問使用者由程式決定。
+- 滑鼠移到連結上會變成手指，tooltip 顯示真正的網址。中文網域顯示成 `xn--` 開頭的寫法。
+- 有連結的段落是一個 Tab 停留點。Tab 和 Shift+Tab 在段落裡一個一個連結走，走完才到下一段。Enter 或空白鍵開啟鍵盤停著的連結，外框只框住那個連結。
+- 螢幕報讀程式在鍵盤停在連結上時念「連結文字，連結」。
+- 表格太寬時左右捲動，一格最寬 320。
+- 引用和清單最多畫 8 層，更深的併成同一層，文字不會消失。
 
 ## 底部訊息列
 

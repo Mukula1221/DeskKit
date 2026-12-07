@@ -68,6 +68,13 @@ public sealed class SideNav : Control
         set => SetValue(SelectedItemProperty, value);
     }
 
+    /// <summary>
+    /// 使用者點了某一列：滑鼠點、焦點在那一列按 Enter 或空白鍵都算，點已經選到的那一列也算。用方向鍵、Home、End 移動選取不算。
+    /// 觸發時 <see cref="SelectedItem"/> 已經是那一列。例如畫面開了一層「詳細內容」時，再點一次目前那一列就回到清單。
+    /// </summary>
+    /// <remarks>在畫面執行緒上觸發。點已經選到的那一列時 <see cref="SelectedItem"/> 沒有變，不會通知屬性改變，只有這個事件。</remarks>
+    public event EventHandler<SideNavItem>? ItemInvoked;
+
     /// <inheritdoc />
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -301,7 +308,11 @@ public sealed class SideNav : Control
                 Bindings = { CompiledBinding.Create((SideNavItem i) => i.Text), CompiledBinding.Create((SideNavItem i) => i.CountText) },
                 Converter = SpokenName,
             });
-            Button.Click += (_, _) => nav.SetCurrentValue(SelectedItemProperty, item);
+            Button.Click += (_, _) =>
+            {
+                nav.SetCurrentValue(SelectedItemProperty, item);
+                nav.ItemInvoked?.Invoke(nav, item);
+            };
 
             Slot = Button;
             if (item.StartsGroup)

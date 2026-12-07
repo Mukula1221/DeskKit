@@ -12,8 +12,8 @@ namespace DeskKit.Core.Text;
 public static class DisplayText
 {
     private const char Ellipsis = '…';
-    private const int MaxMarks = 4;
-    private const int BlackFlag = 0x1F3F4;
+    internal const int MaxMarks = 4;
+    internal const int BlackFlag = 0x1F3F4;
 
     /// <summary>
     /// 把文字變成一行，拿掉看不見的危險字元，太長就截斷。
@@ -109,28 +109,28 @@ public static class DisplayText
     internal static bool ChangesDirection(int value) =>
         value is 0x061C or 0x200E or 0x200F or (>= 0x202A and <= 0x202E) or (>= 0x2066 and <= 0x2069);
 
-    private static bool IsSpace(int value) =>
+    internal static bool IsSpace(int value) =>
         BecomesNormalSpace(value) || value is ' ' or 0xA0 or 0x1680 or (>= 0x2000 and <= 0x200A) or 0x202F or 0x205F or 0x3000;
 
     // 換行和 tab，以及看起來是空白的點字
     private static bool BecomesNormalSpace(int value) => value is (>= '\t' and <= '\r') or 0x85 or 0x2028 or 0x2029 or 0x2800;
 
-    private static bool IsInvisible(int value) => value is
+    internal static bool IsInvisible(int value) => value is
         0xAD or 0x034F or 0x115F or 0x1160 or 0x180E or 0x200B or (>= 0x2060 and <= 0x2064) or (>= 0x206A and <= 0x206F) or 0x3164
         or 0xFEFF or 0xFFA0 or (>= 0xFFF9 and <= 0xFFFB) or (>= 0x1D173 and <= 0x1D17A) or (>= 0xE0000 and <= 0xE007F);
 
     // ZWNJ 和 ZWJ
-    private static bool IsJoiner(int value) => value is 0x200C or 0x200D;
+    internal static bool IsJoiner(int value) => value is 0x200C or 0x200D;
 
     // 自己看不見，只改變前面那個字的樣子。放在空白之間的話，連續的空白就合不起來了
-    private static bool AppliesToThePreviousCharacter(int value) =>
+    internal static bool AppliesToThePreviousCharacter(int value) =>
         IsJoiner(value) || value is (>= 0x180B and <= 0x180D) or 0x180F or (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF);
 
     /// <summary>
     /// 有些地區的旗子是 🏴 接上看不見的地區代碼和結束標記，例如英格蘭是 <c>gbeng</c>。回傳這一段的長度，不是完整的旗子就是 0。
     /// 代碼是 2 到 3 個字的國家加上 1 到 4 個字的地區。不限制的話，後面可以藏一整段看不見的文字。
     /// </summary>
-    private static int LengthOfFlagTags(ReadOnlySpan<char> text)
+    internal static int LengthOfFlagTags(ReadOnlySpan<char> text)
     {
         const int cancel = 0xE007F;
         for (var count = 0; count <= 7; count++)

@@ -14,10 +14,12 @@
 | 存任何檔案，而且寫到一半當機時舊的還在 | `AtomicFile` |
 | 存別人看不懂的檔案，被改過也會發現 | `EncryptedFile` |
 | 加密存一份會改版的資料 | `EncryptedJsonFile<T>` |
+| 加密存很多個小檔，用名稱存取 | `EncryptedFolder` |
 | 寫 log | `FileLog` |
 | 讓背景工作一直活著 | `Supervisor` |
 | 載入別人寫的功能 | `PluginLoader<T>` |
 | 把外面來的文字顯示給使用者看 | `DisplayText` |
+| 把外面來的整篇內文分段、找出網址 | `MultilineText`、`PlainTextBlocks`、`RichLinks` |
 
 ## 設定檔和 log
 
@@ -206,6 +208,35 @@ notes.Write(Encoding.UTF8.GetBytes("今天的筆記"));
 - 密碼庫裡有金鑰，但是格式不對。不會自動換一把新的。
 - 產生了新的金鑰，但是沒有真的存進密碼庫。再呼叫一次就好。
 
+### 很多個加密的小檔
+
+每封信的內文、每份草稿各存一個檔案時，用 `EncryptedFolder`。用名稱存取，名稱可以是任何字串：
+
+```csharp
+using System.Text;
+using DeskKit.Core.Secrets;
+using DeskKit.Core.Storage;
+
+var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "contents");
+
+// 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+var key = SecretKey.GetOrCreate(new MemorySecretStore(), "contents-key");
+var contents = new EncryptedFolder(folder, "contents", key);
+
+contents.Write("信件 1234", Encoding.UTF8.GetBytes("明天下午三點開會"));
+contents.Write("信件 1235", Encoding.UTF8.GetBytes("會議取消了"));
+
+// 清單裡只剩 1235，其他的都刪掉
+contents.DeleteAllExcept(["信件 1235"]);
+
+var saved = contents.Read("信件 1234");
+Console.WriteLine(saved is null ? "1234 已經刪掉了" : Encoding.UTF8.GetString(saved));
+```
+
+- 檔名是名稱的 SHA-256 加上 `.dat`，名稱裡有 `../` 也沒關係，看檔名也看不出名稱。
+- 每個檔案的用途是「資料夾的用途加檔名」。把 A 的檔案改名成 B 的檔名，讀 B 時會丟 `CryptographicException`。
+- `DeleteAllExcept` 也會清掉寫到一半當機留下的暫存檔，回傳刪不掉的檔案數。刪不掉通常是別的程式正開著，下次再清就好。
+
 ### 會改版的加密資料
 
 存的是一份資料（不是任意的位元組），而且之後程式可能會改它的格式，就用 `EncryptedJsonFile<T>`。它把資料存成 JSON 再用 `EncryptedFile` 加密，檔案裡記著格式的版本。
@@ -346,6 +377,23 @@ Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
 **結果可能是空字串**，例如別人寄來的標題全部是看不見的字元。要準備好這時候顯示什麼，例如「（沒有標題）」。
 
 只用在顯示。要存起來或拿去比對的值，不要經過 `Clean`。
+
+### 整篇的內文
+
+信件或聊天訊息的內文要保留換行，改用 `MultilineText.Clean(text, maxLength)`：
+
+- 和 `DisplayText.Clean` 一樣拿掉看不見的字元，但是保留換行和 Tab。
+- 每行結尾的空白拿掉，連續三行以上的空行變成一行，開頭和結尾的空行拿掉。
+- 太長就截斷，**不加** `…`。結果的 `IsTruncated` 是 true，讓畫面自己寫「內文太長，只顯示前面一部分」。
+
+接著用 `PlainTextBlocks.Parse` 切成段落交給 DeskKit.UI 的 `RichTextView` 顯示：
+
+- 空一行是新的一段，單一換行保留成段落裡的換行。
+- `http://` 和 `https://` 開頭的網址變成連結。網址後面的句號、逗號、全形標點和沒有成對的括號不算網址的一部分。
+- 段落最多 `MaxBlocks`（2000）段，多的併進最後一段。
+
+`RichLinks.TryCreate` 檢查一個網址能不能當連結：只接受完整的 http 和 https 網址，不能帶帳號密碼，長度最多 2000 字。`RichLinks.Display` 把網址轉成要給使用者看的樣子，中文網域會顯示成 `xn--` 開頭的寫法，看得出是不是假冒的網站。
+
 
 ## 其他規定
 

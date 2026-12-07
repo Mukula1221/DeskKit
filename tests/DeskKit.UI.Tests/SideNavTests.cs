@@ -26,6 +26,39 @@ public sealed class SideNavTests
     });
 
     [Fact]
+    public Task ItemInvoked_ComesForClicks_EvenOnTheSelectedRow() => OnNav((window, notes) =>
+    {
+        var invoked = new List<string>();
+        var changes = 0;
+        window.Nav.ItemInvoked += (_, item) => invoked.Add(item.Text);
+        window.Nav.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == SideNav.SelectedItemProperty) changes++;
+        };
+
+        window.Click(window.Row("全部筆記"));
+        window.Click(window.Row("封存"));
+
+        Assert.Equal(["全部筆記", "封存"], invoked);
+        Assert.Equal(1, changes);
+    });
+
+    [Fact]
+    public Task ItemInvoked_ComesForEnterAndSpace_ButNotForArrows() => OnNav((window, notes) =>
+    {
+        var invoked = new List<string>();
+        window.Nav.ItemInvoked += (_, item) => invoked.Add(item.Text);
+
+        window.Row("全部筆記").Focus(NavigationMethod.Tab);
+        window.Press(PhysicalKey.ArrowDown);
+        window.Press(PhysicalKey.Enter);
+        window.Press(PhysicalKey.Space);
+
+        Assert.Same(notes.Work, window.Nav.SelectedItem);
+        Assert.Equal(["工作", "工作"], invoked);
+    });
+
+    [Fact]
     public Task Arrow_CollapsesAndExpands_WithoutChangingTheSelection() => OnNav((window, notes) =>
     {
         window.Nav.SelectedItem = notes.Archive;
