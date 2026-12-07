@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -145,6 +147,45 @@ public sealed class MessageBarTests
 
         window.Wait(Rest);
         Assert.False(window.Bar.IsOpen);
+    });
+
+    [Fact]
+    public Task ActionTip_IsTheActionsToolTip() => OnBar((window, time) =>
+    {
+        Assert.Null(window.Bar.ActionTip);
+        window.Bar.Show("已封存", "復原", () => { });
+        Assert.Null(ToolTip.GetTip(window.Action));
+
+        window.Bar.ActionTip = "Ctrl+Z";
+        Assert.Equal("Ctrl+Z", ToolTip.GetTip(window.Action));
+
+        window.Bar.Show("又封存一則", "復原", () => { });
+        Assert.Equal("Ctrl+Z", ToolTip.GetTip(window.Action));
+
+        window.Bar.ActionTip = null;
+        Assert.Null(ToolTip.GetTip(window.Action));
+    });
+
+    [Fact]
+    public Task Show_IsAnnouncedByScreenReaders_EveryTimeItOpens() => OnBar((window, time) =>
+    {
+        var message = Assert.Single(window.Bar.GetVisualDescendants().OfType<TextBlock>(), t => t.Classes.Contains("message"));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(message));
+
+        var peer = ControlAutomationPeer.CreatePeerForElement(message);
+        var announced = new List<object?>();
+        peer.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == AutomationElementIdentifiers.NameProperty && e.NewValue is not null and not "")
+                announced.Add(e.NewValue);
+        };
+
+        window.Bar.Show("已封存", "復原", () => { });
+        window.Bar.Close();
+        window.Bar.Show("已封存", "復原", () => { });
+
+        Assert.Equal(["已封存", "已封存"], announced);
+        Assert.Equal(AutomationLiveSetting.Polite, peer.GetLiveSetting());
     });
 
     [Theory]

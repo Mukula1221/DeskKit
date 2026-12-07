@@ -46,6 +46,8 @@
 - `FilePicker`：請使用者選檔案，讀寫文字，也可以讀二進位檔（`ReadBytesAsync`）。
 - `SideNav`、`SideNavItem`：側邊選單。每一列有圖示、文字、數字，可以有一層子項目並收合，可以只用鍵盤操作。
 - `MessageBar`：視窗下方的一行訊息加一個按鈕，幾秒後自動關掉。滑鼠或鍵盤焦點在上面時不關。
+- `MessageBar.ActionTip`：按鈕的 tooltip，例如寫上可以代替按鈕的快速鍵。
+- `MessageBar` 打開時，螢幕報讀程式會念出訊息。
 
 ### 已知的限制
 

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -9,6 +10,7 @@ namespace DeskKit.UI;
 /// 放在視窗下方的一行訊息，右邊有一個按鈕，例如「已封存　復原」。<see cref="Show"/> 之後過 <see cref="ShowFor"/> 自動關掉。
 /// 滑鼠在上面，或鍵盤焦點在裡面（例如用 Tab 停在按鈕上）時不計時，離開後從頭算。關著時不佔位置。
 /// 按按鈕會先關掉，再呼叫 <c>Show</c> 給的動作，動作丟的例外不接。只能在畫面執行緒使用。
+/// 每次打開時，螢幕報讀程式會念出訊息，焦點不用移過來。
 /// </summary>
 public sealed class MessageBar : Control
 {
@@ -33,6 +35,9 @@ public sealed class MessageBar : Control
         _time = time;
         IsVisible = false;
 
+        // 文字一換，螢幕報讀程式就念出來，不用先把焦點移過來
+        AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
+
         var bar = new Border { Classes = { "messagebar" } };
         DockPanel.SetDock(_button, Dock.Right);
         bar.Child = new DockPanel { Children = { _button, _text } };
@@ -56,6 +61,16 @@ public sealed class MessageBar : Control
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxShowFor);
             _showFor = value;
         }
+    }
+
+    /// <summary>
+    /// 按鈕的 tooltip，例如可以代替按鈕的快速鍵 <c>Ctrl+Z</c>。<c>null</c> 表示沒有 tooltip。
+    /// 改了馬上套用，之後每次 <see cref="Show"/> 都沿用。只能在畫面執行緒設定。
+    /// </summary>
+    public string? ActionTip
+    {
+        get => ToolTip.GetTip(_button) as string;
+        set => ToolTip.SetTip(_button, value);
     }
 
     /// <summary>現在有沒有開著。</summary>
@@ -91,6 +106,9 @@ public sealed class MessageBar : Control
     {
         IsOpen = false;
         Text = null;
+
+        // 下次 Show 同一句話時文字才算有變，螢幕報讀程式才會再念一次
+        _text.Text = null;
         _action = null;
         IsVisible = false;
         Stop();
