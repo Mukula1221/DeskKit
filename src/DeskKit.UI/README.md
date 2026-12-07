@@ -390,6 +390,48 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。`SelectedItem` 不用指定 `M
 - 左鍵收合展開的上層，在子項目上按會回到上層。右鍵展開收合的上層。
 - 螢幕報讀程式念的是文字加數字，例如「工作 3」。
 
+## 底部訊息列
+
+`MessageBar` 是視窗下方的一行訊息，右邊有一個按鈕，幾秒後自動關掉。常用在做完一個動作之後給使用者反悔的機會，例如「已封存　復原」。
+
+下面是筆記程式封存一則筆記之後的訊息列，按「復原」就把筆記放回去。
+
+```csharp
+using DeskKit.UI;
+
+namespace MyApp;
+
+internal sealed class NotesPage
+{
+    // 視窗下方放 <ui:MessageBar x:Name="UndoBar" />
+    private readonly MessageBar _undoBar = new();
+
+    public void ArchiveNote(Note note)
+    {
+        Archive(note);
+        _undoBar.Show("已封存", "復原", () => Restore(note));
+    }
+
+    private static void Archive(Note note)
+    {
+    }
+
+    private static void Restore(Note note)
+    {
+    }
+}
+
+internal sealed record Note(string Title);
+```
+
+XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。訊息列關著時不佔位置，所以直接放在視窗最下面就好。
+
+- `Show` 打開訊息列。已經開著就換掉文字和按鈕，重新計時，舊的動作不會再被呼叫。
+- 預設 5 秒後自動關掉，`ShowFor` 可以改，下一次 `Show` 才會用到新的值。
+- 滑鼠在訊息列上，或鍵盤焦點在裡面（例如用 Tab 停在按鈕上）時不計時，離開後從頭算。
+- 按按鈕會先關掉，再呼叫動作。動作丟的例外不會被接住，照 Avalonia 一般的方式往上丟。
+- `Close` 馬上關掉，不會呼叫動作。
+
 ## 系統通知
 
 1. 程式啟動時打開系統通知。`AppUserModelId` 是 Windows 用來認程式的名稱，決定之後就不要改。

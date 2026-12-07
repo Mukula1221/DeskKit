@@ -3,7 +3,7 @@
         xmlns:ui="using:DeskKit.UI"
         x:Class="DeskKit.UI.Tests.GalleryWindow"
         x:ClassModifier="internal"
-        Title="外觀總覽" Width="1000" Height="760">
+        Title="外觀總覽" Width="1000" Height="900">
 
   <Window.Resources>
     <StreamGeometry x:Key="ChatIcon">M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z</StreamGeometry>
@@ -138,6 +138,8 @@
           </StackPanel>
         </Grid>
       </Border>
+
+      <ui:MessageBar x:Name="Bar" />
     </StackPanel>
   </DockPanel>
 </Window>

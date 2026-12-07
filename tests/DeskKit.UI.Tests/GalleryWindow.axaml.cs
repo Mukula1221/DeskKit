@@ -21,6 +21,10 @@ internal sealed partial class GalleryWindow : Window, IDisposable
             new SideNavItem("chat", "聊天紀錄") { Icon = (Geometry?)Resources["ChatIcon"], StartsGroup = true },
         ];
         Nav.SelectedItem = work;
+
+        // 預設 5 秒會關掉，檢查可讀性要看得到
+        Bar.ShowFor = TimeSpan.FromDays(1);
+        Bar.Show("已封存「週末買菜」", "復原", () => { });
     }
 
     public LookManager Look { get; }

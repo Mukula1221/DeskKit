@@ -205,6 +205,19 @@
     </Setter>
   </Style>
 
+  <!-- 底部訊息列：卡片的底色和線條，文字在左，按鈕在右 -->
+  <Style Selector="ui|MessageBar Border.messagebar">
+    <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16,6,8,6" />
+  </Style>
+  <Style Selector="ui|MessageBar TextBlock.message">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
   <!-- 側邊選單的每一列：chip 的顏色，放大成一整列 -->
   <Style Selector="ui|SideNav RadioButton.chip">
     <Setter Property="HorizontalAlignment" Value="Stretch" />

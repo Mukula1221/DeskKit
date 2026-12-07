@@ -1,0 +1,118 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+
+namespace DeskKit.UI;
+
+/// <summary>
+/// 放在視窗下方的一行訊息，右邊有一個按鈕，例如「已封存　復原」。<see cref="Show"/> 之後過 <see cref="ShowFor"/> 自動關掉。
+/// 滑鼠在上面，或鍵盤焦點在裡面（例如用 Tab 停在按鈕上）時不計時，離開後從頭算。關著時不佔位置。
+/// 按按鈕會先關掉，再呼叫 <c>Show</c> 給的動作，動作丟的例外不接。只能在畫面執行緒使用。
+/// </summary>
+public sealed class MessageBar : Control
+{
+    private readonly TimeProvider _time;
+    private readonly TextBlock _text = new() { Classes = { "message" } };
+    private readonly Button _button = new() { Classes = { "flat", "accent" } };
+    private ITimer? _timer;
+    private int _round;
+    private Action? _action;
+
+    /// <summary>建立關著的訊息列，用系統的時間計時。</summary>
+    public MessageBar() : this(TimeProvider.System)
+    {
+    }
+
+    internal MessageBar(TimeProvider time)
+    {
+        _time = time;
+        IsVisible = false;
+
+        var bar = new Border { Classes = { "messagebar" } };
+        DockPanel.SetDock(_button, Dock.Right);
+        bar.Child = new DockPanel { Children = { _button, _text } };
+        LogicalChildren.Add(bar);
+        VisualChildren.Add(bar);
+
+        _button.Click += OnButtonClick;
+    }
+
+    /// <summary><see cref="Show"/> 之後要開多久，預設 5 秒。下一次 <see cref="Show"/> 才會用到新的值。</summary>
+    public TimeSpan ShowFor { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>現在有沒有開著。</summary>
+    public bool IsOpen { get; private set; }
+
+    /// <summary>顯示中的文字，關著時是 <c>null</c>。</summary>
+    public string? Text { get; private set; }
+
+    /// <summary>
+    /// 打開訊息列。已經開著就換掉文字和按鈕，重新計時，舊的動作不會再被呼叫。
+    /// </summary>
+    /// <param name="text">一行訊息。</param>
+    /// <param name="actionText">按鈕上的字。</param>
+    /// <param name="action">按下按鈕時呼叫，這時訊息列已經關了。</param>
+    public void Show(string text, string actionText, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(actionText);
+        ArgumentNullException.ThrowIfNull(action);
+
+        Text = text;
+        _text.Text = text;
+        _button.Content = actionText;
+        _action = action;
+        IsOpen = true;
+        IsVisible = true;
+        Restart();
+    }
+
+    /// <summary>關掉訊息列，沒開著時什麼都不做。不會呼叫 <see cref="Show"/> 給的動作。</summary>
+    public void Close()
+    {
+        IsOpen = false;
+        Text = null;
+        _action = null;
+        IsVisible = false;
+        Stop();
+    }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsPointerOverProperty || change.Property == IsKeyboardFocusWithinProperty)
+            Restart();
+    }
+
+    private void OnButtonClick(object? sender, RoutedEventArgs e)
+    {
+        var action = _action;
+        Close();
+        action?.Invoke();
+    }
+
+    // 滑鼠或焦點離開時也會進來，所以每次都從頭算 ShowFor
+    private void Restart()
+    {
+        Stop();
+        if (!IsOpen || IsPointerOver || IsKeyboardFocusWithin)
+            return;
+
+        var round = ++_round;
+        // 計時器在別的執行緒叫，要回到畫面執行緒才能動畫面。排隊期間重新計過或關掉的，round 對不上就不理
+        _timer = _time.CreateTimer(_ => Dispatcher.UIThread.Post(() =>
+        {
+            if (round == _round)
+                Close();
+        }), null, ShowFor, Timeout.InfiniteTimeSpan);
+    }
+
+    private void Stop()
+    {
+        _round++;
+        _timer?.Dispose();
+        _timer = null;
+    }
+}

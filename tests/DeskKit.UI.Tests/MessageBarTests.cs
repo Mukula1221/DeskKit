@@ -1,0 +1,206 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using DeskKit.UI.Look;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DeskKit.UI.Tests;
+
+public sealed class MessageBarTests
+{
+    private static readonly TimeSpan Almost = TimeSpan.FromSeconds(4.9);
+    private static readonly TimeSpan Rest = TimeSpan.FromSeconds(0.1);
+
+    [Fact]
+    public Task Show_ShowsTheTextAndTheAction() => OnBar((window, time) =>
+    {
+        Assert.False(window.Bar.IsVisible);
+        Assert.False(window.Bar.IsOpen);
+
+        window.Bar.Show("已封存", "復原", () => { });
+        window.UpdateLayout();
+
+        Assert.True(window.Bar.IsOpen);
+        Assert.Equal("已封存", window.Bar.Text);
+        Assert.Contains(window.Bar.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "已封存" && Shown.IsOnScreen(t));
+        Assert.Equal("復原", window.Action.Content);
+        Assert.True(Shown.IsOnScreen(window.Action));
+    });
+
+    [Fact]
+    public Task ClosesAfterShowFor() => OnBar((window, time) =>
+    {
+        window.Bar.Show("已封存", "復原", () => { });
+
+        window.Wait(Almost);
+        Assert.True(window.Bar.IsOpen);
+
+        window.Wait(Rest);
+        Assert.False(window.Bar.IsOpen);
+        Assert.False(window.Bar.IsVisible);
+        Assert.Null(window.Bar.Text);
+    });
+
+    [Fact]
+    public Task PointerOver_KeepsItOpen_AndLeavingRestartsTheWait() => OnBar((window, time) =>
+    {
+        window.Bar.Show("已封存", "復原", () => { });
+        window.UpdateLayout();
+
+        window.MouseMove(Shown.Area(window.Bar).Center);
+        Assert.True(window.Bar.IsPointerOver);
+        window.Wait(TimeSpan.FromSeconds(10));
+        Assert.True(window.Bar.IsOpen);
+
+        window.MouseMove(new Point(1, 1));
+        Assert.False(window.Bar.IsPointerOver);
+        window.Wait(Almost);
+        Assert.True(window.Bar.IsOpen);
+
+        window.Wait(Rest);
+        Assert.False(window.Bar.IsOpen);
+    });
+
+    [Fact]
+    public Task KeyboardFocusOnTheAction_KeepsItOpen() => OnBar((window, time) =>
+    {
+        window.Bar.Show("已封存", "復原", () => { });
+        window.Action.Focus(NavigationMethod.Tab);
+        Assert.True(window.Bar.IsKeyboardFocusWithin);
+
+        window.Wait(TimeSpan.FromSeconds(10));
+        Assert.True(window.Bar.IsOpen);
+
+        window.Other.Focus(NavigationMethod.Tab);
+        window.Wait(Almost);
+        Assert.True(window.Bar.IsOpen);
+
+        window.Wait(Rest);
+        Assert.False(window.Bar.IsOpen);
+    });
+
+    [Fact]
+    public Task Action_ClosesFirst_ThenRuns() => OnBar((window, time) =>
+    {
+        var calls = new List<bool>();
+        window.Bar.Show("已封存", "復原", () => calls.Add(window.Bar.IsOpen));
+
+        window.Click(window.Action);
+
+        Assert.Equal([false], calls);
+        Assert.False(window.Bar.IsOpen);
+    });
+
+    [Fact]
+    public Task Action_ThrowingIsNotCaught() => OnBar((window, time) =>
+    {
+        window.Bar.Show("已封存", "復原", () => throw new InvalidOperationException("復原失敗"));
+
+        var thrown = Assert.Throws<InvalidOperationException>(() => window.Action.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
+
+        Assert.Equal("復原失敗", thrown.Message);
+        Assert.False(window.Bar.IsOpen);
+    });
+
+    [Fact]
+    public Task ShowAgain_ReplacesTheAction_AndRestartsTheWait() => OnBar((window, time) =>
+    {
+        var calls = new List<string>();
+        window.Bar.Show("已封存第一則", "復原", () => calls.Add("第一個"));
+        window.Wait(Almost);
+
+        window.Bar.Show("已封存第二則", "還原", () => calls.Add("第二個"));
+        window.Wait(Almost);
+        Assert.True(window.Bar.IsOpen);
+        Assert.Equal("已封存第二則", window.Bar.Text);
+        Assert.Equal("還原", window.Action.Content);
+
+        window.Click(window.Action);
+        Assert.Equal(["第二個"], calls);
+
+        window.Bar.Show("已封存第三則", "復原", () => { });
+        window.Wait(Almost);
+        Assert.True(window.Bar.IsOpen);
+        window.Wait(Rest);
+        Assert.False(window.Bar.IsOpen);
+    });
+
+    [Fact]
+    public Task Close_StopsTheTimer() => OnBar((window, time) =>
+    {
+        window.Bar.Show("已封存", "復原", () => { });
+        window.Wait(Almost);
+
+        window.Bar.Close();
+        Assert.False(window.Bar.IsOpen);
+
+        window.Bar.Show("又封存一則", "復原", () => { });
+        window.Wait(Almost);
+        Assert.True(window.Bar.IsOpen);
+
+        window.Wait(Rest);
+        Assert.False(window.Bar.IsOpen);
+    });
+
+    private static Task OnBar(Action<BarWindow, FakeTimeProvider> test) => HeadlessApp.Run(() =>
+    {
+        var time = new FakeTimeProvider();
+        using var window = new BarWindow(time);
+        test(window, time);
+    });
+
+    /// <summary>照一般程式的用法，把訊息列放在視窗下方，上面有一個按鈕。操作都是真的按鍵盤和滑鼠。</summary>
+    private sealed class BarWindow : Window, IDisposable
+    {
+        private readonly FakeTimeProvider _time;
+
+        public BarWindow(FakeTimeProvider time)
+        {
+            _time = time;
+            (Width, Height) = (480, 200);
+            Bar = new MessageBar(time) { Margin = new Thickness(12), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
+            Other = new Button { Content = "上面的按鈕", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+            Content = new Grid { Children = { Other, Bar } };
+            Look = new LookManager(this);
+            Look.Apply(Looks.All[0]);
+            Show();
+            UpdateLayout();
+        }
+
+        public MessageBar Bar { get; }
+
+        public Button Other { get; }
+
+        public LookManager Look { get; }
+
+        public Button Action
+        {
+            get
+            {
+                UpdateLayout();
+                return Assert.Single(Bar.GetVisualDescendants().OfType<Button>());
+            }
+        }
+
+        /// <summary>讓時間過去，並做完計時器排進畫面執行緒的工作。</summary>
+        public void Wait(TimeSpan time)
+        {
+            _time.Advance(time);
+            Dispatcher.UIThread.RunJobs();
+            UpdateLayout();
+        }
+
+        public void Click(Control control)
+        {
+            var center = Shown.Area(control).Center;
+            this.MouseDown(center, MouseButton.Left);
+            this.MouseUp(center, MouseButton.Left);
+            UpdateLayout();
+        }
+
+        public void Dispose() => Close();
+    }
+}
