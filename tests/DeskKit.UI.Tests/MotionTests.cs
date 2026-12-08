@@ -55,14 +55,8 @@ public sealed class MotionTests
         page.IsVisible = true;
         Assert.IsType<Avalonia.Media.TranslateTransform>(page.RenderTransform);
 
-        for (var i = 0; i < 4; i++)
-        {
-            Thread.Sleep(100);
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Dispatcher.UIThread.RunJobs();
-        }
+        HeadlessApp.PlayAnimationsUntil(() => page.Opacity == 1);
 
-        Assert.Equal(1, page.Opacity);
         Assert.Equal(0, ((Avalonia.Media.TranslateTransform)page.RenderTransform!).Y);
     });
 

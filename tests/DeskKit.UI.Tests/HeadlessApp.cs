@@ -51,6 +51,23 @@ internal sealed class HeadlessApp : Application
         Assert.True(isDone(), "等了 30 秒還沒好。");
     }
 
+    /// <summary>
+    /// 一直推動畫，直到條件成立，最多 5 秒。動畫的時間是真的時間，測試的電腦很忙時，固定推幾次可能還沒跑完。
+    /// 只能在 <see cref="Run"/> 裡面用。
+    /// </summary>
+    public static void PlayAnimationsUntil(Func<bool> isDone)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!isDone() && watch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            Thread.Sleep(20);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.True(isDone(), "動畫 5 秒還沒跑完。");
+    }
+
     /// <summary>打開放了所有樣式的視窗來測試，失敗時也會關掉。</summary>
     public static Task OnGallery(Action<GalleryWindow> test) => Run(() =>
     {

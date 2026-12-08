@@ -109,13 +109,7 @@ public sealed class SideNavTests
 
         Assert.Equal(motion, window.Row("工作").Opacity < 1);
         Assert.Equal(1, window.Row("全部筆記").Opacity);
-        for (var i = 0; i < 3; i++)
-        {
-            Thread.Sleep(50);
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Dispatcher.UIThread.RunJobs();
-        }
-        Assert.Equal(1, window.Row("工作").Opacity);
+        HeadlessApp.PlayAnimationsUntil(() => window.Row("工作").Opacity == 1);
     });
 
     [Fact]
