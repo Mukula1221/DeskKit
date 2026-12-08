@@ -36,6 +36,8 @@ public sealed class PaletteTests
     [InlineData(true, AccentColor.Teal, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #5DCAA5 #04342C")]
     [InlineData(true, AccentColor.Blue, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #60CDFF #042C53")]
     [InlineData(true, AccentColor.Coral, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #F0997B #4A1B0C")]
+    [InlineData(false, AccentColor.Purple, "#F9F9F9 #F3F3F3 #FFFFFF #1B1B1B #5E5E5E #E5E5E5 #744DA9 #F3EEFB")]
+    [InlineData(true, AccentColor.Purple, "#272727 #202020 #2D2D2D #FFFFFF #B4B4B4 #3D3D3D #C5A3F5 #2E1A47")]
     public void Colors_AreTheOnesInTheDesign(bool dark, AccentColor accent, string expected)
     {
         var c = expected.Split(' ').Select(Color.Parse).ToArray();

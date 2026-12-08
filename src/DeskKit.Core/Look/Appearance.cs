@@ -40,6 +40,9 @@ public enum AccentColor
 
     /// <summary>跟著 Windows「個人化 &gt; 色彩」選的主題色。對比不夠時會自動調深或調淺。</summary>
     System,
+
+    /// <summary>紫色。</summary>
+    Purple,
 }
 
 /// <summary>

@@ -37,7 +37,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 |---|---|
 | 風格 `LookStyle` | `Cards` 卡片、`Lines` 只有分隔線、`Compact` 一行一則 |
 | 明暗 `ColorMode` | `System` 跟著系統、`Light` 淺色、`Dark` 深色 |
-| 主題色 `AccentColor` | `Teal` 綠、`Blue` 藍、`Coral` 橘 |
+| 主題色 `AccentColor` | `Teal` 綠、`Blue` 藍、`Coral` 橘、`Purple` 紫、`System` 跟著 Windows |
 
 樣式用 class 指定，例如 `<Button Classes="primary" />`：
 

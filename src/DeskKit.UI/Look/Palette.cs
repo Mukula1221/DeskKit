@@ -56,6 +56,8 @@ public static class Palette
             (AccentColor.Blue, true) => ("#60CDFF", "#042C53"),
             (AccentColor.Coral, false) => ("#993C1D", "#FAECE7"),
             (AccentColor.Coral, true) => ("#F0997B", "#4A1B0C"),
+            (AccentColor.Purple, false) => ("#744DA9", "#F3EEFB"),
+            (AccentColor.Purple, true) => ("#C5A3F5", "#2E1A47"),
             _ => throw new ArgumentOutOfRangeException(nameof(accent), accent, "沒有這種主題色。"),
         };
         return neutral with { Accent = Color.Parse(accentColor), AccentBackground = Color.Parse(accentBackground) };

@@ -42,7 +42,7 @@
 
 ### DeskKit.UI
 
-- `LookManager`：三種風格、深淺色和三種主題色。
+- `LookManager`：三種風格、深淺色和四種主題色（綠、藍、橘、紫），也可以跟著 Windows 的主題色。
 - 共用樣式 `Path.status`：四種狀態圖示，形狀都不一樣，「正常」用綠色。
 - 共用樣式 `Button.flat` 加 `accent`、`flush`：字用主題色，以及往左對齊上面的文字。
 - 共用樣式 `ToggleButton.chip`：和 `RadioButton.chip` 一樣的外觀，按一下切換。
