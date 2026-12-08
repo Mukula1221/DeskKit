@@ -117,6 +117,38 @@
     <Setter Property="BorderThickness" Value="2" />
   </Style>
 
+  <!-- 選單照 Windows 11：圓角 8、細框線、四周留 4，每一項圓角 4、左右留 12。Fluent 的樣板直接用自己的顏色資源，所以改樣板裡的 Border -->
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter">
+    <Setter Property="MinWidth" Value="160" />
+  </Style>
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="4" />
+  </Style>
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter /template/ Border#LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter MenuItem">
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitTextBrush}" />
+  </Style>
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter MenuItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <!-- 用鍵盤上下移動時是 selected，和滑鼠移過去一樣 -->
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter MenuItem:pointerover /template/ Border#PART_LayoutRoot, :is(Window).deskkit MenuFlyoutPresenter MenuItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource DeskKitSubtleHoverBrush}" />
+  </Style>
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter MenuItem:pressed /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource DeskKitSubtlePressedBrush}" />
+  </Style>
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter Separator">
+    <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="Margin" Value="0,4" />
+  </Style>
+
   <Style Selector="TextBlock.heading">
     <Setter Property="FontSize" Value="20" />
     <Setter Property="FontWeight" Value="SemiBold" />
