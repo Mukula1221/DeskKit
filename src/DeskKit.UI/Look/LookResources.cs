@@ -50,7 +50,9 @@ internal sealed class LookResources : ResourceDictionary
         // 視窗，以及下拉選單這類另外開的小視窗
         SetBrush(colors.Background, "SystemRegionBrush", "SystemControlBackgroundAltHighBrush");
         SetBrush(colors.Text, "SystemControlForegroundBaseHighBrush");
-        this["ContentControlThemeFontFamily"] = new FontFamily("Microsoft JhengHei UI, PingFang TC");
+        // 英文和數字用 Segoe UI，中文沒有字形，一個字一個字往後找到正黑體。
+        // 不用 Segoe UI Variable：放在清單裡 Avalonia 找不到，整行都會變成正黑體
+        this["ContentControlThemeFontFamily"] = new FontFamily("Segoe UI, Microsoft JhengHei UI, PingFang TC");
         this["ControlCornerRadius"] = new CornerRadius(4);
         this["OverlayCornerRadius"] = new CornerRadius(8);
 

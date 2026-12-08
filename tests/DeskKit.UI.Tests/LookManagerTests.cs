@@ -205,12 +205,12 @@ public sealed class LookManagerTests
     public Task Fonts_AreTheOnesOfTheSystem() => HeadlessApp.OnGallery(gallery =>
     {
         // 只看指定的名稱，不管這台電腦有沒有安裝
-        Assert.Equal(["Microsoft JhengHei UI", "PingFang TC"], gallery.Heading.FontFamily.FamilyNames);
-        Assert.Equal(["Microsoft JhengHei UI", "PingFang TC"], gallery.Input.FontFamily.FamilyNames);
+        Assert.Equal(["Segoe UI", "Microsoft JhengHei UI", "PingFang TC"], gallery.Heading.FontFamily.FamilyNames);
+        Assert.Equal(["Segoe UI", "Microsoft JhengHei UI", "PingFang TC"], gallery.Input.FontFamily.FamilyNames);
 
         gallery.Choice.IsDropDownOpen = true;
         Assert.All(gallery.Choice.GetRealizedContainers(), item =>
-            Assert.Equal(["Microsoft JhengHei UI", "PingFang TC"], ((ComboBoxItem)item).FontFamily.FamilyNames));
+            Assert.Equal(["Segoe UI", "Microsoft JhengHei UI", "PingFang TC"], ((ComboBoxItem)item).FontFamily.FamilyNames));
     });
 
     [Fact]
