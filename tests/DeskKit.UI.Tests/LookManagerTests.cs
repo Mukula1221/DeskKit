@@ -141,6 +141,21 @@ public sealed class LookManagerTests
     });
 
     [Fact]
+    public Task Swatches_AreEveryAccent_InTheCurrentMode() => HeadlessApp.OnGallery(gallery =>
+    {
+        foreach (var look in new[] { LightTeal, DarkCoral })
+        {
+            gallery.Look.Apply(look);
+            var dark = look.Mode == ColorMode.Dark;
+            foreach (var accent in Enum.GetValues<AccentColor>())
+            {
+                Assert.True(gallery.TryFindResource($"DeskKitSwatch{accent}Brush", gallery.ActualThemeVariant, out var brush), $"沒有 {accent} 的色塊");
+                Assert.Equal(Palette.Get(dark, accent, LookManager.SystemAccent()).Accent, ColorOf(brush as IBrush));
+            }
+        }
+    });
+
+    [Fact]
     public Task ResourcesReplacedAfterwards_AreFilledAgainByApply() => HeadlessApp.OnGallery(gallery =>
     {
         gallery.Resources = new ResourceDictionary();

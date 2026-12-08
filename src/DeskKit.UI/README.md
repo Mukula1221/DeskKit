@@ -51,6 +51,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 | `Button.item` | 清單裡的一列，樣子跟著風格變 |
 | `Border.tile` | 一列左邊的圖示底色，圖示用 `Viewbox` 包起來 |
 | `TextBlock.heading` | 畫面的大標題 |
+| `TextBlock.subheading` | 一頁裡分區塊的標題 |
 | `TextBlock.title` | 一列的標題，太長會用 … 結尾 |
 | `TextBlock.preview` | 一列的內容，太長會用 … 結尾 |
 | `TextBlock.caption` | 小字說明，例如時間 |

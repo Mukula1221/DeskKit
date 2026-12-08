@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using DeskKit.Core.Look;
 
 namespace DeskKit.UI.Look;
 
@@ -10,7 +11,7 @@ namespace DeskKit.UI.Look;
 /// </summary>
 internal sealed class LookResources : ResourceDictionary
 {
-    public LookResources(PaletteColors colors, Color problem)
+    public LookResources(PaletteColors colors, Color problem, IReadOnlyDictionary<AccentColor, Color> swatches)
     {
         // 往文字的顏色靠，和 Background 的對比只會更高，所以放在主題色上的字不會變得難讀
         var accentHover = Palette.Mix(colors.Accent, colors.Text, 0.15);
@@ -37,6 +38,10 @@ internal sealed class LookResources : ResourceDictionary
         SetBrush(Palette.Ok, "DeskKitOkBrush");
         SetBrush(subtleHover, "DeskKitSubtleHoverBrush");
         SetBrush(subtlePressed, "DeskKitSubtlePressedBrush");
+
+        // 讓使用者挑主題色的色塊：每一種主題色在現在的明暗下長什麼樣子
+        foreach (var (accent, color) in swatches)
+            SetBrush(color, $"DeskKitSwatch{accent}Brush");
 
         // Windows 11 只用兩種圓角：按鈕、輸入框、清單項目 4，卡片、浮在上面的東西 8
         this["DeskKitControlCornerRadius"] = new CornerRadius(4);

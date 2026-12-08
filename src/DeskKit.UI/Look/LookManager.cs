@@ -26,6 +26,7 @@ namespace DeskKit.UI.Look;
 /// 顏色放在視窗的資源裡，畫面可以直接用，會跟著外觀變，例如 <c>Background="{DynamicResource DeskKitPanelBrush}"</c>。
 /// 名稱是 <c>DeskKit</c> 加上 <see cref="PaletteColors"/> 的屬性名稱，再加上 <c>Brush</c>。
 /// 另外還有錯誤色 <c>DeskKitProblemBrush</c>，和狀態正常的綠色 <c>DeskKitOkBrush</c>（<see cref="Palette.Ok"/>）。
+/// 讓使用者挑主題色的色塊用 <c>DeskKitSwatch</c> 加上 <see cref="AccentColor"/> 的名稱，再加上 <c>Brush</c>，例如 <c>DeskKitSwatchTealBrush</c>，是那個主題色在現在的明暗下的顏色。
 /// </para>
 /// <para>
 /// 狀態圖示用 <c>Path</c> 加上 <c>status</c> 和 <c>ok</c>、<c>idle</c>、<c>attention</c>、<c>notloaded</c> 其中一個 class，
@@ -142,22 +143,24 @@ public sealed class LookManager
     private void ShowColors(Window window)
     {
         var dark = IsDark(window.ActualThemeVariant);
-        Colors = Palette.Get(dark, _appearance.Accent, SystemAccent());
+        var system = SystemAccent();
+        Colors = Palette.Get(dark, _appearance.Accent, system);
+        var swatches = Enum.GetValues<AccentColor>().ToDictionary(a => a, a => Palette.Get(dark, a, system).Accent);
 
         // 先加新的再拿掉舊的，中間才不會閃過 Fluent 原本的顏色。
         // 舊的從視窗裡找，不記在欄位：程式可能在建立 LookManager 之後才載入 XAML，把整個 Resources 換掉
         var dictionaries = window.Resources.MergedDictionaries;
-        dictionaries.Add(new LookResources(Colors, Palette.Problem(dark)));
+        dictionaries.Add(new LookResources(Colors, Palette.Problem(dark), swatches));
 
         // 加的時候會通知顏色變了，程式可能在裡面又換一次外觀，所以可能不只一份。最後面的是最新的
         foreach (var old in dictionaries.OfType<LookResources>().SkipLast(1).ToList())
             dictionaries.Remove(old);
     }
 
-    // Windows 換主題色時，只有選「跟著 Windows」的要重畫
+    // Windows 換主題色時，選「跟著 Windows」的整個重畫。沒選的也要重畫，挑主題色的「跟著 Windows」色塊會跟著變
     private void OnColorValuesChanged(object? sender, PlatformColorValues e)
     {
-        if (_window is { } window && _appearance.Accent == AccentColor.System)
+        if (_window is { } window)
             ShowColors(window);
     }
 
