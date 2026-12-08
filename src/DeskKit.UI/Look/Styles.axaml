@@ -356,13 +356,15 @@
     <Setter Property="Padding" Value="10,7,6,7" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
+  <!-- 箭頭固定畫向右，展開時轉成向下，有動畫時看得到轉過去 -->
   <Style Selector="ui|SideNav Path.expander">
     <Setter Property="Width" Value="12" />
     <Setter Property="Height" Value="12" />
     <Setter Property="Data" Value="M4.5 2.5l3.5 3.5l-3.5 3.5" />
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
   </Style>
   <Style Selector="ui|SideNav Path.expander.open">
-    <Setter Property="Data" Value="M2.5 4.5l3.5 3.5l3.5-3.5" />
+    <Setter Property="RenderTransform" Value="rotate(90deg)" />
   </Style>
   <Style Selector="ui|SideNav Border.group">
     <Setter Property="Height" Value="1" />
@@ -455,7 +457,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
-    <Setter Property="Padding" Value="14,12" />
+    <Setter Property="Padding" Value="16,12" />
     <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
   <Style Selector=":is(Window).cards Border.tile">
@@ -508,6 +510,13 @@
       <Transitions>
         <BrushTransition Property="Background" Duration="0:0:0.083" />
         <BrushTransition Property="Foreground" Duration="0:0:0.083" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=":is(Window).motion ui|SideNav Path.expander">
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.167" Easing="0,0,0,1" />
       </Transitions>
     </Setter>
   </Style>

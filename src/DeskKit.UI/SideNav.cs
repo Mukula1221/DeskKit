@@ -10,6 +10,7 @@ using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using DeskKit.UI.Look;
 
 namespace DeskKit.UI;
 
@@ -171,6 +172,7 @@ public sealed class SideNav : Control
         if (FixSelection(parents))
             return;
 
+        var hadRows = _rows.Count > 0;
         _parents = parents;
         _shown = [.. items.SelectMany(item => item.IsExpanded ? item.Children.Prepend(item) : [item]).Distinct()];
 
@@ -183,15 +185,20 @@ public sealed class SideNav : Control
         var hasArrows = items.Any(item => item.Children.Count > 0);
         for (var i = 0; i < _shown.Count; i++)
         {
-            if (!_rows.TryGetValue(_shown[i], out var row))
+            var isNew = !_rows.TryGetValue(_shown[i], out var row);
+            if (isNew)
                 _rows[_shown[i]] = row = new Row(this, _shown[i]);
-            row.Update(parents[_shown[i]], hasArrows);
+            row!.Update(parents[_shown[i]], hasArrows);
 
             var at = _panel.Children.IndexOf(row.Slot);
             if (at < 0)
                 _panel.Children.Insert(i, row.Slot);
             else if (at != i)
                 _panel.Children.Move(at, i);
+
+            // 展開時新出現的子項目淡入。第一次畫出選單時不動
+            if (isNew && hadRows && parents[_shown[i]] is not null)
+                Entrance.Play(row.Slot, EntranceKind.Fade);
         }
 
         foreach (var (item, row) in _rows)

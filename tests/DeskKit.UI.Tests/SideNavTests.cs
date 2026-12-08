@@ -6,7 +6,9 @@ using Path = Avalonia.Controls.Shapes.Path;
 using Avalonia.Data;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Animation;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MyApp;
 
@@ -72,6 +74,48 @@ public sealed class SideNavTests
         Assert.True(notes.All.IsExpanded);
         Assert.True(window.IsShown("工作"));
         Assert.Same(notes.Archive, window.Nav.SelectedItem);
+    });
+
+    [Fact]
+    public Task Arrow_TurnsDown_WhenExpanded() => OnNav((window, notes) =>
+    {
+        var arrow = (Path)((Border)window.Arrow("全部筆記")).Child!;
+        Assert.Equal(90, Angle(arrow));
+
+        notes.All.IsExpanded = false;
+        window.UpdateLayout();
+        Assert.Equal(0, Angle(arrow));
+
+        // 沒有動畫時直接轉好，有動畫時才有轉場
+        Assert.Null(arrow.Transitions);
+        window.Look.Motion = true;
+        Assert.Contains(arrow.Transitions!, t => t is TransformOperationsTransition { Duration.TotalMilliseconds: 167 });
+
+        static double Angle(Path arrow) => Math.Round(Math.Atan2(arrow.RenderTransform!.Value.M12, arrow.RenderTransform.Value.M11) * 180 / Math.PI);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Children_FadeIn_OnlyWithMotion(bool motion) => OnNav((window, notes) =>
+    {
+        window.Look.Motion = motion;
+        notes.All.IsExpanded = false;
+        window.UpdateLayout();
+
+        notes.All.IsExpanded = true;
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(motion, window.Row("工作").Opacity < 1);
+        Assert.Equal(1, window.Row("全部筆記").Opacity);
+        for (var i = 0; i < 3; i++)
+        {
+            Thread.Sleep(50);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.Equal(1, window.Row("工作").Opacity);
     });
 
     [Fact]
