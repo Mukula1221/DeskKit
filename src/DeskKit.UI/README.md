@@ -583,6 +583,7 @@ desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
 
 - `BadgeIcon.Draw` 畫常駐圖示，也就是工作列右邊的小圖示。右下角可以加 1 到 3 個字，縮到 16x16 還看得清楚。
 - 常駐圖示的右鍵選單是 Avalonia 自己開的小視窗，`LookManager` 管不到。程式啟動時呼叫一次 `TrayMenuLook.Follow(() => 目前的外觀)`，選單每次打開都會套上當下的外觀。選單的樣子照 Windows 11：圓角、細框線，滑鼠移過去是淺灰底。視窗裡的 `MenuFlyout` 也是同樣的樣子。
+- 選單項目的圖示（`NativeMenuItem.Icon`）是點陣圖，不會自己換顏色。用 `TrayMenuLook.ColorsFor(外觀)` 拿到選單的文字顏色和主題色來畫，外觀或 Windows 的主題色變了再畫一次。
   - `TrayMenuLook` 靠 Avalonia 12.2.1 的內部做法找出選單視窗。升級 Avalonia 後，要確認右鍵選單的顏色還有跟著外觀。
 - `FilePicker` 請使用者選一個檔案，讀寫 UTF-8 文字，也可以用 `ReadBytesAsync` 讀出原樣的 byte，例如 zip 檔。讀檔預設最多 1 MB，因為檔案可能是別人給的，文字和 byte 都一樣。
 

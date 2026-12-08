@@ -93,6 +93,31 @@ public sealed class TrayMenuLookTests
     [Fact]
     public void Follow_NeedsAnAppearance() => Assert.Throws<ArgumentNullException>(() => TrayMenuLook.Follow(null!));
 
+    // 選單項目的圖示是程式自己畫的點陣圖，要用和選單一樣的顏色畫
+    [Fact]
+    public Task ColorsFor_IsWhatTheMenuUses() => HeadlessApp.Run(() =>
+    {
+        var before = Application.Current!.RequestedThemeVariant;
+        try
+        {
+            Assert.Equal(Palette.Get(dark: true, AccentColor.Coral), TrayMenuLook.ColorsFor(DarkCoral));
+            Assert.Equal(Palette.Get(dark: false, AccentColor.Teal), TrayMenuLook.ColorsFor(LightTeal));
+
+            var system = LightTeal with { Mode = ColorMode.System, Accent = AccentColor.System };
+            Application.Current.RequestedThemeVariant = new ThemeVariant("Midnight", ThemeVariant.Dark);
+            Assert.Equal(Palette.Get(dark: true, AccentColor.System, LookManager.SystemAccent()), TrayMenuLook.ColorsFor(system));
+            Application.Current.RequestedThemeVariant = ThemeVariant.Light;
+            Assert.Equal(Palette.Get(dark: false, AccentColor.System, LookManager.SystemAccent()), TrayMenuLook.ColorsFor(system));
+        }
+        finally
+        {
+            Application.Current.RequestedThemeVariant = before;
+        }
+    });
+
+    [Fact]
+    public void ColorsFor_NeedsAnAppearance() => Assert.Throws<ArgumentNullException>(() => TrayMenuLook.ColorsFor(null!));
+
     // Windows 11 的選單：圓角 8、細框線、四周留 4，每一項圓角 4、左右留 12，滑鼠移過去是淡灰底
     [Fact]
     public Task Menu_LooksLikeWindows11() => HeadlessApp.Run(() =>

@@ -51,7 +51,7 @@
 - `ToastService`：系統通知。
 - `ToastRegistration`：解除安裝時刪掉系統通知的登記，可以用登記的程式路徑判斷是不是自己的。
 - `BadgeIcon`：畫可以加小字的常駐圖示。
-- `TrayMenuLook`：常駐圖示的右鍵選單跟著外觀變。
+- `TrayMenuLook`：常駐圖示的右鍵選單跟著外觀變。`ColorsFor` 給出選單用的顏色，畫選單項目的圖示。
 - 選單照 Windows 11 的樣子：圓角、細框線，滑鼠移過去是淺灰底。
 - `FilePicker`：請使用者選檔案，讀寫文字，也可以讀二進位檔（`ReadBytesAsync`）。
 - `SideNav`、`SideNavItem`：側邊選單。每一列有圖示、文字、數字，可以有一層子項目並收合，可以只用鍵盤操作。

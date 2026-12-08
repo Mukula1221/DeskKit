@@ -137,7 +137,7 @@ public sealed class LookManager
         ShowColors(window);
     }
 
-    private static bool IsDark(ThemeVariant? variant) =>
+    internal static bool IsDark(ThemeVariant? variant) =>
         variant is not null && (variant == ThemeVariant.Dark || IsDark(variant.InheritVariant));
 
     private void ShowColors(Window window)
