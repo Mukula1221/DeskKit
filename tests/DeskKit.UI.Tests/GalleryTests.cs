@@ -173,7 +173,7 @@ public sealed class GalleryTests
         Control[] inputs =
         [
             gallery.Input, gallery.EmptyInput, gallery.Password, gallery.ManyLines, gallery.Choice, gallery.EmptyChoice,
-            gallery.Unchecked, gallery.Checked, gallery.Indeterminate, gallery.Off, gallery.On,
+            gallery.Unchecked, gallery.Checked, gallery.Indeterminate, gallery.Off, gallery.On, gallery.Plain,
         ];
         foreach (var look in Looks.All)
         {
@@ -186,6 +186,19 @@ public sealed class GalleryTests
                 var best = Enumerable.Range(left, 3).Max(x => Palette.Contrast(picture[x, middle], picture[left - 3, middle]));
                 Assert.True(best >= 3, $"{look}：{input.Name} 的邊緣和底色的對比只有 {best:0.0}，看不出在哪裡。");
             }
+        }
+    });
+
+    // 主要按鈕旁邊放一般按鈕和扁平按鈕，高度不一樣的話並排起來上下不齊
+    [Fact]
+    public Task Buttons_SideBySide_HaveTheSameHeight() => HeadlessApp.OnGallery(gallery =>
+    {
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            gallery.UpdateLayout();
+            Assert.Equal(gallery.Primary.Bounds.Height, gallery.Plain.Bounds.Height);
+            Assert.Equal(gallery.Primary.Bounds.Height, gallery.Flat.Bounds.Height);
         }
     });
 

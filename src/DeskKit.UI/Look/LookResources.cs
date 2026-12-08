@@ -67,6 +67,19 @@ internal sealed class LookResources : ResourceDictionary
         SetBrush(colors.Panel, "TextControlBackgroundDisabled");
         SetBrush(colors.Line, "TextControlBorderBrushDisabled");
 
+        // 沒有指定 class 的 Button：Windows 11 的一般按鈕，和輸入框一樣是卡片色的底加細框
+        SetBrush(colors.Text, "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed");
+        SetBrush(colors.Subtle, "ButtonForegroundDisabled");
+        SetBrush(colors.Card, "ButtonBackground");
+        SetBrush(subtleHover, "ButtonBackgroundPointerOver");
+        SetBrush(subtlePressed, "ButtonBackgroundPressed");
+        SetBrush(colors.Panel, "ButtonBackgroundDisabled");
+        SetBrush(controlBorder, "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed");
+        SetBrush(colors.Line, "ButtonBorderBrushDisabled");
+
+        // 框線 1 加內距，剛好和 primary（內距 14、9，沒有框線）一樣大，並排時上下對齊
+        this["ButtonPadding"] = new Thickness(13, 8);
+
         // ComboBox
         SetBrush(colors.Text, "ComboBoxForeground", "ComboBoxForegroundFocused", "ComboBoxForegroundFocusedPressed");
         SetBrush(colors.Subtle,

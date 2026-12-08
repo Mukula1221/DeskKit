@@ -41,6 +41,8 @@
       <WrapPanel ItemSpacing="8" LineSpacing="6">
         <Button x:Name="Primary" Classes="primary" Content="儲存設定" />
         <Button x:Name="Flat" Classes="flat" Content="載入清單" />
+        <Button x:Name="Plain" Content="取消" />
+        <Button x:Name="DisabledPlain" Content="不能按" IsEnabled="False" />
         <Button x:Name="DisabledPrimary" Classes="primary" Content="不能按" IsEnabled="False" />
         <Button x:Name="DisabledFlat" Classes="flat" Content="不能按" IsEnabled="False" />
         <RadioButton x:Name="CheckedChip" Classes="chip" GroupName="main" Content="已選的選項" IsChecked="True" />
