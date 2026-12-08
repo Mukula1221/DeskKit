@@ -88,9 +88,16 @@
           <forms:ChoiceBox.ItemTemplate>
             <DataTemplate DataType="forms:OptionModel">
               <!-- 打開的選單是另一個視窗，不限制的話，很長的名稱會讓選單和螢幕一樣寬 -->
-              <TextBlock Text="{Binding Label}" TextWrapping="Wrap" MaxWidth="600" />
+              <!-- 有 MaxWidth 又沒指定靠左的話，比 600 寬的地方 Avalonia 會把字放在中間 -->
+              <TextBlock Text="{Binding Label}" TextWrapping="Wrap" MaxWidth="600" HorizontalAlignment="Left" />
             </DataTemplate>
           </forms:ChoiceBox.ItemTemplate>
+          <!-- 收起來時用整個寬度，太長截掉，不換行，選單才不會變高 -->
+          <forms:ChoiceBox.SelectionBoxItemTemplate>
+            <DataTemplate DataType="forms:OptionModel">
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </forms:ChoiceBox.SelectionBoxItemTemplate>
         </forms:ChoiceBox>
         <!-- 不加 flush：按鈕在輸入框下面，不移的話，按鈕上的字剛好和框裡的字對齊 -->
         <Button Classes="flat accent" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"

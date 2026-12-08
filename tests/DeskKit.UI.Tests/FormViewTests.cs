@@ -41,6 +41,32 @@ public sealed class FormViewTests
         Assert.False(model.HasChanges);
     });
 
+    // 2026-12-09 使用者回報：視窗放大後，選到的字跑到選單中間
+    [Fact]
+    public Task Choice_InAWideForm_ShowsTheSelectedTextOnTheLeft() => HeadlessApp.Run(() =>
+    {
+        var longLabel = string.Concat(Enumerable.Repeat("很長的選項名稱", 30));
+        var fields = new SettingField[]
+        {
+            new("login", "登入方式", FieldKind.Choice) { Default = "password", Choices = [new("password", "帳號和密碼"), new("long", longLabel)] },
+        };
+        using var window = new FormWindow(FormWindow.Model(fields: fields), width: 1400);
+        var login = window.Input<ComboBox>("登入方式");
+
+        var text = SelectedText(login);
+        Assert.Equal("帳號和密碼", text.Text);
+        Assert.InRange(text.TranslatePoint(default, login)!.Value.X, 0, 40);
+
+        login.SelectedIndex = 1;
+        window.UpdateLayout();
+        text = SelectedText(login);
+        Assert.InRange(text.TranslatePoint(default, login)!.Value.X, 0, 40);
+        Assert.True(text.Bounds.Height < 30, $"收起來的選單換行了，高度 {text.Bounds.Height}");
+    });
+
+    private static TextBlock SelectedText(ComboBox box) =>
+        Assert.Single(box.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && !string.IsNullOrEmpty(t.Text));
+
     [Fact]
     public Task Input_ChangesTheValues() => HeadlessApp.Run(() =>
     {
