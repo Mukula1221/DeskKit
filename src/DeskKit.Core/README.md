@@ -20,6 +20,7 @@
 | 載入別人寫的功能 | `PluginLoader<T>` |
 | 把外面來的文字顯示給使用者看 | `DisplayText` |
 | 把外面來的整篇內文分段、找出網址 | `MultilineText`、`PlainTextBlocks`、`RichLinks` |
+| 下載更新，確認是自己發的 | `Downloader`、`SignatureCheck` |
 
 ## 設定檔和 log
 
@@ -394,6 +395,55 @@ Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
 
 `RichLinks.TryCreate` 檢查一個網址能不能當連結：只接受完整的 http 和 https 網址，不能帶帳號密碼，長度最多 2000 字。`RichLinks.Display` 把網址轉成要給使用者看的樣子，中文網域會顯示成 `xn--` 開頭的寫法，看得出是不是假冒的網站。
 
+
+## 下載更新
+
+程式要自己下載更新時，用 `Downloader` 下載，用 `SignatureCheck` 確認更新清單是你簽的。GitHub 帳號被盜、檔案被換掉時，簽章對不上就不會裝。
+
+```csharp
+using System.Text;
+using System.Text.Json;
+using DeskKit.Core.Updates;
+
+var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "downloads");
+Directory.CreateDirectory(folder);
+using var downloader = new Downloader(TimeProvider.System, "MyApp/1.2.0");
+
+// 更新清單和簽章都很小，整份抓進記憶體。TrustedKeys 是寫在程式裡的公鑰
+var list = await downloader.GetBytesAsync(new Uri("https://example.com/releases/update.json"), 256 * 1024, TimeSpan.FromSeconds(30));
+var signature = Convert.FromBase64String(Encoding.ASCII.GetString(
+    await downloader.GetBytesAsync(new Uri("https://example.com/releases/update.json.sig"), 1024, TimeSpan.FromSeconds(30))));
+if (!SignatureCheck.IsValid(list, signature, TrustedKeys))
+{
+    Console.WriteLine("更新清單沒有正確的簽章，不用");
+    return;
+}
+
+// 大小和 SHA-256 從簽過章的清單拿，檔案本身不用另外簽
+using var update = JsonDocument.Parse(list);
+var file = update.RootElement.GetProperty("file").GetString()!;
+try
+{
+    await downloader.DownloadFileAsync(
+        new Uri($"https://example.com/releases/{file}"),
+        Path.Combine(folder, file),
+        update.RootElement.GetProperty("size").GetInt64(),
+        Convert.FromHexString(update.RootElement.GetProperty("sha256").GetString()!),
+        TimeSpan.FromMinutes(5));
+}
+catch (DownloadException ex) when (ex.Failure == DownloadFailure.Network)
+{
+    // 留著 .part，下次接著下載
+    Console.WriteLine("連不上，之後再試");
+}
+```
+
+- `Downloader` 只走 https，轉址最多 5 次，每一次都要是 https。不帶任何帳密，所以轉址到別的主機也沒關係。
+- 給大小上限和整次的時間上限。超過 `StallTimeout`（預設 30 秒）沒收到資料也會停。
+- `DownloadFileAsync` 先寫到 `.part`，大小和 SHA-256 都對了才改名。網路斷掉時留著 `.part` 和伺服器給的 ETag，下次用 `Range` 接著下載，伺服器不接受就從頭來。
+- 失敗丟 `DownloadException`。`Failure` 是 `Network` 時多半等一下就好，其他的（伺服器錯誤、憑證、太大、雜湊不對、不是 https）再試也一樣。取消丟 `OperationCanceledException`，寫不進硬碟丟原本的 `IOException`。
+- `SignatureCheck` 只接受 ECDSA P-256 加 SHA-256，簽章是 IEEE P1363 格式（64 bytes）。公鑰用 SubjectPublicKeyInfo 的 DER，可以給好幾把，換鑰的時候新舊一起放。
+- 測試時把假的 `HttpMessageHandler` 交給建構式，不用真的連網路。
 
 ## 其他規定
 

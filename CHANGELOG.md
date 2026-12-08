@@ -27,6 +27,8 @@
 - `MultilineText`：整理外面來的整篇內文，保留換行。截斷時告訴你，不加 `…`。
 - `RichBlock`、`RichSpan` 和它們的子型別：一篇內文的段落、清單、引用、程式碼、表格和連結。
 - `PlainTextBlocks`：把純文字切成段落，網址變成連結。
+- `Downloader`、`DownloadException`：只走 https 的下載，有大小和時間上限，可以續傳，比對 SHA-256。
+- `SignatureCheck`：確認資料是信任的公鑰簽的，ECDSA P-256 加 SHA-256。
 - `RichLinks`：檢查網址能不能當連結，以及要給使用者看的網址（中文網域顯示成 `xn--` 開頭）。
 - `EncryptedFolder`：一個資料夾裡很多個加密小檔，用名稱存取。
 - `IToastService`、`Appearance`：系統通知的介面，以及使用者選的外觀。
