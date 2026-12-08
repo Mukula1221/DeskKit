@@ -29,6 +29,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 在 Avalonia 程式裡換外觀 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 從欄位清單產生設定表單 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 解除安裝時清掉系統通知的登記 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 畫有數字的常駐圖示 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 請使用者選檔案 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 顯示一篇有連結、可以選取文字的內文 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |

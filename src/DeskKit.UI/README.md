@@ -547,6 +547,26 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。訊息列關著時不佔位置
 
 上次留下的通知不能用 `Withdraw` 收回，而且會被這次跳的一則一則取代。所以重要的內容要在程式裡也看得到。不想留下舊的，就像上面一樣把 `ClearOnAppClose` 設成 true，程式正常結束時會全部清掉。
 
+**解除安裝時**，用 `ToastRegistration.Remove` 刪掉通知套件留下的兩個登記：通知認得程式的名稱，和點通知時要啟動的程式路徑。不刪的話，使用者點舊通知時，Windows 會試著啟動一個已經不存在的程式。`onlyIf` 拿到登記的程式路徑，回傳 false 就兩個都留著：
+
+```csharp
+using DeskKit.UI;
+
+if (!OperatingSystem.IsWindows())
+    return;
+
+// 結尾補上 \，不然 C:\Apps\MyApp 會把 C:\Apps\MyApp2 裡的程式也當成自己的
+var folder = Path.TrimEndingDirectorySeparator(installFolder) + Path.DirectorySeparatorChar;
+
+// 同一台電腦上另一份可攜版登記的通知，路徑不在安裝資料夾裡，會留著
+ToastRegistration.Remove("DeskKit.Sample",
+    program => program is not null && program.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+```
+
+- 沒有登記，或 `onlyIf` 回傳 false 時，回傳 false。
+- 使用者在 Windows 設定裡對這支程式的通知開關不會被刪掉，那是 Windows 自己管的。
+- 只有 Windows 能用。
+
 ## 關閉程式
 
 背景工作可能正在跳通知或更新畫面，所以要先等工作停下來，再收掉其他東西。放在 `Exit` 裡，視窗都關掉之後才會執行：
