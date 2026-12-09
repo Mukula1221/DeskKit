@@ -60,6 +60,41 @@ public sealed class AppContainerSandboxTests : IDisposable
         Assert.Single(rules);
     }
 
+    // 程式同時開好幾個插件、各自一個 AppContainer 時，每個都要讀得到同一個程式資料夾（2026-12-09 驗收時發生）
+    [Fact]
+    public async Task AllowRead_SameFolderFromSeveralSandboxesAtOnce_EveryFileGetsEverySandbox()
+    {
+        var folder = _box.NewFolder();
+        for (var i = 0; i < 200; i++) File.WriteAllBytes(Path.Combine(folder, $"file-{i}.dll"), []);
+        var others = Enumerable.Range(0, 3)
+            .Select(_ => AppContainerSandbox.CreateOrOpen(SandboxFixture.NewName(), "DeskKit 沙箱測試", []))
+            .ToList();
+        try
+        {
+            List<AppContainerSandbox> sandboxes = [_box.Sandbox, .. others];
+            using var start = new Barrier(sandboxes.Count);
+            await Task.WhenAll(sandboxes.Select(sandbox => Task.Run(() =>
+            {
+                start.SignalAndWait(TestContext.Current.CancellationToken);
+                sandbox.AllowRead(folder);
+            }, TestContext.Current.CancellationToken)));
+
+            foreach (var file in Directory.EnumerateFiles(folder))
+            {
+                var allowed = new FileInfo(file).GetAccessControl()
+                    .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                    .Cast<FileSystemAccessRule>()
+                    .Select(rule => rule.IdentityReference)
+                    .ToHashSet();
+                foreach (var sandbox in sandboxes) Assert.Contains(sandbox.Sid, allowed);
+            }
+        }
+        finally
+        {
+            foreach (var other in others) AppContainerSandbox.Delete(other.Name);
+        }
+    }
+
     [Fact]
     public async Task Child_CannotReadCredential()
     {

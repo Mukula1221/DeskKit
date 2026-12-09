@@ -41,6 +41,9 @@ public sealed class AppContainerSandbox
     private const int ErrorNotFound = 1168;
     private const int PipeBufferBytes = 64 * 1024;
 
+    // 讀出權限、加一筆、寫回去是分開的幾步。同時開放同一個資料夾的話會互相蓋掉，裡面的檔案各自只留下其中一個 AppContainer
+    private static readonly object AllowReadGate = new();
+
     private readonly SecurityIdentifier[] _capabilities;
 
     private AppContainerSandbox(string name, SecurityIdentifier sid, string folder, SecurityIdentifier[] capabilities)
@@ -101,6 +104,7 @@ public sealed class AppContainerSandbox
     }
 
     /// <summary>讓這個 AppContainer 讀得到資料夾和裡面所有的檔案，也能執行裡面的程式。</summary>
+    /// <remarks>同一支程式裡同時呼叫會一個一個來。不同的程式不能同時開放同一個資料夾。</remarks>
     /// <returns>這次有加上權限就是 true。原本就讀得到，包含從上層資料夾繼承來的，是 false。</returns>
     /// <exception cref="UnauthorizedAccessException">目前的使用者不能改這個資料夾的權限。</exception>
     /// <exception cref="IOException">資料夾不存在或讀不到。</exception>
@@ -109,19 +113,22 @@ public sealed class AppContainerSandbox
         ArgumentException.ThrowIfNullOrEmpty(folder);
 
         var directory = new DirectoryInfo(folder);
-        var security = directory.GetAccessControl();
         const InheritanceFlags everything = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        var allowed = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>()
-            .Any(rule => rule.AccessControlType == AccessControlType.Allow
-                && rule.IdentityReference.Equals(Sid)
-                && (rule.FileSystemRights & FileSystemRights.ReadAndExecute) == FileSystemRights.ReadAndExecute
-                && (rule.InheritanceFlags & everything) == everything);
-        if (allowed) return false;
+        lock (AllowReadGate)
+        {
+            var security = directory.GetAccessControl();
+            var allowed = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Any(rule => rule.AccessControlType == AccessControlType.Allow
+                    && rule.IdentityReference.Equals(Sid)
+                    && (rule.FileSystemRights & FileSystemRights.ReadAndExecute) == FileSystemRights.ReadAndExecute
+                    && (rule.InheritanceFlags & everything) == everything);
+            if (allowed) return false;
 
-        security.AddAccessRule(new FileSystemAccessRule(Sid, FileSystemRights.ReadAndExecute, everything, PropagationFlags.None, AccessControlType.Allow));
-        directory.SetAccessControl(security);
-        return true;
+            security.AddAccessRule(new FileSystemAccessRule(Sid, FileSystemRights.ReadAndExecute, everything, PropagationFlags.None, AccessControlType.Allow));
+            directory.SetAccessControl(security);
+            return true;
+        }
     }
 
     /// <summary>
