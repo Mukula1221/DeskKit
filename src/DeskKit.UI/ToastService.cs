@@ -26,11 +26,11 @@ namespace DeskKit.UI;
 /// </para>
 /// <para>
 /// <see cref="Show"/> 和 <see cref="Withdraw"/> 可以從任何執行緒呼叫，會馬上返回，再到畫面執行緒（UI thread）照呼叫的順序執行。
-/// <see cref="Clicked"/> 和 <see cref="Failed"/> 都在畫面執行緒觸發。
+/// <see cref="Clicked"/>、<see cref="ButtonClicked"/> 和 <see cref="Failed"/> 都在畫面執行緒觸發。
 /// </para>
 /// <para>程式重新啟動之後，上次留在通知中心的通知（Windows，Avalonia.Labs.Notifications 12.2.0）：</para>
 /// <list type="bullet">
-/// <item>程式正在執行時去點，會觸發 <see cref="Clicked"/>。<see cref="Toast.Id"/> 超過 200 個字的例外，不會觸發。</item>
+/// <item>程式正在執行時去點，會觸發 <see cref="Clicked"/>，按按鈕會觸發 <see cref="ButtonClicked"/>。<see cref="Toast.Id"/> 超過 200 個字的例外，不會觸發。</item>
 /// <item>程式正常結束之後去點，沒有反應，也不會啟動程式。</item>
 /// <item>程式當掉之後去點，Windows 會用參數 <c>-Embedding</c> 啟動程式，接著觸發 <see cref="Clicked"/>。</item>
 /// <item>不能用 <see cref="Withdraw"/> 收回，而且會被這次跳的通知一則一則取代。</item>
@@ -60,27 +60,37 @@ public sealed class ToastService : IToastService
     private const string PlainId = "id:";
     private const string HashedId = "hash:";
     private const int MaxToasts = 100;
+    private const int MaxButtons = 5;
+    private const int MaxButtonText = 40;
 
     private readonly INativeNotificationManager? _system;
+    private readonly bool _showsButtons;
 
     // 照跳出來的順序，最舊的在前面。只在畫面執行緒上使用
     private readonly OrderedDictionary<string, INativeNotification> _toasts = [];
 
     /// <summary>在 Avalonia 啟動之後建立，太早建立的話 <see cref="IsAvailable"/> 會一直是 false。</summary>
-    public ToastService() : this(NativeNotificationManager.Current)
+    public ToastService() : this(NativeNotificationManager.Current, OperatingSystem.IsWindows())
     {
     }
 
-    // 給測試傳假的系統通知進來，null 代表不能用
-    internal ToastService(INativeNotificationManager? system)
+    // 給測試傳假的系統通知進來，null 代表不能用。按鈕只在 Windows 上試過，其他系統先不放
+    internal ToastService(INativeNotificationManager? system, bool showsButtons = true)
     {
         _system = system;
+        _showsButtons = showsButtons;
         if (system is not null)
             system.NotificationCompleted += OnCompleted;
     }
 
     /// <summary>使用者點了一則通知，參數是 <see cref="Toast.Id"/>。在畫面執行緒觸發。這次執行跳的通知，觸發之前已經收掉了，不用再 <see cref="Withdraw"/>。</summary>
     public event Action<string>? Clicked;
+
+    /// <summary>
+    /// 使用者按了通知上的按鈕，參數是 <see cref="Toast.Id"/> 和 <see cref="ToastButton.Id"/>。在畫面執行緒觸發，不會同時觸發 <see cref="Clicked"/>。
+    /// 這次執行跳的通知，觸發之前已經收掉了。程式重新啟動之後按上次留下的通知，和 <see cref="Clicked"/> 一樣也會觸發。
+    /// </summary>
+    public event Action<string, string>? ButtonClicked;
 
     /// <summary>
     /// 有一則通知跳不出來，或是收不回來。使用者可能因此漏掉訊息，所以程式應該用別的方式告訴他。在畫面執行緒觸發。
@@ -95,18 +105,20 @@ public sealed class ToastService : IToastService
     public bool IsAvailable => _system is not null;
 
     /// <summary>
-    /// 跳出一則通知。同一個 <see cref="Toast.Id"/> 再呼叫一次，就是換掉原本那則的內容。<see cref="IsAvailable"/> 是 false 時不做任何事。
+    /// 跳出一則通知。同一個 <see cref="Toast.Id"/> 再呼叫一次，就是換掉原本那則的內容和按鈕。<see cref="IsAvailable"/> 是 false 時不做任何事。
     /// 可以從任何執行緒呼叫。
     /// </summary>
-    /// <param name="toast">通知的內容。標題和內文可以直接放外面來的文字。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="toast"/>，或裡面的任何一項是 null。</exception>
-    /// <exception cref="ArgumentException"><see cref="Toast.Id"/> 是空字串。</exception>
+    /// <remarks>按鈕最多 5 個，文字整理成一行、最多 40 字。只有 Windows 會顯示按鈕，其他系統照樣跳通知，但是沒有按鈕。</remarks>
+    /// <param name="toast">通知的內容。標題、內文和按鈕的文字可以直接放外面來的文字。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="toast"/>，或裡面的任何一項是 null，包含按鈕和按鈕的 Id、文字。</exception>
+    /// <exception cref="ArgumentException"><see cref="Toast.Id"/> 或按鈕的 Id 是空字串，按鈕的文字只有空白，或按鈕超過 5 個。</exception>
     public void Show(Toast toast)
     {
         ArgumentNullException.ThrowIfNull(toast);
         ArgumentException.ThrowIfNullOrEmpty(toast.Id);
         var title = Clean(toast.Title, MaxTitle);
         var body = Clean(toast.Body, MaxBody, MaxBodyLines);
+        var buttons = ButtonsOf(toast);
 
         RunInOrder(system =>
         {
@@ -118,6 +130,10 @@ public sealed class ToastService : IToastService
 
             native.Title = title;
             native.Message = body;
+
+            // 沒有按鈕的通知不碰按鈕，XML 才會和沒有按鈕功能的版本一樣。原本有按鈕的話要清掉
+            if (buttons.Length > 0 || native.Actions.Count > 0)
+                native.SetActions(buttons);
             native.Show();
 
             // 拿掉再放回去，才會排到最後面
@@ -145,6 +161,22 @@ public sealed class ToastService : IToastService
         ArgumentException.ThrowIfNullOrEmpty(id);
 
         RunInOrder(_ => Close(id));
+    }
+
+    private NativeNotificationAction[] ButtonsOf(Toast toast)
+    {
+        var buttons = toast.Buttons;
+        if (buttons.Count > MaxButtons)
+            throw new ArgumentException($"按鈕最多 {MaxButtons} 個，Windows 不接受更多。", nameof(toast));
+
+        foreach (var button in buttons)
+        {
+            ArgumentNullException.ThrowIfNull(button, nameof(toast));
+            ArgumentException.ThrowIfNullOrEmpty(button.Id, nameof(toast));
+            ArgumentException.ThrowIfNullOrWhiteSpace(button.Text, nameof(toast));
+        }
+
+        return _showsButtons ? [.. buttons.Select(b => new NativeNotificationAction(Clean(b.Text, MaxButtonText), b.Id))] : [];
     }
 
     // 寄信的人不能用標題讓使用者收不到通知，所以要避開 Windows 會特別處理的內容
@@ -176,22 +208,30 @@ public sealed class ToastService : IToastService
         }
     }
 
+    // 套件點整則時 IsActivated 是 true；按按鈕時 IsActivated 是 false，ActionTag 是按鈕的 Id；滑掉的話兩個都沒有
     private void OnCompleted(object? sender, NativeNotificationCompletedEventArgs e)
     {
-        if (e is { IsActivated: true, NotificationTag: { } tag })
+        switch (e)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                var id = tag.StartsWith(PlainId, StringComparison.Ordinal) ? tag[PlainId.Length..] : _toasts.Keys.FirstOrDefault(i => TagOf(i) == tag);
-                if (id is null)
-                    return;
-
-                // 套件會一直留著標題和內文，直到呼叫 Close，點過了也一樣。
-                // 要在 Clicked 之前，訂閱的人在裡面再跳同一個 Id，才不會被收掉
-                ReportFailure(() => Close(id));
-                Clicked?.Invoke(id);
-            });
+            case { IsActivated: true, NotificationTag: { } tag }:
+                Dispatcher.UIThread.Post(() => Answer(tag, id => Clicked?.Invoke(id)));
+                break;
+            case { IsActivated: false, ActionTag: { Length: > 0 } button, NotificationTag: { } tag }:
+                Dispatcher.UIThread.Post(() => Answer(tag, id => ButtonClicked?.Invoke(id, button)));
+                break;
         }
+    }
+
+    private void Answer(string tag, Action<string> raise)
+    {
+        var id = tag.StartsWith(PlainId, StringComparison.Ordinal) ? tag[PlainId.Length..] : _toasts.Keys.FirstOrDefault(i => TagOf(i) == tag);
+        if (id is null)
+            return;
+
+        // 套件會一直留著標題和內文，直到呼叫 Close，點過了也一樣。
+        // 要在觸發事件之前，訂閱的人在裡面再跳同一個 Id，才不會被收掉
+        ReportFailure(() => Close(id));
+        raise(id);
     }
 
     private void RunInOrder(Action<INativeNotificationManager> action)

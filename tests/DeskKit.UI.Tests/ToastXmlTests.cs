@@ -28,6 +28,19 @@ public sealed class ToastXmlTests
         Assert.DoesNotContain("http:", (string)toast.Attribute("launch")!);
     });
 
+    [Fact]
+    public Task Buttons_BecomeActions_AndTheirTextStaysText() => HeadlessApp.Run(() =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 的通知是 XML。");
+        const string text = """a"<b>&'/><x>""";
+
+        var toast = XDocument.Parse(XmlOf(new Toast("1", "標題", "內文") { Buttons = [new("read", text), new("open", "打開")] })).Root!;
+
+        var actions = toast.Descendants("action").ToList();
+        Assert.Equal([text, "打開"], actions.Select(a => (string)a.Attribute("content")!));
+        Assert.All(actions, a => Assert.Equal(["content", "arguments"], a.Attributes().Select(x => x.Name.LocalName)));
+    });
+
     // 用套件真正的程式組出 XML，但是不會顯示：這個測試程式沒有登記過，Windows 在最後一步一定會拒絕
     private static string XmlOf(Toast toast)
     {

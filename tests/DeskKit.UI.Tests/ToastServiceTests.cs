@@ -300,6 +300,107 @@ public sealed class ToastServiceTests
     });
 
     [Fact]
+    public Task Buttons_AreShownInOrder_WithCleanedText() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+
+        service.Show(new Toast("1", "標題", "內文")
+        {
+            Buttons = [new("open", "在瀏覽器\r\n打開‮"), new("long", new string('長', 41)), new("res", "ms-resource:x")],
+        });
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["actions 1 open=在瀏覽器 打開 | long=" + new string('長', 39) + "… | res=​ms-resource:x", "show 1 標題"], system.Log);
+    });
+
+    [Fact]
+    public Task SameId_WithoutButtons_RemovesTheButtons() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+
+        service.Show(new Toast("a", "一", "") { Buttons = [new("read", "標成已讀")] });
+        service.Show(new Toast("a", "二", ""));
+        service.Show(new Toast("a", "三", ""));
+        service.Show(new Toast("b", "四", ""));
+        Dispatcher.UIThread.RunJobs();
+
+        // 沒有按鈕的通知不碰 SetActions，XML 才會和沒有按鈕功能時一樣
+        Assert.Equal(["actions 1 read=標成已讀", "show 1 一", "actions 1", "show 1 二", "show 1 三", "show 2 四"], system.Log);
+    });
+
+    [Fact]
+    public Task ButtonClicked_IsRaisedOnTheUiThread_AfterTheToastIsClosed() => HeadlessApp.RunAsync(async () =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+        var pressed = new List<(string Id, string Button, bool OnUiThread, bool Closed)>();
+        var clicked = new List<string>();
+        service.ButtonClicked += (id, button) => pressed.Add((id, button, Dispatcher.UIThread.CheckAccess(), system.Log[^1] == "close 1"));
+        service.Clicked += clicked.Add;
+        service.Show(new Toast("a", "一", "") { Buttons = [new("read", "標成已讀")] });
+        Dispatcher.UIThread.RunJobs();
+
+        // 系統不保證在哪個執行緒通知
+        await Task.Run(() =>
+        {
+            system.ClickButton(system.Shown[0].Tag, "read");
+            system.Complete(system.Shown[0].Tag, isActivated: false); // 使用者把通知滑掉
+            system.ClickButton("不是這個類別跳的通知", "read");
+            system.ClickButton(null, "read");
+        }, TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal([("a", "read", true, true)], pressed);
+        Assert.Empty(clicked);
+    });
+
+    [Fact]
+    public Task ButtonOnAToastFromThePreviousRun_StillHasItsId() => HeadlessApp.Run(() =>
+    {
+        var before = new FakeNotifications();
+        var after = new FakeNotifications();
+        new ToastService(before).Show(new Toast("chat/42 中文", "標題", "內文") { Buttons = [new("read", "標成已讀")] });
+        Dispatcher.UIThread.RunJobs();
+        var pressed = new List<(string, string)>();
+        new ToastService(after).ButtonClicked += (id, button) => pressed.Add((id, button));
+
+        after.ClickButton(before.Shown.Single().Tag, "read");
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal([("chat/42 中文", "read")], pressed);
+    });
+
+    [Fact]
+    public Task Buttons_AreLeftOut_WhereTheSystemCannotShowThem() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system, showsButtons: false);
+
+        service.Show(new Toast("a", "一", "") { Buttons = [new("read", "標成已讀")] });
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["show 1 一"], system.Log);
+    });
+
+    [Fact]
+    public Task InvalidButtons_AreRejected() => HeadlessApp.Run(() =>
+    {
+        var six = Enumerable.Range(1, 6).Select(i => new ToastButton($"{i}", $"{i}")).ToArray();
+        foreach (var service in new[] { new ToastService(), new ToastService(new FakeNotifications()) })
+        {
+            Assert.Throws<ArgumentException>(() => service.Show(new Toast("a", "一", "") { Buttons = six }));
+            Assert.Throws<ArgumentNullException>(() => service.Show(new Toast("a", "一", "") { Buttons = [null!] }));
+            Assert.Throws<ArgumentNullException>(() => service.Show(new Toast("a", "一", "") { Buttons = [new(null!, "按")] }));
+            Assert.Throws<ArgumentException>(() => service.Show(new Toast("a", "一", "") { Buttons = [new("", "按")] }));
+            Assert.Throws<ArgumentNullException>(() => service.Show(new Toast("a", "一", "") { Buttons = [new("b", null!)] }));
+            Assert.Throws<ArgumentException>(() => service.Show(new Toast("a", "一", "") { Buttons = [new("b", " ")] }));
+            service.Show(new Toast("a", "一", "") { Buttons = six[..5] });
+        }
+    });
+
+    [Fact]
     public Task Failure_IsReported_AndDoesNotStopTheNextToast() => HeadlessApp.Run(() =>
     {
         var system = new FakeNotifications { Error = new InvalidOperationException("系統說不行") };
@@ -416,8 +517,11 @@ public sealed class ToastServiceTests
 
         public void Click(string? tag) => Complete(tag, isActivated: true);
 
-        public void Complete(string? tag, bool isActivated) =>
-            NotificationCompleted!(this, new NativeNotificationCompletedEventArgs { NotificationTag = tag, IsActivated = isActivated });
+        // 套件實際的行為：按按鈕時 IsActivated 是 false，ActionTag 是按鈕的 Id
+        public void ClickButton(string? tag, string button) => Complete(tag, isActivated: false, button);
+
+        public void Complete(string? tag, bool isActivated, string? button = null) =>
+            NotificationCompleted!(this, new NativeNotificationCompletedEventArgs { NotificationTag = tag, IsActivated = isActivated, ActionTag = button });
 
         private void Do(string what, Action action)
         {
@@ -446,9 +550,10 @@ public sealed class ToastServiceTests
 
             public string? ReplyActionTag { get; set; }
 
-            public IReadOnlyList<NativeNotificationAction> Actions => [];
+            public IReadOnlyList<NativeNotificationAction> Actions { get; private set; } = [];
 
-            public void SetActions(IReadOnlyList<NativeNotificationAction> actions) => throw new NotSupportedException();
+            public void SetActions(IReadOnlyList<NativeNotificationAction> actions) =>
+                owner.Do($"actions {id} {string.Join(" | ", actions.Select(a => $"{a.Tag}={a.Caption}"))}".TrimEnd(), () => Actions = [.. actions]);
 
             // 套件把標籤轉成 %XX 放進通知，點擊時再轉回來
             public void Show() => owner.Do($"show {id} {Title}", () => owner.Shown.Add((Uri.UnescapeDataString(Uri.EscapeDataString(Tag!)), Title, Message)));
