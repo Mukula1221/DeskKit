@@ -117,7 +117,7 @@ public sealed class PluginLoaderTests
     private string InstallInFolderNamed(string folderName)
     {
         var target = Path.Combine(_box.Plugins, folderName);
-        Directory.Move(_box.Install("Greeter"), target);
+        PluginSandbox.MoveFolder(_box.Install("Greeter"), target);
         return target;
     }
 
@@ -140,7 +140,7 @@ public sealed class PluginLoaderTests
         // MoveLibrary 找 .deps.json 是用資料夾名稱，所以要在改名之前搬
         PluginSandbox.MoveLibrary(_box.Install("Greeter"), "Helper", "lib/Helper.dll");
         var folder = Path.Combine(_box.Plugins, Guid.NewGuid().ToString("N"));
-        Directory.Move(Path.Combine(_box.Plugins, "Greeter"), folder);
+        PluginSandbox.MoveFolder(Path.Combine(_box.Plugins, "Greeter"), folder);
 
         var result = new PluginLoader<IGreeter>().Load(folder, "Greeter");
 

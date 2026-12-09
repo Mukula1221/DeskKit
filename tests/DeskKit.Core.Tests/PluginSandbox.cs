@@ -103,10 +103,16 @@ internal sealed class PluginSandbox
     /// <summary>把資料夾換成連結，指到複製去 <paramref name="target"/> 的內容。</summary>
     public static void ReplaceFolderWithLink(string folder, string target)
     {
+        MoveFolder(folder, target);
+        LinkFolder(folder, target);
+    }
+
+    /// <summary>把資料夾的內容搬到 <paramref name="target"/>。</summary>
+    public static void MoveFolder(string folder, string target)
+    {
         // 不用 Directory.Move：防毒軟體還開著剛複製好的 DLL 時，Windows 不讓搬資料夾
         CopyTree(folder, target, file => file);
         DeleteTree(folder);
-        LinkFolder(folder, target);
     }
 
     /// <summary>
