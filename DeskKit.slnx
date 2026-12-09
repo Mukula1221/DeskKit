@@ -4,6 +4,7 @@
     <Project Path="src/DeskKit.Forms/DeskKit.Forms.csproj" />
     <Project Path="src/DeskKit.Platform/DeskKit.Platform.csproj" />
     <Project Path="src/DeskKit.UI/DeskKit.UI.csproj" />
+    <Project Path="src/DeskKit.Updates/DeskKit.Updates.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
@@ -11,6 +12,7 @@
     <Project Path="tests/DeskKit.Forms.Tests/DeskKit.Forms.Tests.csproj" />
     <Project Path="tests/DeskKit.Platform.Tests/DeskKit.Platform.Tests.csproj" />
     <Project Path="tests/DeskKit.UI.Tests/DeskKit.UI.Tests.csproj" />
+    <Project Path="tests/DeskKit.Updates.Tests/DeskKit.Updates.Tests.csproj" />
     <Project Path="tests/SandboxChild/SandboxChild.csproj" />
   </Folder>
   <Folder Name="/tests/TestPlugins/">

@@ -9,7 +9,7 @@ DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [D
 
 每一支常駐的桌面程式都要處理同樣的事：設定存到一半斷電怎麼辦、密碼放哪裡、斷線後多久重試、開機怎麼自動啟動、深淺色怎麼切換。這些事做錯了很難發現，每個專案重做一次更容易出錯。
 
-## 四個套件
+## 五個套件
 
 | 套件 | 負責什麼 | 依賴 |
 |---|---|---|
@@ -17,6 +17,7 @@ DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [D
 | `DeskKit.Core` | 安全存檔、加密存檔、log、背景工作的重試和停止、載入插件、共用介面 | 無 |
 | `DeskKit.Platform` | 作業系統功能：存密碼、開機啟動、只開一個、電腦喚醒時通知 | `DeskKit.Core`、`Microsoft.Win32.SystemEvents` |
 | `DeskKit.UI` | 三種風格和配色、依欄位清單產生設定表單、系統通知、常駐圖示 | `DeskKit.Core`、`DeskKit.Forms`、Avalonia、CommunityToolkit.Mvvm |
+| `DeskKit.Updates` | 程式自己更新：抓簽過章的主程式索引、在背景下載、交給 Velopack 換版本 | `DeskKit.Core`、Velopack |
 
 依「會帶進什麼依賴」切開。沒有畫面的程式可以只用 `DeskKit.Core`，不會被迫安裝 Avalonia。
 
@@ -27,12 +28,13 @@ DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [D
 3. **依賴只能往下**：上面的表就是全部允許的依賴，由 `Architecture.Tests` 檢查。
 4. **不綁產品**：程式、文件、測試都不提到任何使用 DeskKit 的產品，或產品串接的系統。這份文件第一段例外。
 5. **公開的介面要有說明**：做什麼、什麼時候丟例外、能不能從多個執行緒呼叫。
-6. **版本**：四個套件用同一個版本號。1.0 之前，次版本號增加代表可能有不相容的改動，並寫進 `CHANGELOG.md`。
+6. **版本**：五個套件用同一個版本號。1.0 之前，次版本號增加代表可能有不相容的改動，並寫進 `CHANGELOG.md`。
 
 ## 支援的系統
 
 - Windows 10 22H2 以上、Windows 11，64 位元。
 - `DeskKit.Forms`、`DeskKit.Core`、`DeskKit.UI` 也要能在 macOS 14 以上執行。`DeskKit.Platform` 的 macOS 做法還沒有，會先丟 `PlatformNotSupportedException`，不能假裝成功。
+- `DeskKit.Updates` 只在 Windows 上試過，macOS 的安裝和換版本還沒有試過。
 
 ## 外觀
 

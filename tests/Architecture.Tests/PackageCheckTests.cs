@@ -143,7 +143,7 @@ public class PackageCheckTests
         var missing = Packages();
         missing.Remove("DeskKit.Platform.0.1.0.nupkg");
         Assert.Contains("DeskKit.Platform", Assert.Single(Find(missing)));
-        Assert.Equal(4, Find([]).Count);
+        Assert.Equal(5, Find([]).Count);
 
         var old = Packages();
         old["DeskKit.Core.0.0.9.nupkg"] = new Package("DeskKit.Core") { Version = "0.0.9" }.Build();

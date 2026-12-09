@@ -1,6 +1,6 @@
 # 每一版改了什麼
 
-四個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
+五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
 ## 0.1.0（還沒有發布）
 
@@ -69,6 +69,15 @@
 - 共用樣式 `Border.dialogfooter`：對話框最下面的按鈕區。
 - `SideNav.ItemInvoked`：使用者點了一列或按 Enter、空白鍵，點已經選到的那一列也算。
 - `RichTextView`：顯示一篇內文，文字可以選取複製，連結可以用鍵盤一個一個走。
+
+### DeskKit.Updates（只有 Windows）
+
+- `HostUpdates`：從 GitHub Releases 抓簽過章的主程式索引，有新版就在背景下載，交給 Velopack 準備好，下次啟動時換上去。
+- `VelopackHost`：用 Velopack 準備和換上新版。套件名稱由程式傳入。
+- `HostApplyLog`：記換版本的結果。同一版自動換失敗 3 次就不再自動換。
+- `DataBackup`：換版本前備份程式指定的資料檔和資料夾。
+- `HostUpdateErrors`：把檢查、下載、準備時的錯誤換成給使用者看的原因。
+- `VelopackLog`：把 Velopack 的 log 寫進程式的 log 資料夾。
 
 ### 已知的限制
 

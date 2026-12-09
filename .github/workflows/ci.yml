@@ -59,6 +59,7 @@ jobs:
           dotnet pack src/DeskKit.Core -c Release -o artifacts/packages
           dotnet pack src/DeskKit.Platform -c Release -o artifacts/packages
           dotnet pack src/DeskKit.UI -c Release -o artifacts/packages
+          dotnet pack src/DeskKit.Updates -c Release -o artifacts/packages
 
       - name: 掃描套件
         shell: bash

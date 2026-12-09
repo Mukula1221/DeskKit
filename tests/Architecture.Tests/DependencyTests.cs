@@ -16,6 +16,7 @@ public class DependencyTests
         ["DeskKit.UI"] = new(
             ["DeskKit.Core", "DeskKit.Forms"],
             ["Avalonia", "Avalonia.Themes.Fluent", "Avalonia.Labs.Notifications", "CommunityToolkit.Mvvm"]),
+        ["DeskKit.Updates"] = new(["DeskKit.Core"], ["Velopack"]),
     };
 
     // 這個檔案是唯一可以寫出產品名稱的地方

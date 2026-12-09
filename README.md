@@ -1,6 +1,6 @@
 # DeskKit
 
-DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都會遇到的事：設定存到一半斷電、密碼放哪裡、斷線之後多久重試、關閉時怎麼停、深淺色怎麼切換。
+DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都會遇到的事：設定存到一半斷電、密碼放哪裡、斷線之後多久重試、關閉時怎麼停、深淺色怎麼切換。
 
 > **nuget.org 上現在沒有 DeskKit 的套件。** 那裡如果有 `DeskKit.Core` 這類名稱的套件，不是我們放的，不要安裝。
 >
@@ -10,7 +10,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 ## 要用哪一個
 
-先看你的程式需要什麼，四個可以分開安裝。
+先看你的程式需要什麼，五個可以分開安裝。
 
 | 你要做的事 | 安裝 |
 |---|---|
@@ -35,6 +35,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 畫有數字的常駐圖示 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 請使用者選檔案 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 顯示一篇有連結、可以選取文字的內文 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 讓程式自己下載新版，下次啟動時換上去 | [`DeskKit.Updates`](src/DeskKit.Updates/README.md) |
 
 [Avalonia](https://avaloniaui.net/) 是畫視窗的函式庫，Windows 和 macOS 用同一份程式碼。沒有畫面的程式只裝 `DeskKit.Core` 就好，不會帶進 Avalonia。
 
@@ -46,14 +47,15 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | `DeskKit.Core` | 無 |
 | `DeskKit.Platform` | `DeskKit.Core`、`Microsoft.Win32.SystemEvents` |
 | `DeskKit.UI` | `DeskKit.Core`、`DeskKit.Forms`、Avalonia（含 Fluent 主題和系統通知）、`CommunityToolkit.Mvvm` |
+| `DeskKit.Updates` | `DeskKit.Core`、`Velopack` |
 
 ## 安裝
 
-需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。現在只有一種方法：自己打包，再從自己的電腦安裝。四個套件用同一個版本號，一起裝的時候要裝同一版。
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。現在只有一種方法：自己打包，再從自己的電腦安裝。五個套件用同一個版本號，一起裝的時候要裝同一版。
 
 ### 用自己打包的套件
 
-1. 下載原始碼，打包四個套件：
+1. 下載原始碼，打包五個套件：
 
    ```bash
    git clone https://github.com/Mukula1221/deskkit
@@ -62,6 +64,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
    dotnet pack src/DeskKit.Core -c Release -o artifacts/packages
    dotnet pack src/DeskKit.Platform -c Release -o artifacts/packages
    dotnet pack src/DeskKit.UI -c Release -o artifacts/packages
+   dotnet pack src/DeskKit.Updates -c Release -o artifacts/packages
    ```
 
 2. **一定要先做這一步。** 把 [`samples/DeskKitSample/nuget.config`](samples/DeskKitSample/nuget.config) 複製到自己的專案旁邊。檔案裡有兩個 `../../artifacts` 開頭的路徑，把 `../..` 改成 `deskkit` 資料夾的位置。

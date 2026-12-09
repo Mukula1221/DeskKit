@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>桌面程式的自我更新：從 GitHub Releases 抓簽過名的索引、下載和比對更新檔、換版前備份資料，用 Velopack 安裝。</Description>
+    <PackageTags>$(PackageTags);update;velopack;github-releases</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DeskKit.Core/DeskKit.Core.csproj" />
+    <InternalsVisibleTo Include="DeskKit.Updates.Tests" />
+  </ItemGroup>
+</Project>
