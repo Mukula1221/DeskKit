@@ -283,6 +283,89 @@ public sealed class DisplayTextTests
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", -1));
     }
 
+    public static TheoryData<string, string> Lines => new()
+    {
+        { "主旨\n\n尊督賈闔\r\n：$/$/$/8888", "主旨\n尊督賈闔 ：$/$/$/8888" },
+        { "第一行\n第二行\n第三行", "第一行\n第二行 第三行" },
+        { $"\n {Text(0x3000)}\n  a  \n{Text(0x200B)}\n b \n", "a\nb" },
+        { $"a{Text(0x202E)}b{Text(0x07)}\n{Text(0x2066)}c", "ab\nc" },
+        { "只有一行", "只有一行" },
+        { $"\n{Text(0x200B)}\n", "" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Lines))]
+    public void CleanLines_KeepsTheFirstBreak_AndJoinsTheRest(string text, string expected) =>
+        Assert.Equal(expected, DisplayText.Clean(text, 100, 2));
+
+    public static TheoryData<string> LineBreaks => new() { "\r", "\n", "\r\n", Text(0x85), Text(0x2028), Text(0x2029) };
+
+    [Theory]
+    [MemberData(nameof(LineBreaks))]
+    public void CleanLines_EveryLineBreak_Counts(string lineBreak) => Assert.Equal("a\nb", DisplayText.Clean($"a{lineBreak}b", 100, 2));
+
+    [Theory]
+    [InlineData("a\tb")]
+    [InlineData("a\vb")]
+    [InlineData("a\fb")]
+    public void CleanLines_TabsAndOtherSpaces_StaySpaces(string text) => Assert.Equal("a b", DisplayText.Clean(text, 100, 2));
+
+    [Theory]
+    [InlineData("ab\ncd", 5, "ab\ncd")]
+    [InlineData("ab\ncde", 5, "ab\nc…")]
+    [InlineData("abcdef\ngh", 4, "abc…")]
+    [InlineData("ab\ncd", 3, "ab")]
+    public void CleanLines_TheBreakCountsInTheLength(string text, int maxLength, string expected) =>
+        Assert.Equal(expected, DisplayText.Clean(text, maxLength, 2));
+
+    public static TheoryData<string, int> OneLine => new()
+    {
+        { "第一行\r\n\r\n第二行\n第三行", 100 },
+        { $"  photo{Text(0x202E)}gpj.exe{Text(0x07)}\n{Text(0x2028)}tail  ", 100 },
+        { "很長很長很長的一行\n第二行", 5 },
+        { "", 1 },
+    };
+
+    [Theory]
+    [MemberData(nameof(OneLine))]
+    public void CleanLines_OneLine_IsTheSameAsBefore(string text, int maxLength) =>
+        Assert.Equal(DisplayText.Clean(text, maxLength), DisplayText.Clean(text, maxLength, 1));
+
+    [Fact]
+    public void CleanLines_ManyBlankLines_StayWithinTheLength()
+    {
+        var text = $"{new string('\n', 50_000)}a\n{new string('字', 5_000)}\n{new string('尾', 5_000)}";
+
+        var cleaned = DisplayText.Clean(text, 1000, 2);
+
+        Assert.StartsWith("a\n字", cleaned);
+        Assert.Equal(1000, cleaned.Length);
+        Assert.EndsWith("…", cleaned);
+    }
+
+    [Fact]
+    public void CleanLines_DoesNotCopyTheRestOfALongText()
+    {
+        var text = $"a\nb{new string((char)0x200B, 10_000_000)}c\nd";
+        DisplayText.Clean("warm\nup", 100, 2);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var cleaned = DisplayText.Clean(text, 100, 2);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("a\nbc d", cleaned);
+        Assert.InRange(allocated, 0, 10_000);
+    }
+
+
+    [Fact]
+    public void CleanLines_RejectsInvalidArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => DisplayText.Clean(null!, 10, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", 0, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", 10, 0));
+    }
+
     private static IEnumerable<int> Range(int first, int last) => Enumerable.Range(first, last - first + 1);
 
     private static string Text(int codePoint) => char.ConvertFromUtf32(codePoint);

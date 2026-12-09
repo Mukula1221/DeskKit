@@ -10,7 +10,7 @@ using DeskKit.Core.Toasts;
 namespace DeskKit.UI;
 
 /// <summary>
-/// 用 Avalonia.Labs.Notifications 跳出作業系統的通知。標題最多 100 字，內文最多 300 字，都先經過 <see cref="DisplayText.Clean"/>。
+/// 用 Avalonia.Labs.Notifications 跳出作業系統的通知。標題最多 100 字，內文最多 300 字，都先經過 <see cref="DisplayText.Clean(string, int)"/>。
 /// </summary>
 /// <remarks>
 /// <para>程式啟動時要先打開系統通知，不然 <see cref="IsAvailable"/> 是 false：</para>

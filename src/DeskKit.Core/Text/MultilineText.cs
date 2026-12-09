@@ -10,7 +10,7 @@ namespace DeskKit.Core.Text;
 public sealed record CleanedText(string Text, bool IsTruncated);
 
 /// <summary>
-/// 整理「外面來的多行文字」再顯示，例如信的內文、聊天訊息。規則和 <see cref="DisplayText.Clean"/> 一樣，
+/// 整理「外面來的多行文字」再顯示，例如信的內文、聊天訊息。規則和 <see cref="DisplayText.Clean(string, int)"/> 一樣，
 /// 只是換行和空白留著：Markdown 的縮排和程式碼要靠空白，段落要靠換行。
 /// </summary>
 /// <remarks>只用在顯示。可以從多個執行緒呼叫。</remarks>
@@ -26,7 +26,7 @@ public static class MultilineText
     /// <list type="bullet">
     /// <item><c>\r\n</c>、<c>\r</c>、U+0085、U+2028、U+2029 都換成 <c>\n</c>。</item>
     /// <item>控制字元拿掉，只留 <c>\n</c> 和 tab。</item>
-    /// <item>改變文字方向的字元、看不見的字元、多餘的組合符號，照 <see cref="DisplayText.Clean"/> 的規則拿掉。壞掉的字元變成 U+FFFD。</item>
+    /// <item>改變文字方向的字元、看不見的字元、多餘的組合符號，照 <see cref="DisplayText.Clean(string, int)"/> 的規則拿掉。壞掉的字元變成 U+FFFD。</item>
     /// <item>空白保留，點字的空白（U+2800）變成一般空白。每行結尾的空白拿掉。</item>
     /// <item>開頭和結尾的空行拿掉。連續三行以上的空行併成一行。</item>
     /// <item>超過 <paramref name="maxLength"/> 就截斷，不會把 emoji 或組合字元切成一半，結尾不加 …。</item>

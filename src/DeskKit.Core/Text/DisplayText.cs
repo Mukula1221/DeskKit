@@ -15,6 +15,9 @@ public static class DisplayText
     internal const int MaxMarks = 4;
     internal const int BlackFlag = 0x1F3F4;
 
+    // 和 MultilineText 認的換行一樣
+    private static readonly SearchValues<char> LineBreaks = SearchValues.Create(['\r', '\n', (char)0x85, (char)0x2028, (char)0x2029]);
+
     /// <summary>
     /// 把文字變成一行，拿掉看不見的危險字元，太長就截斷。
     /// </summary>
@@ -45,7 +48,68 @@ public static class DisplayText
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, 1);
+        return CleanLine(text, maxLength);
+    }
 
+    /// <summary>
+    /// 和 <see cref="Clean(string, int)"/> 一樣整理文字，但是最多留下 <paramref name="maxLines"/> 行。例如通知的內文，第一行是主旨，第二行是信件內文的開頭。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>換行是 <c>\r\n</c>、<c>\r</c>、<c>\n</c>、U+0085、U+2028、U+2029，結果裡一律是 <c>\n</c>。tab 和其他空白照舊變成一個空白。</item>
+    /// <item>每一行照 <see cref="Clean(string, int)"/> 的規則整理。整理完是空的行拿掉，所以不能用一串空行把字推到看不見的地方。</item>
+    /// <item>放滿 <paramref name="maxLines"/> - 1 行之後，剩下的文字全部接成最後一行，字不會丟掉。</item>
+    /// <item>換行算進長度。放不下下一行時停在上一行。</item>
+    /// </list>
+    /// <paramref name="maxLines"/> 是 1 時和 <see cref="Clean(string, int)"/> 一樣。
+    /// </remarks>
+    /// <param name="text">外面來的文字。很長也沒關係，花的時間和長度成正比，不會複製一份。</param>
+    /// <param name="maxLength">結果最多幾個 UTF-16 單位，包含換行和結尾的 …。</param>
+    /// <param name="maxLines">最多幾行。</param>
+    /// <returns>整理好的文字，長度一定不超過 <paramref name="maxLength"/>。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> 是 null。</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxLength"/> 或 <paramref name="maxLines"/> 小於 1。</exception>
+    public static string Clean(string text, int maxLength, int maxLines)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
+
+        var lines = new StringBuilder();
+        var rest = text.AsSpan();
+        var count = 0;
+        while (count < maxLines - 1 && rest.IndexOfAny(LineBreaks) is var end and >= 0)
+        {
+            var line = rest[..end];
+            var next = rest[end] == '\r' && end + 1 < rest.Length && rest[end + 1] == '\n' ? end + 2 : end + 1;
+            rest = rest[next..];
+            if (line.IsEmpty) continue;
+            if (!TryAppendLine(lines, line, maxLength, out var added)) return lines.ToString();
+            if (added) count++;
+        }
+
+        TryAppendLine(lines, rest, maxLength, out _);
+        return lines.ToString();
+    }
+
+    // 回傳 false 代表已經放不下了，後面的不用再看
+    private static bool TryAppendLine(StringBuilder lines, ReadOnlySpan<char> text, int maxLength, out bool added)
+    {
+        added = false;
+        var room = maxLength - lines.Length - (lines.Length > 0 ? 1 : 0);
+        if (room < 1) return false;
+
+        var line = CleanLine(text, room);
+        if (line.Length == 0) return true;
+
+        if (lines.Length > 0) lines.Append('\n');
+        lines.Append(line);
+        added = true;
+        return true;
+    }
+
+    private static string CleanLine(ReadOnlySpan<char> text, int maxLength)
+    {
         var cleaned = new StringBuilder();
         var marks = 0;
 
@@ -55,8 +119,8 @@ public static class DisplayText
         // 超過一個單位就夠了：放得下的最後一個字，後面有沒有接著組合字元也看得出來
         for (var at = 0; at < text.Length && cleaned.Length <= maxLength;)
         {
-            var isBroken = Rune.DecodeFromUtf16(text.AsSpan(at), out var rune, out var length) != OperationStatus.Done;
-            var part = isBroken ? "�" : text.AsSpan(at, length);
+            var isBroken = Rune.DecodeFromUtf16(text[at..], out var rune, out var length) != OperationStatus.Done;
+            var part = isBroken ? "�" : text.Slice(at, length);
             at += length;
 
             if (IsSpace(rune.Value))
@@ -84,8 +148,8 @@ public static class DisplayText
 
             if (rune.Value == BlackFlag)
             {
-                var tags = LengthOfFlagTags(text.AsSpan(at));
-                part = text.AsSpan(at - length, length + tags);
+                var tags = LengthOfFlagTags(text[at..]);
+                part = text.Slice(at - length, length + tags);
                 at += tags;
             }
 

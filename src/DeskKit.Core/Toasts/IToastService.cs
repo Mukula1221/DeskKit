@@ -11,7 +11,7 @@ public sealed record Toast(string Id, string Title, string Body);
 /// 實作要能從多個執行緒呼叫。
 /// </summary>
 /// <remarks>
-/// 實作要先用 <see cref="Text.DisplayText.Clean"/> 整理標題和內文。通知跳不出來的時候，<see cref="Show"/> 不能因此丟例外。
+/// 實作要先用 <see cref="Text.DisplayText.Clean(string, int)"/> 整理標題和內文。通知跳不出來的時候，<see cref="Show"/> 不能因此丟例外。
 /// 觸發 <see cref="Clicked"/> 之前要先收掉那則通知。
 /// </remarks>
 public interface IToastService
