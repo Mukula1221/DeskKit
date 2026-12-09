@@ -1,0 +1,162 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using DeskKit.Platform.Sandbox;
+
+namespace DeskKit.Platform.Tests;
+
+// 會真的建 AppContainer、改暫存資料夾的權限：每則測試用自己的名稱和資料夾，Dispose 時刪掉
+[SupportedOSPlatform("windows")]
+public sealed class AppContainerSandboxTests : IDisposable
+{
+    private const int AccessDenied = 5;
+    private const int NotEnoughQuota = 1816;
+    private const int OutOfMemory = 7003;
+
+    private readonly SandboxFixture _box = SandboxFixture.Create();
+
+    public void Dispose() => _box.Dispose();
+
+    [Fact]
+    public void CreateOrOpen_Twice_GivesSameSid()
+    {
+        var again = AppContainerSandbox.CreateOrOpen(_box.Sandbox.Name, "DeskKit 沙箱測試", []);
+
+        Assert.Equal(_box.Sandbox.Sid, again.Sid);
+        Assert.Equal(_box.Sandbox.Folder, again.Folder);
+    }
+
+    [Fact]
+    public void Delete_Missing_DoesNothing()
+    {
+        AppContainerSandbox.Delete(SandboxFixture.NewName());
+    }
+
+    [Fact]
+    public async Task Start_FolderNotAllowed_ChildCannotRun()
+    {
+        Assert.NotEqual(0, await _box.RunAsync("ok"));
+    }
+
+    [Fact]
+    public async Task Start_AfterAllowRead_ChildRuns()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.Equal(0, await _box.RunAsync("ok"));
+    }
+
+    [Fact]
+    public void AllowRead_Twice_AddsOneRule()
+    {
+        Assert.True(_box.Sandbox.AllowRead(_box.Folder));
+        Assert.False(_box.Sandbox.AllowRead(_box.Folder));
+
+        var rules = new DirectoryInfo(_box.Folder).GetAccessControl()
+            .GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .Where(rule => rule.IdentityReference.Equals(_box.Sandbox.Sid));
+        Assert.Single(rules);
+    }
+
+    [Fact]
+    public async Task Child_CannotReadCredential()
+    {
+        using var turn = new CredentialManagerTurn();
+        var app = $"DeskKitSandboxTest-{Guid.NewGuid():N}";
+        var store = new WindowsSecretStore(app);
+        store.Write("pw", "不該被讀到");
+        try
+        {
+            _box.Sandbox.AllowRead(_box.Folder);
+
+            Assert.Equal(AccessDenied, await _box.RunAsync("cred", $"{app}/pw"));
+        }
+        finally
+        {
+            store.Delete("pw");
+        }
+    }
+
+    [Fact]
+    public async Task Child_CannotReadOrWriteUserFiles()
+    {
+        var closed = _box.NewFolder();
+        var file = Path.Combine(closed, "secret.txt");
+        File.WriteAllText(file, "不該被讀到");
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.Equal(AccessDenied, await _box.RunAsync("read", file));
+        Assert.Equal(AccessDenied, await _box.RunAsync("write", closed));
+    }
+
+    [Fact]
+    public async Task Child_CanWriteOwnFolder()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.Equal(0, await _box.RunAsync("write", _box.Sandbox.Folder));
+    }
+
+    [Fact]
+    public async Task Environment_ReachesChild()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        var environment = new Dictionary<string, string> { ["DESKKIT_SANDBOX_TEST"] = "hello" };
+
+        Assert.Equal(0, await _box.RunAsync(new SandboxLimits(512UL * 1024 * 1024), environment, "env", "DESKKIT_SANDBOX_TEST", "hello"));
+    }
+
+    // Windows 自己把 AppContainer 程式的 TEMP、TMP 換成它資料夾底下的 Temp，傳進去的值不算數
+    [Fact]
+    public async Task Temp_IsInsideOwnFolder_EvenWhenOverridden()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        var environment = new Dictionary<string, string> { ["TEMP"] = _box.Folder, ["TMP"] = _box.Folder };
+        var limits = new SandboxLimits(512UL * 1024 * 1024);
+        var temp = Path.Combine(_box.Sandbox.Folder, "Temp");
+
+        Assert.Equal(0, await _box.RunAsync(limits, environment, "env", "TEMP", temp));
+        Assert.Equal(0, await _box.RunAsync(limits, environment, "env", "TMP", temp));
+        Assert.Equal(0, await _box.RunAsync("write", temp));
+    }
+
+    [Fact]
+    public async Task Arguments_WithSpacesAndQuotes_ReachChild()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        const string value = @"a b ""c"" \""d\ e\";
+        var environment = new Dictionary<string, string> { ["DESKKIT_SANDBOX_TEST"] = value };
+
+        Assert.Equal(0, await _box.RunAsync(new SandboxLimits(512UL * 1024 * 1024), environment, "env", "DESKKIT_SANDBOX_TEST", value));
+    }
+
+    [Fact]
+    public async Task Child_CannotStartAnotherProcess()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.Equal(NotEnoughQuota, await _box.RunAsync("spawn"));
+    }
+
+    [Fact]
+    public async Task Child_OverMemoryLimit_RunsOutOfMemory()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.Equal(OutOfMemory, await _box.RunAsync(new SandboxLimits(300UL * 1024 * 1024), new Dictionary<string, string>(), "alloc", "600"));
+    }
+
+    [Fact]
+    public async Task Kill_EndsChild()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        using var child = _box.Sandbox.Start(_box.Child, ["sleep"], new Dictionary<string, string>(), new SandboxLimits(512UL * 1024 * 1024));
+        Assert.False(child.Exited.IsCompleted);
+
+        child.Kill();
+        child.Kill();
+
+        await child.Exited.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+}

@@ -11,5 +11,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/DeskKit.Platform/DeskKit.Platform.csproj" />
+    <!-- 沙箱測試要執行它，測試從自己的輸出資料夾複製到暫存資料夾 -->
+    <ProjectReference Include="../SandboxChild/SandboxChild.csproj" />
   </ItemGroup>
 </Project>

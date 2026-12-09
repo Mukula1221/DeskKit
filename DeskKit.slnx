@@ -11,6 +11,7 @@
     <Project Path="tests/DeskKit.Forms.Tests/DeskKit.Forms.Tests.csproj" />
     <Project Path="tests/DeskKit.Platform.Tests/DeskKit.Platform.Tests.csproj" />
     <Project Path="tests/DeskKit.UI.Tests/DeskKit.UI.Tests.csproj" />
+    <Project Path="tests/SandboxChild/SandboxChild.csproj" />
   </Folder>
   <Folder Name="/tests/TestPlugins/">
     <Project Path="tests/TestPlugins/Contract/Contract.csproj" />

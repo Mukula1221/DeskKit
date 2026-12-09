@@ -12,7 +12,7 @@ public class NativeCallTests
     {
         var classes = typeof(WindowsSecretStore).Assembly.GetExportedTypes().Where(type => type.IsClass).ToList();
 
-        Assert.Equal(["ClientAreaAnimation", "SingleInstance", "WakeMonitor", "WindowsSecretStore", "WindowsStartup"], classes.Select(type => type.Name).Order());
+        Assert.Equal(["AppContainerSandbox", "ClientAreaAnimation", "SandboxedProcess", "SandboxLimits", "SingleInstance", "WakeMonitor", "WindowsSecretStore", "WindowsStartup"], classes.Select(type => type.Name).Order());
         Assert.All(classes, type => Assert.Equal("windows", type.GetCustomAttribute<SupportedOSPlatformAttribute>()?.PlatformName));
     }
 
