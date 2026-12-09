@@ -18,6 +18,7 @@
 | 寫 log | `FileLog` |
 | 讓背景工作一直活著 | `Supervisor` |
 | 載入別人寫的功能 | `PluginLoader<T>` |
+| 兩支程式之間傳一則則訊息 | `MessageChannel` |
 | 把外面來的文字顯示給使用者看 | `DisplayText` |
 | 把外面來的整篇內文分段、找出網址 | `MultilineText`、`PlainTextBlocks`、`RichLinks` |
 | 下載更新，確認是自己發的 | `Downloader`、`SignatureCheck` |

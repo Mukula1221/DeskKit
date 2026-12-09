@@ -23,6 +23,7 @@
 - `ISecretStore`、`MemorySecretStore`：保管密碼的介面，以及測試用的實作。`DeleteStartingWith` 刪掉名稱以某段文字開頭的全部密碼。
 - `Supervisor`：讓背景工作一直活著，失敗時重試，要求停止時在時限內停下來。
 - `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。資料夾名稱和主檔名稱不同時，用 `Load` 指定主檔名稱。載入失敗的原因是 `PluginLoadException`，中文原因和 .NET 的訊息分開放。
+- `MessageChannel`：在一條資料流上收送一則則訊息，有大小上限，同時送不會交錯。
 - `DisplayText`：整理外面來的文字再顯示。
 - `MultilineText`：整理外面來的整篇內文，保留換行。截斷時告訴你，不加 `…`。
 - `RichBlock`、`RichSpan` 和它們的子型別：一篇內文的段落、清單、引用、程式碼、表格和連結。

@@ -20,6 +20,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 整理外面來的整篇內文，找出網址 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 寫 log | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 載入插件 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
+| 兩支程式之間傳訊息 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 用一份清單描述設定欄位 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
 | 檢查使用者填的設定對不對 | [`DeskKit.Forms`](src/DeskKit.Forms/README.md) |
 | 把密碼存在 Windows 認證管理員 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
