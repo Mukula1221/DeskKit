@@ -27,6 +27,7 @@ DeskKit 是四個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 登入 Windows 時自動啟動 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
 | 讓程式同時只執行一個 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
 | 電腦醒來或網路恢復時收到通知 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 把一支程式關進 Windows 的沙箱 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
 | 在 Avalonia 程式裡換外觀 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 從欄位清單產生設定表單 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |

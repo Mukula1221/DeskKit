@@ -1,5 +1,6 @@
 using System.Collections;
 using System.ComponentModel;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -38,6 +39,7 @@ public sealed class AppContainerSandbox
     private const int ErrorFileNotFound = 2;
     private const int ErrorPathNotFound = 3;
     private const int ErrorNotFound = 1168;
+    private const int PipeBufferBytes = 64 * 1024;
 
     private readonly SecurityIdentifier[] _capabilities;
 
@@ -193,6 +195,30 @@ public sealed class AppContainerSandbox
             }
             foreach (var memory in allocated) Marshal.FreeHGlobal(memory);
         }
+    }
+
+    /// <summary>
+    /// 建一條 named pipe，只有目前的使用者和這個 AppContainer 裡的程式連得進來，別的 AppContainer 連不進來。
+    /// 雙向、byte 模式、非同步，只准一個連線。
+    /// </summary>
+    /// <remarks>沙箱裡的程式連不了本機的 TCP，跟它溝通要用這條 pipe。名稱用亂數，別的程式才猜不到。</remarks>
+    /// <param name="pipeName">pipe 的名稱，不含 <c>\\.\pipe\</c>。</param>
+    /// <exception cref="UnauthorizedAccessException">同名的 pipe 已經存在，可能是別的程式先建了。</exception>
+    /// <exception cref="IOException">Windows 沒辦法建立 pipe。</exception>
+    public NamedPipeServerStream CreatePipe(string pipeName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(pipeName);
+
+        var user = WindowsIdentity.GetCurrent().User
+            ?? throw new InvalidOperationException("讀不到目前使用者的 SID。");
+        var security = new PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(Sid, PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+
+        // FirstPipeInstance：同名的 pipe 已經在的話失敗，別人才沒辦法先建一條假的等我們的程式連
+        // 緩衝給 64 KB，寫的一方不用每一則都等對方讀走
+        return NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, PipeBufferBytes, PipeBufferBytes, security);
     }
 
     /// <summary>照 Windows 的命令列規則組出命令列，程式那邊的 <c>args</c> 會拿到一模一樣的參數。</summary>

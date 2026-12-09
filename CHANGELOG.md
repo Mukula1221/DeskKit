@@ -40,6 +40,7 @@
 - `WindowsStartup`：登入時自動啟動。
 - `SingleInstance`：同時只執行一個。
 - `WakeMonitor`：電腦醒來或網路恢復時通知。
+- `AppContainerSandbox`、`SandboxedProcess`：把程式關進 AppContainer 和 job，開放指定資料夾的讀取權限，用只有它連得進來的 named pipe 溝通。
 
 ### DeskKit.UI
 

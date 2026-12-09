@@ -1,6 +1,6 @@
 # DeskKit.Platform
 
-桌面程式要用的作業系統功能：把密碼存在 Windows 認證管理員、開機自動啟動、同時只執行一個，以及電腦醒來或網路恢復時通知。
+桌面程式要用的作業系統功能：把密碼存在 Windows 認證管理員、開機自動啟動、同時只執行一個、電腦醒來或網路恢復時通知，以及把程式關進沙箱。
 
 **目前只支援 Windows。** 在其他系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。每個類別都標了只支援 Windows，所以要先用 `OperatingSystem.IsWindows()` 判斷，不然編譯時會有警告。只在 Windows 11 上執行過，Windows 10 還沒有試過。
 
@@ -98,3 +98,12 @@ Console.ReadLine();
 - 用完一定要 `Dispose`，不然會一直留在記憶體裡。
 - **`CameBack` 的 handler 要更新畫面，用 `Dispatcher.UIThread.Post`，不要用會等的 `Invoke`。** `Dispose` 會等正在執行的 handler。畫面執行緒在等 `Dispose`，handler 又在等畫面執行緒，就會互相等到永遠，沒有時限。
 - `CameBack` 的 handler 丟例外，預設會讓程式結束。
+
+**`AppContainerSandbox`（把程式關進沙箱）**
+
+- 只有 Windows。一般使用者就能建立，不用系統管理員權限。
+- 程式本身所在的資料夾要先 `AllowRead`，不然程式開不起來。程式要讀的其他資料夾也一樣。
+- 沙箱裡的程式只寫得進 `Folder`。`TEMP` 和 `TMP` 由 Windows 指到 `Folder` 底下的 `Temp`，用 `environment` 也蓋不掉。
+- 連本機的 TCP 會被擋，跟沙箱裡的程式溝通用 `CreatePipe`。
+- `Start` 開的程式放在 job 裡：不能再開別的程式，記憶體有上限，`SandboxedProcess.Kill` 或主程式結束時跟著結束。
+- AppContainer 建立之後會一直留在這個使用者底下，不用了要呼叫 `Delete`。

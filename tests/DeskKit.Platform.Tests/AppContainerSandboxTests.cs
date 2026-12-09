@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -158,5 +159,51 @@ public sealed class AppContainerSandboxTests : IDisposable
         child.Kill();
 
         await child.Exited.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Pipe_OwnContainerCanConnect()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        var name = $"DeskKitTest.{Guid.NewGuid():N}";
+        await using var pipe = _box.Sandbox.CreatePipe(name);
+
+        var child = _box.RunAsync("pipe", name);
+        await pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        var received = new byte[1];
+        await pipe.ReadExactlyAsync(received, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await child);
+        Assert.Equal(1, received[0]);
+    }
+
+    [Fact]
+    public async Task Pipe_OtherContainerCannotConnect()
+    {
+        var name = $"DeskKitTest.{Guid.NewGuid():N}";
+        await using var pipe = _box.Sandbox.CreatePipe(name);
+        var other = AppContainerSandbox.CreateOrOpen(SandboxFixture.NewName(), "DeskKit 沙箱測試", [SandboxCapability.InternetClient]);
+        try
+        {
+            other.AllowRead(_box.Folder);
+            using var child = other.Start(_box.Child, ["pipe", name], new Dictionary<string, string>(), new SandboxLimits(512UL * 1024 * 1024));
+
+            Assert.Equal(AccessDenied, await child.Exited.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            AppContainerSandbox.Delete(other.Name);
+        }
+    }
+
+    [Fact]
+    public void CreatePipe_NameTaken_Throws()
+    {
+        var name = $"DeskKitTest.{Guid.NewGuid():N}";
+        using var taken = new NamedPipeServerStream(name, PipeDirection.InOut, 1);
+
+        var error = Record.Exception(() => _box.Sandbox.CreatePipe(name));
+
+        Assert.True(error is UnauthorizedAccessException or IOException, $"丟的是 {error?.GetType().Name ?? "沒有例外"}");
     }
 }
