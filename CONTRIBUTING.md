@@ -27,7 +27,7 @@
 - 只從 nuget.org 下載。任何一個套件有已知漏洞，編譯就會失敗。關掉這些設定的話，`Architecture.Tests` 的 `BuildSettingsTests` 會失敗。
 - CI 每週自己跑一次，沒有人改程式也會發現新公布的漏洞。Dependabot 每週檢查有沒有新版，會開 PR。
 - `samples/DeskKitSample` 的套件版本寫在自己的 `csproj`，Dependabot 不會改。升級 Avalonia 的時候要自己改成一樣的版本，不然 CI 的「編譯範例」會失敗。
-- 升級 Avalonia 之後 `BuildStatisticsTests` 失敗的話，是 Avalonia 在編譯時送統計的步驟改名了，或多了一個。照失敗訊息裡的名稱，在 `Directory.Build.targets` 加上同名的空 target。
+- 升級 Avalonia 之後 `BuildStatisticsTests` 失敗的話，是 Avalonia 在編譯時送統計的步驟改名了，或多了一個。照失敗訊息裡的名稱，在 `Directory.Build.targets` 和 `samples/DeskKitSample/Directory.Build.targets` 都加上同名的空 target。
 
 ## 編譯和測試
 

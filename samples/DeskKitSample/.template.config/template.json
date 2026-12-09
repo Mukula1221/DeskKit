@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "DeskKit",
+  "classifications": ["Desktop"],
+  "identity": "DeskKit.App",
+  "name": "DeskKit 桌面程式",
+  "description": "用 DeskKit 和 Avalonia 寫的常駐小程式，從 DeskKit 的範例複製。",
+  "shortName": "deskkit-app",
+  "sourceName": "DeskKitSample",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "DeskKitPackages": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "../deskkit/artifacts/packages",
+      "replaces": "../../artifacts/packages",
+      "description": "DeskKit 套件所在的資料夾，從新專案的資料夾算起。"
+    },
+    "PackageCache": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": {
+        "value": "obj/packages"
+      },
+      "replaces": "../../artifacts/sample-packages"
+    },
+    "AppUserModelId": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "Unchanged",
+      "replaces": "DeskKit.Sample"
+    }
+  },
+  "forms": {
+    "Unchanged": {
+      "identifier": "identity"
+    }
+  }
+}

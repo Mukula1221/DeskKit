@@ -6,10 +6,13 @@ namespace DeskKit.UI.Tests;
 /// <summary>編譯時不能把統計送給 Avalonia。升級 Avalonia 之後 target 換了名稱，這裡會失敗。</summary>
 public sealed class BuildStatisticsTests
 {
-    [Fact]
-    public void EveryTargetOfTheStatisticsPackage_IsReplacedByAnEmptyOne()
+    // 範例自己也要有一份，用 dotnet new deskkit-app 產生的專案才會帶著
+    [Theory]
+    [InlineData("Directory.Build.targets")]
+    [InlineData("samples/DeskKitSample/Directory.Build.targets")]
+    public void EveryTargetOfTheStatisticsPackage_IsReplacedByAnEmptyOne(string file)
     {
-        var replaced = XDocument.Load(Path.Combine(Repo.Root, "Directory.Build.targets")).Descendants("Target").ToList();
+        var replaced = XDocument.Load(Path.Combine(Repo.Root, file)).Descendants("Target").ToList();
 
         var fromThePackage = PackageFiles("Avalonia.BuildServices").Where(f => f.EndsWith(".targets") || f.EndsWith(".props"))
             .SelectMany(f => XDocument.Load(f).Descendants().Where(e => e.Name.LocalName == "Target"))

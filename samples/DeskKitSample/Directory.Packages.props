@@ -1,3 +1,3 @@
 <Project>
-  <!-- 故意是空的，範例才不會用到 repo 的套件版本。版本寫在 DeskKitSample.csproj -->
+  <!-- 故意是空的，外層資料夾的套件版本才不會跑進來。版本寫在 DeskKitSample.csproj -->
 </Project>

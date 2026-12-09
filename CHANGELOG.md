@@ -79,6 +79,10 @@
 - `HostUpdateErrors`：把檢查、下載、準備時的錯誤換成給使用者看的原因。
 - `VelopackLog`：把 Velopack 的 log 寫進程式的 log 資料夾。
 
+### 範本
+
+- `dotnet new deskkit-app`：從範例開新專案。`--deskkit-packages` 指定 DeskKit 套件的資料夾。
+
 ### 已知的限制
 
 - 只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。

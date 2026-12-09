@@ -81,6 +81,22 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 改了 DeskKit 之後，再打包一次，自己的專案重新編譯就會用到新的。NuGet 平常看到一樣的版本號會繼續用舊的，所以打包時會順便刪掉 `artifacts/sample-packages` 裡解開的 DeskKit。
 
+### 用範本開新專案
+
+下面的[範例](#先看範例)也是 `dotnet new` 的範本。用範本開的專案已經放好 `nuget.config`，不用照上面第 2 步自己複製。
+
+把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.1.0`。然後在 `deskkit` 的上一層執行：
+
+```bash
+dotnet new install deskkit/samples/DeskKitSample
+dotnet new deskkit-app -n MyTool
+```
+
+- 範例裡的 `DeskKitSample` 全部換成 `MyTool`，包含命名空間、設定檔的資料夾和系統通知的登記名稱。
+- `nuget.config` 預設從 `../deskkit/artifacts/packages` 安裝 DeskKit。套件放在別的地方的話，加上 `--deskkit-packages 資料夾`，從新專案的資料夾算起。
+- 套件解開之後放在新專案的 `obj/packages`，不放電腦共用的快取。重新打包同一個版本號的 DeskKit 之後，刪掉 `obj/packages` 裡 `deskkit.` 開頭的資料夾，再編譯就會用到新的。
+- 範本不要了的話，執行 `dotnet new uninstall`，照它列出的指令移除。
+
 ## 先看範例
 
 [`samples/DeskKitSample`](samples/DeskKitSample) 是一支完整的小程式：每 10 秒看一次磁碟剩多少空間，低於門檻就跳系統通知。可以在視窗裡改門檻和外觀。
