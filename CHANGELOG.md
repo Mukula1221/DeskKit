@@ -60,6 +60,8 @@
 - `MessageBar`：視窗下方的一行訊息加一個按鈕，幾秒後自動關掉。滑鼠或鍵盤焦點在上面時不關。
 - `MessageBar.ActionTip`：按鈕的 tooltip，例如寫上可以代替按鈕的快速鍵。
 - `MessageBar` 打開時，螢幕報讀程式會念出訊息。
+- `ConfirmDialog`、`ConfirmViewModel`：做了就救不回來的動作之前的「確定要…嗎？」視窗。按 Enter 不會確定。
+- 共用樣式 `Border.dialogfooter`：對話框最下面的按鈕區。
 - `SideNav.ItemInvoked`：使用者點了一列或按 Enter、空白鍵，點已經選到的那一列也算。
 - `RichTextView`：顯示一篇內文，文字可以選取複製，連結可以用鍵盤一個一個走。
 

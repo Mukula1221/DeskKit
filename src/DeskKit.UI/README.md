@@ -484,6 +484,38 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。訊息列關著時不佔位置
 - `ActionTip` 是按鈕的 tooltip。程式有快速鍵可以代替按鈕時，寫上快速鍵，例如 `Ctrl+Z`。快速鍵要程式自己處理。
 - 每次打開時，螢幕報讀程式會念出訊息。用鍵盤的人不用把焦點移到訊息列，也知道剛剛發生了什麼。
 
+## 確認視窗
+
+`ConfirmDialog` 是做了就救不回來的動作之前的「確定要…嗎？」視窗。`ConfirmViewModel` 放標題、說明和確定按鈕上的字。
+
+下面是筆記程式永久刪除一則筆記之前的確認，使用者按「刪除」才刪。
+
+```csharp
+using Avalonia.Controls;
+using DeskKit.Core.Look;
+using DeskKit.UI;
+
+namespace MyApp;
+
+internal sealed class TrashPage(Window owner, Appearance look)
+{
+    public async Task DeleteForeverAsync(string title)
+    {
+        var question = new ConfirmViewModel($"要永久刪除「{title}」嗎？", "刪除後找不回來。", "刪除");
+        if (await new ConfirmDialog(question, look).ShowDialog<bool>(owner)) Delete(title);
+    }
+
+    private static void Delete(string title)
+    {
+    }
+}
+```
+
+- 按確定的按鈕回傳 true。按「取消」、按 Esc 或關掉視窗回傳 false。
+- 確定的按鈕不是預設按鈕，按 Enter 不會確定。
+- 外觀傳主視窗用的那一個，顏色和字型才會一樣。
+- 視窗最下面的按鈕區用共用樣式 `Border.dialogfooter`。自己做的對話框也可以用：深一點的底，按鈕靠右、一樣寬。
+
 ## 系統通知
 
 1. 程式啟動時打開系統通知。`AppUserModelId` 是 Windows 用來認程式的名稱，決定之後就不要改。
