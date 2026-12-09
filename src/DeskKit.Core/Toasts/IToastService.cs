@@ -3,7 +3,7 @@ namespace DeskKit.Core.Toasts;
 /// <summary>一則系統通知的內容。不可變，可以從多個執行緒使用。</summary>
 /// <param name="Id">由程式決定的識別名稱，不會顯示出來。不能是空字串，長度和內容沒有限制。</param>
 /// <param name="Title">標題。可以直接放外面來的文字，<see cref="IToastService"/> 的實作要負責整理。</param>
-/// <param name="Body">內文。可以直接放外面來的文字，<see cref="IToastService"/> 的實作要負責整理。</param>
+/// <param name="Body">內文。可以直接放外面來的文字，最多顯示 2 行，多的行接在第二行後面。<see cref="IToastService"/> 的實作要負責整理。</param>
 public sealed record Toast(string Id, string Title, string Body);
 
 /// <summary>
@@ -11,7 +11,7 @@ public sealed record Toast(string Id, string Title, string Body);
 /// 實作要能從多個執行緒呼叫。
 /// </summary>
 /// <remarks>
-/// 實作要先用 <see cref="Text.DisplayText.Clean(string, int)"/> 整理標題和內文。通知跳不出來的時候，<see cref="Show"/> 不能因此丟例外。
+/// 實作要先用 <see cref="Text.DisplayText.Clean(string, int, int)"/> 整理標題和內文：標題一行，內文最多 2 行。通知跳不出來的時候，<see cref="Show"/> 不能因此丟例外。
 /// 觸發 <see cref="Clicked"/> 之前要先收掉那則通知。
 /// </remarks>
 public interface IToastService

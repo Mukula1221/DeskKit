@@ -18,7 +18,20 @@ public sealed class ToastServiceTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(["photogpj.exe", new string('標', 99) + "…", "更新"], system.Shown.Select(s => s.Title));
-        Assert.Equal(["第一行 第二行", new string('內', 299) + "…", "更新 後"], system.Shown.Select(s => s.Body));
+        Assert.Equal(["第一行\n第二行", new string('內', 299) + "…", "更新 後"], system.Shown.Select(s => s.Body));
+    });
+
+    [Fact]
+    public Task Toast_Body_KeepsAtMostTwoLines() => HeadlessApp.Run(() =>
+    {
+        var system = new FakeNotifications();
+        var service = new ToastService(system);
+
+        service.Show(new Toast("1", "寄件者\n第二行", "主旨\r\n\r\n第一段\n第二段"));
+        Dispatcher.UIThread.RunJobs();
+
+        var shown = Assert.Single(system.Shown);
+        Assert.Equal(("寄件者 第二行", "主旨\n第一段 第二段"), (shown.Title, shown.Body));
     });
 
     [Fact]

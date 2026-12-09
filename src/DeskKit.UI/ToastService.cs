@@ -10,7 +10,7 @@ using DeskKit.Core.Toasts;
 namespace DeskKit.UI;
 
 /// <summary>
-/// 用 Avalonia.Labs.Notifications 跳出作業系統的通知。標題最多 100 字，內文最多 300 字，都先經過 <see cref="DisplayText.Clean(string, int)"/>。
+/// 用 Avalonia.Labs.Notifications 跳出作業系統的通知。標題最多 100 字、一行，內文最多 300 字、2 行，都先經過 <see cref="DisplayText.Clean(string, int, int)"/>。
 /// </summary>
 /// <remarks>
 /// <para>程式啟動時要先打開系統通知，不然 <see cref="IsAvailable"/> 是 false：</para>
@@ -55,6 +55,7 @@ public sealed class ToastService : IToastService
 {
     private const int MaxTitle = 100;
     private const int MaxBody = 300;
+    private const int MaxBodyLines = 2;
     private const int MaxPlainId = 200;
     private const string PlainId = "id:";
     private const string HashedId = "hash:";
@@ -105,7 +106,7 @@ public sealed class ToastService : IToastService
         ArgumentNullException.ThrowIfNull(toast);
         ArgumentException.ThrowIfNullOrEmpty(toast.Id);
         var title = Clean(toast.Title, MaxTitle);
-        var body = Clean(toast.Body, MaxBody);
+        var body = Clean(toast.Body, MaxBody, MaxBodyLines);
 
         RunInOrder(system =>
         {
@@ -147,10 +148,10 @@ public sealed class ToastService : IToastService
     }
 
     // 寄信的人不能用標題讓使用者收不到通知，所以要避開 Windows 會特別處理的內容
-    private static string Clean(string text, int maxLength)
+    private static string Clean(string text, int maxLength, int maxLines = 1)
     {
         // XML 不能有這兩個字元，Windows 會拒絕整則通知
-        var clean = DisplayText.Clean(text, maxLength).Replace('\uFFFE', '\uFFFD').Replace('\uFFFF', '\uFFFD');
+        var clean = DisplayText.Clean(text, maxLength, maxLines).Replace('\uFFFE', '\uFFFD').Replace('\uFFFF', '\uFFFD');
 
         // Windows 會把這個開頭當成資源的名稱去找，找不到就把整則的標題和內文都拿掉。前面多一個看不見的字元就是一般文字
         return clean.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? "\u200B" + clean : clean;

@@ -24,7 +24,7 @@
 - `Supervisor`：讓背景工作一直活著，失敗時重試，要求停止時在時限內停下來。
 - `PluginLoader<T>`：從資料夾載入插件，每個插件可以用自己的函式庫版本。資料夾名稱和主檔名稱不同時，用 `Load` 指定主檔名稱。載入失敗的原因是 `PluginLoadException`，中文原因和 .NET 的訊息分開放。
 - `MessageChannel`：在一條資料流上收送一則則訊息，有大小上限，同時送不會交錯。
-- `DisplayText`：整理外面來的文字再顯示。
+- `DisplayText`：整理外面來的文字再顯示。可以指定最多幾行，例如通知內文的主旨和內文開頭各一行。
 - `MultilineText`：整理外面來的整篇內文，保留換行。截斷時告訴你，不加 `…`。
 - `RichBlock`、`RichSpan` 和它們的子型別：一篇內文的段落、清單、引用、程式碼、表格和連結。
 - `PlainTextBlocks`：把純文字切成段落，網址變成連結。
@@ -50,7 +50,7 @@
 - 共用樣式 `ToggleButton.chip`：和 `RadioButton.chip` 一樣的外觀，按一下切換。
 - `FormModel`、`FormView`：從欄位清單產生設定表單。
 - 多選欄位可以巢狀：勾了上層，底下全部跟著勾、不能單獨取消，值只存自己勾的。
-- `ToastService`：系統通知。
+- `ToastService`：系統通知。標題一行，內文最多 2 行。
 - `ToastRegistration`：解除安裝時刪掉系統通知的登記，可以用登記的程式路徑判斷是不是自己的。
 - `BadgeIcon`：畫可以加小字的常駐圖示。
 - `TrayMenuLook`：常駐圖示的右鍵選單跟著外觀變。`ColorsFor` 給出選單用的顏色，畫選單項目的圖示。
