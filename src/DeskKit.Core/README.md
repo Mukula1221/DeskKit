@@ -21,7 +21,8 @@
 | 兩支程式之間傳一則則訊息 | `MessageChannel` |
 | 把外面來的文字顯示給使用者看 | `DisplayText` |
 | 把外面來的整篇內文分段、找出網址 | `MultilineText`、`PlainTextBlocks`、`RichLinks` |
-| 下載更新，確認是自己發的 | `Downloader`、`SignatureCheck` |
+| 下載更新，確認是自己發的 | `Downloader`、`SignatureCheck`、`SignedIndex` |
+| 把下載或寫檔失敗換成給使用者看的原因 | `DownloadErrors`、`WriteErrors` |
 
 ## 設定檔和 log
 
@@ -445,6 +446,11 @@ catch (DownloadException ex) when (ex.Failure == DownloadFailure.Network)
 - 失敗丟 `DownloadException`。`Failure` 是 `Network` 時多半等一下就好，其他的（伺服器錯誤、憑證、太大、雜湊不對、不是 https）再試也一樣。取消丟 `OperationCanceledException`，寫不進硬碟丟原本的 `IOException`。
 - `SignatureCheck` 只接受 ECDSA P-256 加 SHA-256，簽章是 IEEE P1363 格式（64 bytes）。公鑰用 SubjectPublicKeyInfo 的 DER，可以給好幾把，換鑰的時候新舊一起放。
 - 測試時把假的 `HttpMessageHandler` 交給建構式，不用真的連網路。
+- 更新清單是 JSON 時，用 `SignedIndex.Open` 檢查大小、驗章，驗過才讀成 JSON。`Header` 檢查共同的 `format`、`source`、`serial` 欄位，`IsFileName` 和 `IsSha256` 檢查清單裡寫的檔名和雜湊。錯誤由你給的函式建立，原因是 `IndexProblem`：簽章或格式不對是 `BadSignature`，清單比程式新是 `NewerFormat`。
+- `ReleaseAddress.Under` 組出 GitHub Releases 底下的網址，例如 `latest/download/index.json`。
+- `DownloadErrors.Reason` 把 `DownloadException` 換成給使用者看的原因，例如「連不到 GitHub，請確認網路」。找不到資料和檔案被改過的字由你給。`IsNetwork` 判斷是不是網路失敗。
+- `WriteErrors.Reason` 把寫檔失敗換成原因：沒有權限、檔案被占用、磁碟空間不夠。認不得的回傳 null，要記到 log。
+- `FileNames.IsDeviceName` 判斷 `CON`、`nul.txt` 這種 Windows 的裝置名稱。
 
 ## 其他規定
 

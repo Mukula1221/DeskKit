@@ -30,6 +30,11 @@
 - `PlainTextBlocks`：把純文字切成段落，網址變成連結。
 - `Downloader`、`DownloadException`：只走 https 的下載，有大小和時間上限，可以續傳，比對 SHA-256。
 - `SignatureCheck`：確認資料是信任的公鑰簽的，ECDSA P-256 加 SHA-256。
+- `SignedIndex`、`IndexProblem`：讀簽過名的 JSON 索引時共用的檢查，例如更新清單。
+- `ReleaseAddress`：GitHub Releases 底下的網址。
+- `DownloadErrors`：把下載失敗換成給使用者看的原因。
+- `WriteErrors`：把寫檔失敗換成給使用者看的原因。
+- `FileNames`：判斷 `CON`、`nul.txt` 這種 Windows 的裝置名稱。
 - `RichLinks`：檢查網址能不能當連結，以及要給使用者看的網址（中文網域顯示成 `xn--` 開頭）。
 - `EncryptedFolder`：一個資料夾裡很多個加密小檔，用名稱存取。
 - `IToastService`、`Appearance`：系統通知的介面，以及使用者選的外觀。
