@@ -13,9 +13,9 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
-    <PackageReference Include="DeskKit.Core" Version="0.1.0" />
-    <PackageReference Include="DeskKit.Forms" Version="0.1.0" />
-    <PackageReference Include="DeskKit.Platform" Version="0.1.0" />
-    <PackageReference Include="DeskKit.UI" Version="0.1.0" />
+    <PackageReference Include="DeskKit.Core" Version="0.2.0" />
+    <PackageReference Include="DeskKit.Forms" Version="0.2.0" />
+    <PackageReference Include="DeskKit.Platform" Version="0.2.0" />
+    <PackageReference Include="DeskKit.UI" Version="0.2.0" />
   </ItemGroup>
 </Project>

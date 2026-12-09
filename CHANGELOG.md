@@ -2,6 +2,22 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.2.0 - 2026-12-10
+
+git 的 tag 是 `v0.2.0`。
+
+### 不相容的改動
+
+- `IToastService` 加了 `ButtonClicked`。自己實作 `IToastService` 的程式要加上這個事件。不能顯示按鈕的話，照樣跳通知，不用觸發。
+
+### DeskKit.Core
+
+- `ToastButton`、`Toast.Buttons`：通知上的按鈕。比較兩則 `Toast` 時，按鈕也照順序比。
+
+### DeskKit.UI
+
+- `ToastService` 在 Windows 的通知上顯示按鈕，最多 5 個。使用者按了按鈕，先收掉那則通知，再觸發 `ButtonClicked`。其他系統照樣跳通知，但是沒有按鈕。
+
 ## 0.1.0 - 2026-12-09
 
 第一版。git 的 tag 是 `v0.1.0`。還沒有發布到 nuget.org，要自己打包，步驟在 [README.md](README.md#用自己打包的套件)。

@@ -563,6 +563,24 @@ internal sealed class TrashPage(Window owner, Appearance look)
 - 只記得最近跳的 100 則。再多的話，最舊的會自動收回。
 - **標題和內文別人可能看得到。** Windows 預設會在鎖定畫面顯示通知，也會把內容存在自己的資料庫，沒有加密。內容不能給別人看的話，通知只寫「有新訊息」。
 
+5. 要讓使用者不打開程式就能處理，在通知上加按鈕，並訂閱 `ButtonClicked`。
+
+   ```csharp
+   using DeskKit.Core.Toasts;
+
+   toasts.ButtonClicked += (id, button) =>
+   {
+       if (id == ToastId && button == "later")
+           RemindAgainIn(TimeSpan.FromHours(1));
+   };
+   toasts.Show(new Toast(ToastId, "磁碟空間不多了", text) { Buttons = [new("later", "1 小時後再提醒")] });
+   ```
+
+- 按鈕最多 5 個，由左到右照清單的順序。按鈕上的字整理成一行，最多 40 字。
+- 按了按鈕不算點了通知，只觸發 `ButtonClicked`，不觸發 `Clicked`。觸發之前那則通知已經收掉了。
+- 同一個 `Id` 再呼叫一次 `Show`，按鈕也會換掉。新的那則沒有按鈕的話，按鈕就拿掉。
+- 只有 Windows 會顯示按鈕。其他系統照樣跳通知，但是沒有按鈕，所以按鈕能做的事，程式裡也要做得到。
+
 **程式重新啟動之後，上次留下的通知（Windows）：**
 
 | 使用者什麼時候點 | 結果 |
