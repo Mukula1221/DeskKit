@@ -14,6 +14,10 @@ public sealed class SandboxFixture : IDisposable
 
     private static readonly string[] ChildFiles = ["SandboxChild.exe", "SandboxChild.dll", "SandboxChild.runtimeconfig.json", "SandboxChild.deps.json"];
 
+    // 刪暫存資料夾最多等 5 秒。電腦很忙時防毒軟體掃得比較久
+    private const int DeleteAttempts = 20;
+    private static readonly TimeSpan DeletePause = TimeSpan.FromMilliseconds(250);
+
     private readonly List<string> _folders = [];
 
     private SandboxFixture()
@@ -62,6 +66,23 @@ public sealed class SandboxFixture : IDisposable
     {
         AppContainerSandbox.Delete(Sandbox.Name);
         foreach (var folder in _folders)
-            Directory.Delete(folder, recursive: true);
+            DeleteFolder(folder);
+    }
+
+    // SandboxChild 剛結束時，防毒軟體可能還開著它的 exe，等一下再刪
+    private static void DeleteFolder(string folder)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < DeleteAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(DeletePause);
+            }
+        }
     }
 }
