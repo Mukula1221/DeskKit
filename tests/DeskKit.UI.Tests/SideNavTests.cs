@@ -286,15 +286,51 @@ public sealed class SideNavTests
 
         var parentText = Left(NavWindow.TextOf(window.Row("全部筆記")));
         Assert.Equal(parentText, Left(NavWindow.TextOf(window.Row("生活"))), 0.5);
-        Assert.Equal(parentText, Left(Icon(window.Row("工作"))), 0.5);
+        Assert.Equal(parentText, SlotLeft(Icon(window.Row("工作"))), 0.5);
 
         // 沒有子項目的列，圖示也和有箭頭的那一列對齊
-        Assert.Equal(Left(Icon(window.Row("全部筆記"))), Left(Icon(window.Row("封存"))), 0.5);
+        Assert.Equal(SlotLeft(Icon(window.Row("全部筆記"))), SlotLeft(Icon(window.Row("封存"))), 0.5);
 
         static double Left(Visual visual) => Shown.WholeArea(visual).Left;
+
+        // 圖示畫的時候，24x24 格子四邊的留白會伸出這一格，所以量排版的位置
+        double SlotLeft(Path icon) => ((Visual)icon.GetVisualParent()!).TranslatePoint(icon.Bounds.Position, window)!.Value.X;
         static Path Icon(RadioButton row) => Assert.Single(row.GetVisualDescendants().OfType<Path>(), p => p.IsEffectivelyVisible && p.Classes.Contains("icon"));
     });
 
+    // 整個 24x24 的格子一起縮成 20x20、對準 16x16 那一格的中間，不是把每個圖示各自撐滿：窄的插頭還在中間，比圓圈小
+    [Fact]
+    public Task Icon_KeepsItsPlaceInThe24Grid() => OnNav((window, notes) =>
+    {
+        notes.All.Icon = Geometry.Parse("M9 3v4 M15 3v4 M7 7h10v4a5 5 0 0 1-10 0z M12 16v5");
+        notes.Archive.Icon = Geometry.Parse("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z");
+        window.UpdateLayout();
+
+        var plug = Drawn(window.Row("全部筆記"));
+        var circle = Drawn(window.Row("封存"));
+        Assert.Equal(circle.Center.X, plug.Center.X, 0.5);
+        Assert.Equal(10 * 20 / 24.0, plug.Width, 0.5);
+        Assert.Equal(17 * 20 / 24.0, circle.Width, 0.5);
+
+        // 格子的中心就是 16x16 那一格的中心
+        var box = Box(window.Row("封存"));
+        Assert.Equal(box.Center.X, circle.Center.X, 0.5);
+        Assert.Equal(box.Center.Y, circle.Center.Y, 0.5);
+
+        Path IconOf(RadioButton row) => Assert.Single(row.GetVisualDescendants().OfType<Path>(), p => p.IsEffectivelyVisible && p.Classes.Contains("icon"));
+
+        Rect Drawn(RadioButton row)
+        {
+            var icon = IconOf(row);
+            return icon.RenderedGeometry!.Bounds.TransformToAABB(icon.TransformToVisual(window)!.Value);
+        }
+
+        Rect Box(RadioButton row)
+        {
+            var icon = IconOf(row);
+            return new Rect(((Visual)icon.GetVisualParent()!).TranslatePoint(icon.Bounds.Position, window)!.Value, icon.Bounds.Size);
+        }
+    });
     [Fact]
     public Task AutomationName_HasTextAndCount() => OnNav((window, notes) =>
     {

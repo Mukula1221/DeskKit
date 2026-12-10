@@ -44,7 +44,7 @@ public sealed class SideNavItem : ObservableObject
     }
 
     /// <summary>
-    /// 線條圖示，照 24x24 的座標畫，用這一列的文字顏色。顯示時等比例縮放到 16x16 裡，線的粗細不變。
+    /// 線條圖示，照 24x24 的座標畫，用這一列的文字顏色。整個格子縮成 20x20 對準 16x16 的位置，四邊各留 2 的圖示剛好畫滿 16x16。線的粗細不跟著縮。
     /// null 就不顯示圖示。
     /// </summary>
     public Geometry? Icon
