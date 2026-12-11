@@ -10,7 +10,7 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Win32.SystemEvents" Version="11.0.0" />
     <!-- 用 DeskKit.Updates 的程式，打包用的 vpk 要和這裡同一版，Velopack 打出來的套件和執行時的程式才對得上 -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
