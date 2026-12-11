@@ -37,7 +37,7 @@ public class BuildSettingsTests
     [InlineData("Directory.Build.props", "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", "<TreatWarningsAsErrors>false</TreatWarningsAsErrors>")]
     [InlineData("Directory.Build.props", "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", "")]
     [InlineData("Directory.Build.props", "<Nullable>enable</Nullable>", "<Nullable>enable</Nullable><NoWarn>$(NoWarn);NU1903</NoWarn>")]
-    [InlineData("src/Directory.Build.props", "<Version>0.2.0</Version>", "<Version>0.2.0</Version><NuGetAudit>false</NuGetAudit>")]
+    [InlineData("src/Directory.Build.props", "<Version>0.2.1</Version>", "<Version>0.2.1</Version><NuGetAudit>false</NuGetAudit>")]
     [InlineData("src/DeskKit.Core/DeskKit.Core.csproj", "<PropertyGroup>", "<PropertyGroup><TreatWarningsAsErrors>false</TreatWarningsAsErrors>")]
     [InlineData("src/DeskKit.UI/DeskKit.UI.csproj", "<PropertyGroup>", "<PropertyGroup><WarningsNotAsErrors>NU1901;NU1902</WarningsNotAsErrors>")]
     [InlineData("Directory.Packages.props", "<ItemGroup>", "<ItemGroup><NuGetAuditSuppress Include=\"https://github.com/advisories/GHSA-x\" />")]
