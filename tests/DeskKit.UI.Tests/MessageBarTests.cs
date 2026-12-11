@@ -238,7 +238,7 @@ public sealed class MessageBarTests
     {
         for (var i = 0; i < 4; i++)
         {
-            Thread.Sleep(100);
+            HeadlessApp.RunDispatcherFor(TimeSpan.FromMilliseconds(100));
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
         }

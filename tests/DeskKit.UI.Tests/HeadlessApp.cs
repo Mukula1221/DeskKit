@@ -60,12 +60,22 @@ internal sealed class HeadlessApp : Application
         var watch = Stopwatch.StartNew();
         while (!isDone() && watch.Elapsed < TimeSpan.FromSeconds(5))
         {
-            Thread.Sleep(20);
+            RunDispatcherFor(TimeSpan.FromMilliseconds(20));
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
         }
 
         Assert.True(isDone(), "動畫 5 秒還沒跑完。");
+    }
+
+    /// <summary>讓畫面執行緒自己跑一段真的時間，期間到期的 <see cref="DispatcherTimer"/> 會觸發。只能在 <see cref="Run"/> 裡面用。</summary>
+    // Avalonia 有時候用 16 ms 的 DispatcherTimer 排動畫的下一格，RunJobs 在沒有工作可做時不會觸發到期的 timer。
+    // 用 Thread.Sleep 等的話，動畫可能停在半路。讓 dispatcher 自己跑這段時間，timer 才會觸發
+    public static void RunDispatcherFor(TimeSpan time)
+    {
+        var frame = new DispatcherFrame();
+        using var stop = DispatcherTimer.RunOnce(() => frame.Continue = false, time);
+        Dispatcher.UIThread.PushFrame(frame);
     }
 
     /// <summary>打開放了所有樣式的視窗來測試，失敗時也會關掉。</summary>
