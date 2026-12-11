@@ -11,7 +11,7 @@ namespace Architecture.Tests;
 /// </remarks>
 internal static class PackageCheck
 {
-    private const string RepositoryUrl = "https://github.com/Mukula1221/deskkit";
+    private const string RepositoryUrl = "https://github.com/Mukula1221/DeskKit";
 
     private static readonly Encoding[] Encodings = [Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode];
 

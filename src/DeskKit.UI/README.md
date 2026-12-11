@@ -4,7 +4,7 @@ Avalonia 桌面程式的畫面：三種風格和配色、依欄位清單產生�
 
 ## 安裝
 
-先看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。裝好之後再加上 `Avalonia.Desktop`，它負責在桌面上打開視窗，版本要和 Avalonia 一樣：
+先看 [DeskKit 的安裝說明](https://github.com/Mukula1221/DeskKit#安裝)，那裡會說現在要從哪裡裝。裝好之後再加上 `Avalonia.Desktop`，它負責在桌面上打開視窗，版本要和 Avalonia 一樣：
 
 ```bash
 dotnet add package Avalonia.Desktop --version 12.2.1
@@ -14,7 +14,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 
 ## 完整的程式
 
-[`samples/DeskKitSample`](https://github.com/Mukula1221/deskkit/tree/HEAD/samples/DeskKitSample) 是可以直接執行的程式，有表單、存檔、換外觀、通知，以及正確的關閉順序。下面是各個功能分開的說明。
+[`samples/DeskKitSample`](https://github.com/Mukula1221/DeskKit/tree/HEAD/samples/DeskKitSample) 是可以直接執行的程式，有表單、存檔、換外觀、通知，以及正確的關閉順序。下面是各個功能分開的說明。
 
 ## 外觀
 
@@ -77,7 +77,7 @@ dotnet add package Avalonia.Desktop --version 12.2.1
 
 ## 設定表單
 
-欄位清單寫在 [DeskKit.Forms](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Forms/README.md)。`FormModel` 記住使用者填了什麼，`FormView` 畫出來。
+欄位清單寫在 [DeskKit.Forms](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Forms/README.md)。`FormModel` 記住使用者填了什麼，`FormView` 畫出來。
 
 `SettingsWindow.axaml`：
 
@@ -268,8 +268,8 @@ internal sealed partial class SettingsWindow : Window
 
 建立這個視窗要給三樣東西：
 
-- `JsonStore<Settings>` 存設定，看 [DeskKit.Core](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Core/README.md)。
-- `ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`。
+- `JsonStore<Settings>` 存設定，看 [DeskKit.Core](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Core/README.md)。
+- `ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`。
 - 向伺服器要聊天室清單的方法，這要自己寫。收到的密碼一定是那一台伺服器的。
 
 `FormModel` 的兩個函式：
@@ -651,4 +651,4 @@ desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
 
 **編譯**
 
-- Avalonia 的套件在編譯時會送匿名統計給 Avalonia。不想送的話，把這個 repo 最上層的 [`Directory.Build.targets`](https://github.com/Mukula1221/deskkit/blob/HEAD/Directory.Build.targets) 複製到自己的專案。
+- Avalonia 的套件在編譯時會送匿名統計給 Avalonia。不想送的話，把這個 repo 最上層的 [`Directory.Build.targets`](https://github.com/Mukula1221/DeskKit/blob/HEAD/Directory.Build.targets) 複製到自己的專案。

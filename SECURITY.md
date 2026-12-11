@@ -8,7 +8,7 @@ DeskKit 會保管密碼、解密檔案、載入別人寫的 DLL，所以漏洞�
 
 用 GitHub 的私下回報：
 
-1. 打開 repo 的 [Security](https://github.com/Mukula1221/deskkit/security) 分頁。
+1. 打開 repo 的 [Security](https://github.com/Mukula1221/DeskKit/security) 分頁。
 2. 按「Report a vulnerability」。
 3. 寫下這些內容：
    - 用哪個套件、哪個版本、什麼作業系統。

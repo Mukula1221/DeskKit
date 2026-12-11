@@ -4,8 +4,8 @@
     <Version>0.2.1</Version>
     <Authors>Mukula1221</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/Mukula1221/deskkit</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/Mukula1221/deskkit</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Mukula1221/DeskKit</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Mukula1221/DeskKit</PackageProjectUrl>
     <PackageTags>desktop;tray;settings</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

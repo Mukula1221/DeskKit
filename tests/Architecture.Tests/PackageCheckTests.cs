@@ -227,9 +227,9 @@ public class PackageCheckTests
 
         public string Description { get; set; } = "做一件事";
 
-        public string Repository { get; set; } = "<repository type=\"git\" url=\"https://github.com/Mukula1221/deskkit\" commit=\"0\" />";
+        public string Repository { get; set; } = "<repository type=\"git\" url=\"https://github.com/Mukula1221/DeskKit\" commit=\"0\" />";
 
-        public string ProjectUrl { get; set; } = "<projectUrl>https://github.com/Mukula1221/deskkit</projectUrl>";
+        public string ProjectUrl { get; set; } = "<projectUrl>https://github.com/Mukula1221/DeskKit</projectUrl>";
 
         public string Tags { get; set; } = "<tags>desktop</tags>";
 

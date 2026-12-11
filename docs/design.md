@@ -3,7 +3,7 @@
 - 日期：2026-12-03
 - 狀態：使用者已同意
 
-DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [Desk Notifier](https://github.com/Mukula1221/desk-notifier)，但 DeskKit 不知道 Desk Notifier 的存在，任何桌面程式都能單獨使用。
+DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [Desk Notifier](https://github.com/Mukula1221/DeskNotifier)，但 DeskKit 不知道 Desk Notifier 的存在，任何桌面程式都能單獨使用。
 
 ## 為什麼要有 DeskKit
 

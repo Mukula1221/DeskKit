@@ -58,7 +58,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 1. 下載原始碼，打包五個套件：
 
    ```bash
-   git clone https://github.com/Mukula1221/deskkit
+   git clone https://github.com/Mukula1221/DeskKit.git deskkit
    cd deskkit
    dotnet pack src/DeskKit.Forms -c Release -o artifacts/packages
    dotnet pack src/DeskKit.Core -c Release -o artifacts/packages

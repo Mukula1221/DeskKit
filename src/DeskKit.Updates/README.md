@@ -6,7 +6,7 @@
 
 ## 安裝
 
-看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。會一起裝進 `DeskKit.Core` 和 `Velopack`。
+看 [DeskKit 的安裝說明](https://github.com/Mukula1221/DeskKit#安裝)，那裡會說現在要從哪裡裝。會一起裝進 `DeskKit.Core` 和 `Velopack`。
 
 `Velopack` 套件的版本要和打包用的 `vpk` 工具一樣，現在是 1.2.161。
 

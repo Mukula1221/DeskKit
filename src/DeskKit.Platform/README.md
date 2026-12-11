@@ -6,7 +6,7 @@
 
 ## 安裝
 
-看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。會一起裝進 `DeskKit.Core` 和 `Microsoft.Win32.SystemEvents`。
+看 [DeskKit 的安裝說明](https://github.com/Mukula1221/DeskKit#安裝)，那裡會說現在要從哪裡裝。會一起裝進 `DeskKit.Core` 和 `Microsoft.Win32.SystemEvents`。
 
 ## 範例
 
@@ -60,7 +60,7 @@ Console.ReadLine();
 程式要這樣做：
 
 - `Read` 回傳 null 的時候，請使用者重新輸入密碼，不要當成錯誤讓程式結束。
-- 用 `SecretKey.GetOrCreate` 保管加密金鑰的話，金鑰不見時會產生新的一把，以前加密的檔案就打不開了。做法看 [DeskKit.Core 的加密檔案範例](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.Core/README.md#加密的檔案)。
+- 用 `SecretKey.GetOrCreate` 保管加密金鑰的話，金鑰不見時會產生新的一把，以前加密的檔案就打不開了。做法看 [DeskKit.Core 的加密檔案範例](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Core/README.md#加密的檔案)。
 - 不能請使用者再輸入一次的東西，存進去之後要讀回來比對。`SecretKey.GetOrCreate` 已經會這樣做。
 - 用 `SingleInstance` 讓自己的程式只有一個在執行，比較不會同時寫入。只能降低機會，因為別的程式也會用認證管理員。
 
@@ -85,9 +85,9 @@ Console.ReadLine();
 **`SingleInstance`（同時只執行一個）**
 
 - 「同時」是指同一次登入 Windows。遠端桌面和坐在電腦前面是兩次登入，可以各執行一個。
-- 收到通知的 callback 在背景執行緒，可能早於視窗建立。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)的 `ShowWindow` 有處理。
+- 收到通知的 callback 在背景執行緒，可能早於視窗建立。[範例程式](https://github.com/Mukula1221/DeskKit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)的 `ShowWindow` 有處理。
 - **有畫面的程式，要在建立 `AppBuilder` 之前呼叫 `TryStart`。** 第二個程式才能在碰到畫面和系統通知之前就結束。
-- 在同一次登入裡，有人用另一個帳號執行了同一支程式，`TryStart` 會丟 `UnauthorizedAccessException`。要接住並告訴使用者，不然程式會沒有任何說明就結束。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/Program.cs)有示範。
+- 在同一次登入裡，有人用另一個帳號執行了同一支程式，`TryStart` 會丟 `UnauthorizedAccessException`。要接住並告訴使用者，不然程式會沒有任何說明就結束。[範例程式](https://github.com/Mukula1221/DeskKit/blob/HEAD/samples/DeskKitSample/Program.cs)有示範。
 - **不是安全機制。** 同一個帳號的惡意程式可以先占住名稱，你的程式就會安靜地結束。也可以一直通知你的程式。
 
 **`WakeMonitor`（電腦醒來或網路恢復）**

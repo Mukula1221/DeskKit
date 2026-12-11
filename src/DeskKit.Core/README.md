@@ -4,7 +4,7 @@
 
 ## 安裝
 
-看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。
+看 [DeskKit 的安裝說明](https://github.com/Mukula1221/DeskKit#安裝)，那裡會說現在要從哪裡裝。
 
 ## 要用哪個類別
 
@@ -65,7 +65,7 @@ sealed record Settings(string Name, int Starts);
 | `Update` 的新值不能存成 JSON，例如不能是 null 的欄位是 null | `JsonException` 或 `NotSupportedException` | 檔案和 `Current` 都沒有變 |
 | `Changed` 的 handler 丟例外 | 那個例外。有兩個以上就是 `AggregateException` | **設定已經存好了**，其他 handler 也都呼叫過 |
 
-前兩列最常見的原因是別的程式正開著設定檔。建立的時候丟例外的話，告訴使用者原因，不要改用預設值繼續執行，不然下次存檔會蓋掉他原本的設定。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)有示範。
+前兩列最常見的原因是別的程式正開著設定檔。建立的時候丟例外的話，告訴使用者原因，不要改用預設值繼續執行，不然下次存檔會蓋掉他原本的設定。[範例程式](https://github.com/Mukula1221/DeskKit/blob/HEAD/samples/DeskKitSample/App.axaml.cs)有示範。
 
 其他例外代表程式要改，例如設定的型別沒辦法從 JSON 讀回來。
 

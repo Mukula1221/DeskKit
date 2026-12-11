@@ -2,11 +2,11 @@
 
 用一份欄位清單描述「需要填哪些設定」，並檢查填得對不對。沒有依賴其他套件，也沒有畫面。
 
-要有畫面的話，把同一份清單交給 [DeskKit.UI](https://github.com/Mukula1221/deskkit/blob/HEAD/src/DeskKit.UI/README.md) 的 `FormView`，就會產生表單。
+要有畫面的話，把同一份清單交給 [DeskKit.UI](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.UI/README.md) 的 `FormView`，就會產生表單。
 
 ## 安裝
 
-看 [DeskKit 的安裝說明](https://github.com/Mukula1221/deskkit#安裝)，那裡會說現在要從哪裡裝。
+看 [DeskKit 的安裝說明](https://github.com/Mukula1221/DeskKit#安裝)，那裡會說現在要從哪裡裝。
 
 ## 範例
 
@@ -59,7 +59,7 @@ Console.WriteLine(settings.Toggle("sound")); // True
 ## 要注意的事
 
 - **隱藏的欄位不檢查。** `VisibleWhen` 的條件不成立時，欄位看不到，必填也不會報問題。
-- **沒有「數字」這一種。** 要限制範圍就自己檢查，再把 `FieldProblem` 加進 `FormRules.Check` 的結果。[範例程式](https://github.com/Mukula1221/deskkit/blob/HEAD/samples/DeskKitSample/SampleSettings.cs)的門檻就是這樣做。
+- **沒有「數字」這一種。** 要限制範圍就自己檢查，再把 `FieldProblem` 加進 `FormRules.Check` 的結果。[範例程式](https://github.com/Mukula1221/DeskKit/blob/HEAD/samples/DeskKitSample/SampleSettings.cs)的門檻就是這樣做。
 - **有些選項不檢查。** 單選的 `LoadsChoices` 是 true 時，以及所有的多選，`FormRules` 不檢查選的值在不在選項裡。
 - **先檢查再讀。** `FieldValues.Url` 和 `List` 遇到不對的內容會丟例外。
 - `FieldValues` 的 `ToString()` 只有欄位數量，不含值，所以不小心寫進 log 也不會洩漏設定。
