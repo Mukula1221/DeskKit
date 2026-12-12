@@ -7,6 +7,7 @@
 ### 修正
 
 - macOS 上有插件資料夾的名稱含「:」或「\」時，`PluginLoader.LoadAll` 會丟 `ArgumentException`，其他插件也跟著載入不了。現在只有那個插件不會載入，原因在 `Error`。
+- `ToastRegistration.Remove` 在 Windows 以外的系統丟 `PlatformNotSupportedException`，原本是 `NullReferenceException`。
 
 ## 0.2.1 - 2026-12-11
 

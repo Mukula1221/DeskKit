@@ -31,6 +31,7 @@ public static class ToastRegistration
     /// <returns>刪掉了。沒有這個名稱的登記，或 <paramref name="onlyIf"/> 回傳 false 時是 false。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="appUserModelId"/> 是 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="appUserModelId"/> 是空字串或有反斜線。</exception>
+    /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows。</exception>
     /// <exception cref="SecurityException">沒有權限讀取或修改 registry。</exception>
     /// <exception cref="UnauthorizedAccessException">沒有權限修改 registry。</exception>
     /// <exception cref="IOException">讀取或修改 registry 失敗。</exception>
@@ -46,6 +47,7 @@ public static class ToastRegistration
     /// <returns>刪掉了。</returns>
     /// <exception cref="ArgumentNullException">任何字串參數是 null。</exception>
     /// <exception cref="ArgumentException">字串參數是空字串，或 <paramref name="appUserModelId"/> 有反斜線。</exception>
+    /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows。</exception>
     /// <exception cref="SecurityException">沒有權限讀取或修改 registry。</exception>
     /// <exception cref="UnauthorizedAccessException">沒有權限修改 registry。</exception>
     /// <exception cref="IOException">讀取或修改 registry 失敗。</exception>
@@ -57,6 +59,8 @@ public static class ToastRegistration
         // 名稱是 registry 路徑的一段，有反斜線的話會刪到別的機碼
         if (appUserModelId.Contains('\\'))
             throw new ArgumentException("AppUserModelId 不能有反斜線。", nameof(appUserModelId));
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("ToastRegistration 只能在 Windows 使用。");
 
         var nameKey = $@"{classesKey}\AppUserModelId\{appUserModelId}";
         string? activator;

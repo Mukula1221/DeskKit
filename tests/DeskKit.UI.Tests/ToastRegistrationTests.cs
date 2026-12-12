@@ -40,6 +40,7 @@ public sealed class ToastRegistrationTests : IDisposable
     [Fact]
     public void Remove_WithoutRegistration_ReturnsFalse()
     {
+        SkipUnlessWindows();
         Assert.False(ToastRegistration.Remove(Name, null, _testKey));
         Assert.False(Exists(_testKey));
     }
@@ -82,6 +83,7 @@ public sealed class ToastRegistrationTests : IDisposable
     [InlineData("不是 GUID")]
     public void Remove_WithoutAServer_GivesNull(string? activator)
     {
+        SkipUnlessWindows();
         using (var key = Registry.CurrentUser.CreateSubKey(NameKey))
         {
             if (activator is not null) key.SetValue("CustomActivator", activator);
@@ -109,8 +111,20 @@ public sealed class ToastRegistrationTests : IDisposable
         Assert.ThrowsAny<ArgumentException>(() => ToastRegistration.Remove(name, null, _testKey));
     }
 
+    [Fact]
+    public void OtherSystems_AreNotSupported()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "這裡檢查的是 Windows 以外的系統");
+
+        Assert.Throws<PlatformNotSupportedException>(() => ToastRegistration.Remove(Name, null, _testKey));
+    }
+
+    private static void SkipUnlessWindows() =>
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "系統通知的登記寫在 registry，只有 Windows 有");
+
     private void Register(string name, string clsid, string server)
     {
+        SkipUnlessWindows();
         using (var key = Registry.CurrentUser.CreateSubKey($@"{_testKey}\AppUserModelId\{name}"))
         {
             key.SetValue("DisplayName", "Test App");
