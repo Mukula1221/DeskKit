@@ -680,6 +680,19 @@ public sealed class PluginLoaderTests
     }
 
     [Fact]
+    public void FolderNameWithABackslash_IsReported()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows 的資料夾名稱不能有「\\」");
+        _box.Install("Greeter", @"a\b");
+        _box.Install("Greeter", "healthy");
+
+        var results = LoadAll();
+
+        AssertReported(results[0], @"a\b", @"不能有「\」");
+        Assert.Equal("Greeter + Helper 1", Greet(results[1]));
+    }
+
+    [Fact]
     public void ParentFolderWithThePathSeparator_IsReported()
     {
         var plugins = Path.Combine(_box.Path, $"x{Path.PathSeparator}y");

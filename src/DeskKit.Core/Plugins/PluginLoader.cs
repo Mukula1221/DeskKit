@@ -97,6 +97,7 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
     /// 放插件的資料夾。可以是連結。直接放在裡面的檔案會忽略。
     /// 插件的完整路徑不能有 <see cref="Path.PathSeparator"/>（Windows 是「;」，macOS 是「:」），不然那個插件不會載入，原因在 <see cref="LoadedPlugin{T}.Error"/>。
     /// macOS 上如果路徑經過連結，連結指到的真正位置也不能有。
+    /// 資料夾名稱就是主檔名稱，所以也不能有「\」，macOS 可以建立這種資料夾。
     /// </param>
     /// <returns>每個子資料夾一筆，依資料夾名稱排序（ordinal，大寫在小寫前面）。資料夾不存在時是空的。</returns>
     /// <exception cref="ArgumentException"><paramref name="pluginsFolder"/> 是空字串。</exception>
@@ -118,7 +119,7 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
         }
 
         return folders.OrderBy(Path.GetFileName, StringComparer.Ordinal)
-            .Select(folder => Load(folder, Path.GetFileName(folder))).ToList();
+            .Select(folder => LoadFolder(folder, Path.GetFileName(folder))).ToList();
     }
 
     private static Dictionary<string, Assembly> ByName(Assembly[] sharedAssemblies)
@@ -143,17 +144,24 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentException.ThrowIfNullOrEmpty(mainName);
-        // 兩種分隔字元和「:」都擋，不看目前的系統，這樣同一份插件在哪個系統上的結果都一樣。
-        // 「C:evil」會讓 Path.Combine 丟掉資料夾，「a:b」在 NTFS 是 alternate data stream
-        if (mainName.AsSpan().ContainsAny('/', '\\', ':') || mainName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-            || mainName != Path.GetFileName(mainName) || mainName is "." or "..")
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        if (!IsFileIn(folder, mainName))
             throw new ArgumentException("主檔名稱只能是檔名，不能有路徑。", nameof(mainName));
 
-        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        return LoadFolder(folder, mainName);
+    }
+
+    // 兩種分隔字元和「:」都擋，不看目前的系統，這樣同一份插件在哪個系統上的結果都一樣。
+    // 「C:evil」會讓 Path.Combine 丟掉資料夾，「a:b」在 NTFS 是 alternate data stream
+    private static bool IsFileIn(string folder, string mainName) =>
+        !mainName.AsSpan().ContainsAny('/', '\\', ':') && mainName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+        && mainName == Path.GetFileName(mainName) && mainName is not ("." or "..")
+        && Path.GetDirectoryName(Path.GetFullPath(Path.Combine(folder, mainName + ".dll"))) == folder;
+
+    private LoadedPlugin<T> LoadFolder(string folder, string mainName)
+    {
         var name = Path.GetFileName(folder);
         var main = Path.Combine(folder, mainName + ".dll");
-        if (Path.GetDirectoryName(Path.GetFullPath(main)) != folder)
-            throw new ArgumentException("主檔名稱只能是檔名，不能有路徑。", nameof(mainName));
 
         // 每一步開始前，先寫好這一步失敗時要說的話，訊息才會指到真正有問題的地方
         var problem = "讀不了插件資料夾，沒辦法確認裡面有沒有連結。";
@@ -164,6 +172,8 @@ public sealed class PluginLoader<T>(params Assembly[] sharedAssemblies) where T 
             var location = PluginLoadContext.PathForResolver(folder);
             if (location.Contains(Path.PathSeparator))
                 return Failed($"完整路徑不能有「{Path.PathSeparator}」，不然 .NET 找不到插件帶的函式庫。請改名或換位置：{location}");
+            // LoadAll 用資料夾名稱當主檔名稱，在這裡丟例外的話，其他插件也載入不了
+            if (!IsFileIn(folder, mainName)) return Failed("資料夾名稱也是主檔名稱，不能有「\\」這種路徑用的字。請改名。");
             if (!File.Exists(main)) return Failed($"裡面沒有主檔「{mainName}.dll」。");
 
             problem = $"看不出插件帶了哪些函式庫，「{mainName}.deps.json」可能壞了。";
