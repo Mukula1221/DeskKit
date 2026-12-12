@@ -168,6 +168,7 @@ public sealed class DataBackupTests : IDisposable
     [Fact]
     public void Create_Throws_WhenTheOldBackupForTheSameVersionCannotBeReplaced()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 會因為檔案被別人開著而刪不掉");
         Write("settings.json");
         var folder = DataBackup.Create(Data, Target, Files, Folders, _log);
         var locked = Path.Combine(folder, "settings.json");

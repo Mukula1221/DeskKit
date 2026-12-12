@@ -112,7 +112,8 @@ public class MessageChannelTests
     [Fact]
     public async Task OverPipe_BothDirections()
     {
-        var name = $"DeskKitTest.{Guid.NewGuid():N}";
+        // macOS 的 named pipe 是暫存資料夾裡的 socket 檔，完整路徑最多 103 字，所以名稱要短
+        var name = $"DK.{Guid.NewGuid():N}";
         await using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         var waiting = server.WaitForConnectionAsync(Ct);

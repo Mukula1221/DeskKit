@@ -95,6 +95,7 @@ public sealed class EncryptedFolderTests : IDisposable
     [Fact]
     public void DeleteAllExcept_CountsWhatCouldNotBeDeleted()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 會因為檔案被別人開著而刪不掉");
         var folder = Folder();
         folder.Write("A", [1]);
         using var open = new FileStream(Path.Combine(folder.Path, EncryptedFolder.FileNameOf("A")), FileMode.Open, FileAccess.Read, FileShare.None);

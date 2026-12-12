@@ -214,7 +214,8 @@ public sealed class GalleryTests
     {
         foreach (var look in Looks.All.Where(l => l.Accent == AccentColor.Teal))
         {
-            using var gallery = new GalleryWindow();
+            // 字放大之後整頁比較高，macOS 的中文字型行高又比較大。視窗不夠高的話，最下面的訊息列會被視窗切掉
+            using var gallery = new GalleryWindow { Height = 1200 };
             gallery.Look.Apply(look);
             gallery.Show();
             gallery.SetRenderScaling(screenScaling);
