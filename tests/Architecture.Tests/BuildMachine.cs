@@ -8,10 +8,15 @@ namespace Architecture.Tests;
 /// <param name="Account">帳號名稱。</param>
 /// <param name="Homes">家目錄，包含 Windows 短檔名的寫法。</param>
 /// <param name="Repos">repo 的資料夾，包含 Windows 短檔名的寫法。</param>
-internal sealed record BuildMachine(string Account, IReadOnlyList<string> Homes, IReadOnlyList<string> Repos)
+/// <param name="HasSharedAccount">帳號是大家共用的，看不出是誰，不用找。</param>
+internal sealed record BuildMachine(string Account, IReadOnlyList<string> Homes, IReadOnlyList<string> Repos, bool HasSharedAccount = false)
 {
     public static BuildMachine ThisOne(string repo) =>
-        new(Environment.UserName, WithShortForms(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), WithShortForms(repo));
+        new(Environment.UserName, WithShortForms(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), WithShortForms(repo),
+            IsSharedAccount(Environment.UserName, Environment.GetEnvironmentVariable("GITHUB_ACTIONS")));
+
+    // GitHub Actions 的 macOS 帳號都叫 runner，DeskKit 的類別名稱裡就有這個字，找的話一定會誤報
+    internal static bool IsSharedAccount(string account, string? gitHubActions) => account == "runner" && gitHubActions == "true";
 
     // Windows 的短檔名像 C:\PROGRA~1。%TEMP% 這種路徑是前半段短、後半段一般，所以從每一層切開各換一次
     private static List<string> WithShortForms(string path)

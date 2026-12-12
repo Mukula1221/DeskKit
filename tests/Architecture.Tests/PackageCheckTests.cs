@@ -86,6 +86,28 @@ public class PackageCheckTests
     }
 
     [Fact]
+    public void SharedAccount_IsNotLookedFor_ButItsFoldersAre()
+    {
+        var runner = new BuildMachine("runner", ["/Users/runner"], ["/Users/runner/work/DeskKit/DeskKit"]);
+        var shared = runner with { HasSharedAccount = true };
+
+        Assert.Contains("帳號", Assert.Single(PackageCheck.FindProblems(With("T:DeskKit.Core.Work.JobRunner"), runner)));
+        Assert.Empty(PackageCheck.FindProblems(With("T:DeskKit.Core.Work.JobRunner"), shared));
+        Assert.Contains(PackageCheck.FindProblems(With("/Users/runner/x.cs"), shared), p => p.Contains("這台電腦的家目錄"));
+
+        static Dictionary<string, byte[]> With(string text) =>
+            Packages("DeskKit.Core", p => p.Files["lib/net10.0/DeskKit.Core.xml"] = Encoding.UTF8.GetBytes(text));
+    }
+
+    [Theory]
+    [InlineData("runner", "true", true)]
+    [InlineData("runner", null, false)]
+    [InlineData("runneradmin", "true", false)]
+    [InlineData("someone", "true", false)]
+    public void OnlyTheAccountOfGitHubActions_IsShared(string account, string? gitHubActions, bool expected) =>
+        Assert.Equal(expected, BuildMachine.IsSharedAccount(account, gitHubActions));
+
+    [Fact]
     public void ThisMachine_IncludesTheShortForm_OfPathsOnWindows()
     {
         var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);

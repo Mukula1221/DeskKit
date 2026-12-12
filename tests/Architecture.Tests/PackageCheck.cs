@@ -22,12 +22,12 @@ internal static class PackageCheck
     /// <param name="machine">編譯套件的電腦。帳號出現在任何地方都算，所以帳號剛好是常見的字時會誤報。</param>
     public static IReadOnlyList<string> FindProblems(IReadOnlyDictionary<string, byte[]> packages, BuildMachine machine)
     {
-        var rules = new[]
+        var rules = new List<(string What, List<string> Spellings)>
         {
-            Rule("目前的帳號名稱", [machine.Account]),
             Rule("這台電腦的家目錄", machine.Homes),
             Rule("repo 的路徑", machine.Repos),
         };
+        if (!machine.HasSharedAccount) rules.Add(Rule("目前的帳號名稱", [machine.Account]));
 
         // 不用知道是誰：套件可能是在別台電腦打包的
         var anyHome = (What: "某個人的家目錄，也就是 Users 或 home 底下的路徑", Spellings: new[] { "/Users/", "/home/" }.SelectMany(SpellingsOf).ToList());
