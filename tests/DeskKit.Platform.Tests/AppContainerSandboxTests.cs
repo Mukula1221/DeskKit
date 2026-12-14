@@ -10,6 +10,7 @@ namespace DeskKit.Platform.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class AppContainerSandboxTests : IDisposable
 {
+    private const int Mismatch = 1;
     private const int AccessDenied = 5;
     private const int NotEnoughQuota = 1816;
     private const int OutOfMemory = 7003;
@@ -143,6 +144,30 @@ public sealed class AppContainerSandboxTests : IDisposable
         Assert.Equal(0, await _box.RunAsync(new SandboxLimits(512UL * 1024 * 1024), environment, "env", "DESKKIT_SANDBOX_TEST", "hello"));
     }
 
+    // 使用者的環境變數常常放 API key 或 token，沙箱裡的程式不能拿到
+    [Fact]
+    public async Task Environment_OfThisProgram_DoesNotReachChild()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        using var variable = new TemporaryVariable($"DESKKIT_TEST_{Guid.NewGuid():N}", "不該被讀到");
+
+        Assert.Equal(Mismatch, await _box.RunAsync("env", variable.Name, variable.Value));
+    }
+
+    // 公司的網路可能要設 proxy 才連得出去
+    [Theory]
+    [InlineData("HTTP_PROXY")]
+    [InlineData("HTTPS_PROXY")]
+    [InlineData("ALL_PROXY")]
+    [InlineData("NO_PROXY")]
+    public async Task Environment_ProxySettingsOfThisProgram_ReachChild(string name)
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        using var variable = new TemporaryVariable(name, "proxy.example.test");
+
+        Assert.Equal(0, await _box.RunAsync("env", variable.Name, variable.Value));
+    }
+
     // Windows 自己把 AppContainer 程式的 TEMP、TMP 換成它資料夾底下的 Temp，傳進去的值不算數
     [Fact]
     public async Task Temp_IsInsideOwnFolder_EvenWhenOverridden()
@@ -240,5 +265,23 @@ public sealed class AppContainerSandboxTests : IDisposable
         var error = Record.Exception(() => _box.Sandbox.CreatePipe(name));
 
         Assert.True(error is UnauthorizedAccessException or IOException, $"丟的是 {error?.GetType().Name ?? "沒有例外"}");
+    }
+
+    private sealed class TemporaryVariable : IDisposable
+    {
+        private readonly string? _before;
+
+        public TemporaryVariable(string name, string value)
+        {
+            (Name, Value) = (name, value);
+            _before = Environment.GetEnvironmentVariable(name);
+            Environment.SetEnvironmentVariable(name, value);
+        }
+
+        public string Name { get; }
+
+        public string Value { get; }
+
+        public void Dispose() => Environment.SetEnvironmentVariable(Name, _before);
     }
 }

@@ -6,6 +6,7 @@
 
 ### 修正
 
+- `AppContainerSandbox.Start` 開的程式不再拿到目前這支程式的全部環境變數。原本整份帶過去，使用者放在環境變數的密碼或 token，沙箱裡的程式也讀得到。現在只帶 Windows 和 .NET 執行需要的，以及 proxy 設定。沙箱裡的程式需要別的環境變數時，寫在 `environment`。
 - macOS 上有插件資料夾的名稱含「:」或「\」時，`PluginLoader.LoadAll` 會丟 `ArgumentException`，其他插件也跟著載入不了。現在只有那個插件不會載入，原因在 `Error`。
 - `ToastRegistration.Remove` 在 Windows 以外的系統丟 `PlatformNotSupportedException`，原本是 `NullReferenceException`。
 

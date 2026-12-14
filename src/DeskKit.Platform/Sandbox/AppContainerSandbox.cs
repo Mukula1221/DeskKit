@@ -1,4 +1,3 @@
-using System.Collections;
 using System.ComponentModel;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -40,6 +39,19 @@ public sealed class AppContainerSandbox
     private const int ErrorPathNotFound = 3;
     private const int ErrorNotFound = 1168;
     private const int PipeBufferBytes = 64 * 1024;
+
+    // 只列這些：使用者的環境變數常常有 API key 或 token，整份帶過去等於交給沙箱裡的程式
+    private static readonly string[] InheritedVariables =
+    [
+        "SystemRoot", "windir", "SystemDrive", "ComSpec", "PATH", "PATHEXT", "OS",
+        "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION",
+        "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+        "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
+        "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+        // .NET 裝在別的地方時，靠這些找到 runtime
+        "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64", "DOTNET_ROOT_X86",
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+    ];
 
     // 讀出權限、加一筆、寫回去是分開的幾步。同時開放同一個資料夾的話會互相蓋掉，裡面的檔案各自只留下其中一個 AppContainer
     private static readonly object AllowReadGate = new();
@@ -137,7 +149,10 @@ public sealed class AppContainerSandbox
     /// </summary>
     /// <param name="executable">程式的完整路徑。工作資料夾是它所在的資料夾。</param>
     /// <param name="arguments">參數，一個一個傳，有空白或引號會自動加上引號。</param>
-    /// <param name="environment">要蓋掉或加上的環境變數，其他照目前這支程式的。</param>
+    /// <param name="environment">
+    /// 要蓋掉或加上的環境變數。沒寫在這裡的，只會帶過去 Windows 和 .NET 執行需要的，以及 proxy 設定。
+    /// 其他的可能有密碼或 token，沙箱裡的程式拿不到。
+    /// </param>
     /// <param name="limits">資源上限。</param>
     /// <exception cref="Win32Exception">Windows 沒辦法開程式或建立 job。</exception>
     public SandboxedProcess Start(string executable, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, SandboxLimits limits)
@@ -279,8 +294,11 @@ public sealed class AppContainerSandbox
     {
         // CreateProcess 要求環境變數依名稱排序，不分大小寫
         var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
-            variables[(string)entry.Key] = (string?)entry.Value ?? "";
+        foreach (var name in InheritedVariables)
+        {
+            if (Environment.GetEnvironmentVariable(name) is { } value) variables[name] = value;
+        }
+
         foreach (var (name, value) in overrides)
         {
             if (name.Length == 0 || name.Contains('=') || name.Contains('\0'))
