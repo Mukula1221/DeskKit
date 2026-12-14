@@ -1,4 +1,4 @@
-# 每週檢查有沒有新版，有就開 PR。CI 過了再由人決定要不要合併
+# 星期一到五每天檢查有沒有新版，有就開 PR。CI 過了再由人決定要不要合併
 version: 2
 updates:
   # 版本寫在最上層的 Directory.Packages.props。
@@ -7,7 +7,7 @@ updates:
   - package-ecosystem: nuget
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
     open-pull-requests-limit: 3
     groups:
       # 這幾個的版本要一樣，所以放在同一個 PR
@@ -22,5 +22,5 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
     open-pull-requests-limit: 2
