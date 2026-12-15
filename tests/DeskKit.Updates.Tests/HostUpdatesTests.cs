@@ -144,6 +144,39 @@ public sealed class HostUpdatesTests : IDisposable
         Assert.Equal(0, PackageRequests("0.5.1"));
     }
 
+    // 「自動下載新版」打開也一樣：使用者按的檢查找到新版，畫面要先問過，答應了才呼叫 Download
+    [Fact]
+    public async Task Check_ByTheUser_FindsANewerVersion_WaitsForDownload()
+    {
+        Publish(2, "0.5.1");
+
+        var updates = await CheckedAsync(byUser: true);
+
+        Assert.Empty(_installer.Prepared);
+        Assert.Null(updates.State.Job);
+        Assert.Equal(new Version(0, 5, 1), updates.Status.Latest);
+        Assert.False(updates.Status.FoundNothing);
+        Assert.Equal(0, PackageRequests("0.5.1"));
+
+        updates.Download();
+        await updates.LastWork;
+
+        Assert.Equal([new Version(0, 5, 1)], _installer.Prepared);
+    }
+
+    // 已經有下載工作，就是答應過要下載了。使用者按的檢查找到更新的版本，照樣改成下載最新的
+    [Fact]
+    public async Task Check_ByTheUser_MovesAnExistingJobToTheNewerVersion()
+    {
+        var updates = await FailedOnceAsync();
+        Publish(3, "0.5.2");
+
+        await updates.CheckAsync(byUser: true);
+        await updates.LastWork;
+
+        Assert.Equal([new Version(0, 5, 2)], _installer.Prepared);
+    }
+
     [Fact]
     public async Task Download_ByTheUser_DownloadsTheNewVersion()
     {

@@ -150,7 +150,10 @@ public sealed partial class HostUpdates : IDisposable
     }
 
     /// <summary>抓主程式索引。已經在抓的話不會再抓一次，等那一次的結果。</summary>
-    /// <param name="byUser">使用者按了「檢查更新」。成功而且沒有新版的話，<see cref="HostUpdateStatus.FoundNothing"/> 會是 true。</param>
+    /// <param name="byUser">
+    /// 使用者按了「檢查更新」。成功而且沒有新版的話，<see cref="HostUpdateStatus.FoundNothing"/> 會是 true。
+    /// 有新版也不會自己開始下載，「自動下載新版」打開也一樣：先問過使用者，答應了再呼叫 <see cref="Download"/>。
+    /// </param>
     /// <returns>這次檢查做完時完成。失敗不丟例外，原因在 <see cref="HostUpdateStatus.CheckProblem"/>。</returns>
     public Task CheckAsync(bool byUser)
     {
@@ -262,15 +265,17 @@ public sealed partial class HostUpdates : IDisposable
         }
 
         var hasNewer = Index is { } index && index.Version > _current;
+        bool byUser;
         lock (_gate)
         {
+            byUser = _checkByUser;
             _isChecking = false;
             _checkProblem = problem;
             if (problem is null) _newerFormat = newerFormat;
-            _foundNothing = problem is null && !newerFormat && _checkByUser && !hasNewer;
+            _foundNothing = problem is null && !newerFormat && byUser && !hasNewer;
         }
 
-        if (problem is null && !newerFormat) StartJobIfNewer();
+        if (problem is null && !newerFormat) StartJobIfNewer(byUser);
         RaiseChanged();
     }
 

@@ -114,6 +114,7 @@ Release 的 tag 是 `v` 加版本，例如 `v1.3.0`。放這些檔案：
 
 - `HostUpdates` 啟動 2 分鐘後才第一次檢查，之後距離上次檢查超過一天才再抓。使用者按「檢查更新」時呼叫 `CheckAsync(byUser: true)`，電腦醒來或網路恢復時呼叫 `CameBack()`。
 - `autoDownload` 回傳 false 時，抓到新版只會更新 `Status.Latest`，要等使用者按下載再呼叫 `Download()`。
+- `CheckAsync(byUser: true)` 找到新版也不會自己開始下載，`autoDownload` 回傳 true 也一樣。先問使用者要不要下載，答應了再呼叫 `Download()`。已經有下載工作時，照樣改成下載最新的版本。
 - `Status.Problem` 和 `Status.CheckProblem` 已經是給使用者看的原因，例如「連不到 GitHub，請確認網路」。原因由 `HostUpdateErrors.Reason` 產生，畫面自己在前面接「更新沒有完成：」或「檢查更新失敗：」。`Status.NewerFormat` 是 true 時，整句顯示 `HostUpdateErrors.NewerFormat`，請使用者自己去下載新版。
 - 下載的套件放在資料資料夾的 `host-downloads`，大小和 SHA-256 都對了才交給 Velopack。Velopack 準備好新版之後，這些檔案就刪掉。
 - `VelopackHost.Apply` 叫 Velopack 等這個程式結束、換上新版、用 `restartArgs` 重新啟動，呼叫完要馬上結束程式。使用者按「重新啟動並更新」時，先關好畫面和背景工作再呼叫，`byUser` 傳 true，失敗時 `counts` 傳 false，不算進自動換的 3 次。

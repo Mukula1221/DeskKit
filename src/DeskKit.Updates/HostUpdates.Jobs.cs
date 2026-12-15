@@ -130,8 +130,9 @@ public sealed partial class HostUpdates
         Enqueue(byUser: true);
     }
 
-    // 抓到新版時呼叫。已經有舊版本的工作就改成新版本，「自動下載新版」打開時才自己建工作
-    private void StartJobIfNewer()
+    // 抓到新版時呼叫。已經有舊版本的工作就改成新版本。背景的檢查在「自動下載新版」打開時才自己建工作，
+    // 使用者按的檢查不建：畫面要先問過使用者
+    private void StartJobIfNewer(bool byUser)
     {
         var index = Index;
         if (index is null || index.Version <= _current) return;
@@ -139,7 +140,7 @@ public sealed partial class HostUpdates
 
         var job = State.Job;
         if (job is not null && job.Version >= index.Version) return;
-        if (job is null && !_autoDownload()) return;
+        if (job is null && (byUser || !_autoDownload())) return;
 
         _log.Write(LogSource, $"記下載工作：{index.Version}");
         Save(state => state with { Job = new HostJob(index.Version, 0, null) });
