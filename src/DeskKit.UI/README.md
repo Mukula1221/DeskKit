@@ -7,10 +7,10 @@ Avalonia 桌面程式的畫面：三種風格和配色、依欄位清單產生�
 先看 [DeskKit 的安裝說明](https://github.com/Mukula1221/DeskKit#安裝)，那裡會說現在要從哪裡裝。裝好之後再加上 `Avalonia.Desktop`，它負責在桌面上打開視窗，版本要和 Avalonia 一樣：
 
 ```bash
-dotnet add package Avalonia.Desktop --version 12.2.1
+dotnet add package Avalonia.Desktop --version 12.2.2
 ```
 
-裝 `DeskKit.UI` 會一起裝進 `DeskKit.Core`、`DeskKit.Forms`、Avalonia 12.2.1 和 `CommunityToolkit.Mvvm`。
+裝 `DeskKit.UI` 會一起裝進 `DeskKit.Core`、`DeskKit.Forms`、Avalonia 12.2.2 和 `CommunityToolkit.Mvvm`。
 
 ## 完整的程式
 
