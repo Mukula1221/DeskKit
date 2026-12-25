@@ -44,8 +44,8 @@ public sealed class DisplayTextTests
     {
         int[] invisible =
         [
-            0x00AD, 0x034F, 0x115F, 0x1160, 0x180E, 0x200B, .. Range(0x2060, 0x2064), .. Range(0x206A, 0x206F), 0x3164, 0xFEFF, 0xFFA0,
-            .. Range(0xFFF9, 0xFFFB), .. Range(0x1D173, 0x1D17A), .. Range(0xE0000, 0xE007F),
+            0x00AD, 0x034F, 0x115F, 0x1160, 0x180E, 0x200B, .. Range(0x2060, 0x2065), .. Range(0x206A, 0x206F), 0x3164, 0xFEFF, 0xFFA0,
+            .. Range(0xFFF0, 0xFFFB), .. Range(0x1BCA0, 0x1BCA3), .. Range(0x1D173, 0x1D17A), .. Range(0xE0000, 0xE00FF), .. Range(0xE01F0, 0xE0FFF),
         ];
 
         Assert.All(invisible, c =>
@@ -124,6 +124,17 @@ public sealed class DisplayTextTests
     [InlineData("a\u0300\u0301\u200D\u0302\u0303\u200D\u0304", "a\u0300\u0301\u200D\u0302\u0303\u200D")] // 中間夾別的也不會重新算
     [InlineData("a\u0300\u0301\u200B\u0302\u0303\u200B\u0304", "a\u0300\u0301\u0302\u0303")]
     public void Clean_KeepsAtMostFourCombiningMarks(string text, string expected) => Assert.Equal(expected, DisplayText.Clean(text, 100));
+
+    // 看不見，又不算空白。不限制的話可以排出一長串，把後面的字推到看不見的地方
+    [Theory]
+    [InlineData("a\u200D\u200D\u200D\u200Db", "a\u200D\u200Db")]
+    [InlineData("a\u200C\u200D\u200C\u200Db\u200D", "a\u200C\u200Db\u200D")]
+    [InlineData("a\u200D\u0300\u200D\u0301\u200Db", "a\u200D\u0300\u200D\u0301b")]
+    public void Clean_KeepsAtMostTwoJoiners(string text, string expected) => Assert.Equal(expected, DisplayText.Clean(text, 100));
+
+    [Fact]
+    public void Clean_DoesNotLetJoinersPushTheRealExtensionOutOfView() =>
+        Assert.Equal("report.pdf\u200D\u200D.exe", DisplayText.Clean($"report.pdf{new string('\u200D', 500)}.exe", 100));
 
     [Theory]
     [InlineData("\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", "")] // 前面沒有 🏴
@@ -365,6 +376,25 @@ public sealed class DisplayTextTests
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", 0, 2));
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayText.Clean("a", 10, 0));
     }
+
+    [Theory]
+    [InlineData("photo\u202Egpj.exe", "photogpj.exe")]
+    [InlineData(" 前後  的空白 ", " 前後  的空白 ")]
+    [InlineData("a\u3000\tb", "a\u3000 b")]
+    [InlineData("a\r\nb\u2028c\u0085d", "a b c d")]
+    [InlineData("a\u2800b\u0007\u200B", "a b")]
+    [InlineData("\u0300\u0301\u0302\u0303\u0304a", "\u0300\u0301\u0302\u0303a")]
+    [InlineData("a\u200D\u200D\u200Db", "a\u200D\u200Db")]
+    [InlineData(Family, Family)]
+    [InlineData(England, England)]
+    [InlineData("", "")]
+    public void CleanFragment_KeepsSpaces_AndRemovesTheRest(string text, string expected) => Assert.Equal(expected, DisplayText.CleanFragment(text));
+
+    [Fact]
+    public void CleanFragment_ReplacesBrokenCharacters() => Assert.Equal("a\uFFFD", DisplayText.CleanFragment("a\uD83D"));
+
+    [Fact]
+    public void CleanFragment_WithoutText_Throws() => Assert.Throws<ArgumentNullException>(() => DisplayText.CleanFragment(null!));
 
     private static IEnumerable<int> Range(int first, int last) => Enumerable.Range(first, last - first + 1);
 

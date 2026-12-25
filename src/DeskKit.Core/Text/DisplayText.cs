@@ -12,7 +12,8 @@ namespace DeskKit.Core.Text;
 public static class DisplayText
 {
     private const char Ellipsis = '…';
-    internal const int MaxMarks = 4;
+    private const int MaxMarks = 4;
+    private const int MaxJoiners = 2;
     internal const int BlackFlag = 0x1F3F4;
 
     // 和 MultilineText 認的換行一樣
@@ -32,7 +33,7 @@ public static class DisplayText
     /// <item>開頭和結尾的空白會拿掉。</item>
     /// <item>一個字最多留 4 個組合符號，多的拿掉，不然可以疊到蓋住別行的字。</item>
     /// <item>組成 emoji 和一些語言需要的字元會留下：ZWJ（U+200D）、ZWNJ（U+200C）和 variation selector。
-    /// 開頭和空白後面的例外，前面沒有字可以接，所以會拿掉。</item>
+    /// 開頭和空白後面的例外，前面沒有字可以接，所以會拿掉。一個字最多留 2 個 ZWJ 或 ZWNJ，不然可以排出看不見的一長串。</item>
     /// <item>壞掉的字元（只有一半的 surrogate）變成 U+FFFD。</item>
     /// <item>截斷時結尾加上 …，不會把 emoji 或組合字元切成一半。</item>
     /// </list>
@@ -92,6 +93,54 @@ public static class DisplayText
         return lines.ToString();
     }
 
+    /// <summary>
+    /// 整理一句話中間的一小段，例如 Markdown 裡的一段粗體。拿掉的字元和 <see cref="Clean(string, int)"/> 一樣，
+    /// 換行、tab 和點字的空白變成一個空白。其他空白原樣留著，開頭和結尾的也留，不然和前後的文字接起來會少掉空白。
+    /// </summary>
+    /// <remarks>
+    /// 解開跳脫寫法之後才用得到。整篇先用 <see cref="MultilineText.Clean"/> 整理過也不夠：那時候 <c>&amp;#x202E;</c> 還是一般文字，
+    /// Markdown 或 HTML 解開之後才變成真正的 U+202E。
+    /// </remarks>
+    /// <param name="text">外面來的文字，不限制長度。</param>
+    /// <returns>整理好的文字，裡面沒有換行。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> 是 null。</exception>
+    public static string CleanFragment(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var cleaned = new StringBuilder(text.Length);
+        var attached = new Attached();
+        for (var at = 0; at < text.Length;)
+        {
+            var isBroken = Rune.DecodeFromUtf16(text.AsSpan(at), out var rune, out var length) != OperationStatus.Done;
+            var part = isBroken ? "�" : text.AsSpan(at, length);
+            at += length;
+
+            if (IsSpace(rune.Value))
+            {
+                // \r\n 算一個換行
+                if (rune.Value == '\r' && at < text.Length && text[at] == '\n') at++;
+                cleaned.Append(BecomesNormalSpace(rune.Value) ? " " : part);
+                attached = default;
+                continue;
+            }
+
+            if (Rune.IsControl(rune) || ChangesDirection(rune.Value) || IsInvisible(rune.Value) || !attached.Keeps(rune))
+                continue;
+
+            if (rune.Value == BlackFlag)
+            {
+                var tags = LengthOfFlagTags(text.AsSpan(at));
+                part = text.AsSpan(at - length, length + tags);
+                at += tags;
+            }
+
+            cleaned.Append(part);
+        }
+
+        return cleaned.ToString();
+    }
+
     // 回傳 false 代表已經放不下了，後面的不用再看
     private static bool TryAppendLine(StringBuilder lines, ReadOnlySpan<char> text, int maxLength, out bool added)
     {
@@ -111,7 +160,7 @@ public static class DisplayText
     private static string CleanLine(ReadOnlySpan<char> text, int maxLength)
     {
         var cleaned = new StringBuilder();
-        var marks = 0;
+        var attached = new Attached();
 
         // 看到空白先記著，後面還有字才放進去，結尾的空白就不會留下
         char? space = null;
@@ -126,7 +175,7 @@ public static class DisplayText
             if (IsSpace(rune.Value))
             {
                 space = space is null && !BecomesNormalSpace(rune.Value) ? (char)rune.Value : ' ';
-                marks = 0;
+                attached = default;
                 continue;
             }
 
@@ -136,15 +185,8 @@ public static class DisplayText
             if (AppliesToThePreviousCharacter(rune.Value) && (space is not null || cleaned.Length == 0))
                 continue;
 
-            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
-            {
-                if (++marks > MaxMarks)
-                    continue;
-            }
-            else if (!IsJoiner(rune.Value))
-            {
-                marks = 0;
-            }
+            if (!attached.Keeps(rune))
+                continue;
 
             if (rune.Value == BlackFlag)
             {
@@ -179,12 +221,14 @@ public static class DisplayText
     // 換行和 tab，以及看起來是空白的點字
     private static bool BecomesNormalSpace(int value) => value is (>= '\t' and <= '\r') or 0x85 or 0x2028 or 0x2029 or 0x2800;
 
+    // Unicode 的 Default_Ignorable_Code_Point，扣掉換行、改變方向和要接在字後面的。還沒有分配的也要算，畫面一樣不會畫出來
     internal static bool IsInvisible(int value) => value is
-        0xAD or 0x034F or 0x115F or 0x1160 or 0x180E or 0x200B or (>= 0x2060 and <= 0x2064) or (>= 0x206A and <= 0x206F) or 0x3164
-        or 0xFEFF or 0xFFA0 or (>= 0xFFF9 and <= 0xFFFB) or (>= 0x1D173 and <= 0x1D17A) or (>= 0xE0000 and <= 0xE007F);
+        0xAD or 0x034F or 0x115F or 0x1160 or 0x180E or 0x200B or (>= 0x2060 and <= 0x2065) or (>= 0x206A and <= 0x206F) or 0x3164
+        or 0xFEFF or 0xFFA0 or (>= 0xFFF0 and <= 0xFFFB) or (>= 0x1BCA0 and <= 0x1BCA3) or (>= 0x1D173 and <= 0x1D17A)
+        or (>= 0xE0000 and <= 0xE00FF) or (>= 0xE01F0 and <= 0xE0FFF);
 
     // ZWNJ 和 ZWJ
-    internal static bool IsJoiner(int value) => value is 0x200C or 0x200D;
+    private static bool IsJoiner(int value) => value is 0x200C or 0x200D;
 
     // 自己看不見，只改變前面那個字的樣子。放在空白之間的話，連續的空白就合不起來了
     internal static bool AppliesToThePreviousCharacter(int value) =>
@@ -209,5 +253,25 @@ public static class DisplayText
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// 數一個字後面接了幾個組合符號和 ZWJ、ZWNJ，超過上限的不留。中間夾別的也不會重新算，換下一個字才從頭算。
+    /// </summary>
+    internal struct Attached
+    {
+        private int _marks;
+        private int _joiners;
+
+        public bool Keeps(Rune rune)
+        {
+            if (IsJoiner(rune.Value))
+                return ++_joiners <= MaxJoiners;
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
+                return ++_marks <= MaxMarks;
+
+            (_marks, _joiners) = (0, 0);
+            return true;
+        }
     }
 }

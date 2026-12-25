@@ -44,7 +44,7 @@ public static class MultilineText
 
         var lines = new List<string>();
         var line = new StringBuilder();
-        var marks = 0;
+        var attached = new DisplayText.Attached();
         var kept = 0;
         var stoppedEarly = false;
 
@@ -67,14 +67,14 @@ public static class MultilineText
                 lines.Add(line.ToString());
                 kept += line.Length + 1;
                 line.Clear();
-                marks = 0;
+                attached = default;
                 continue;
             }
 
             if (rune.Value == '\t' || DisplayText.IsSpace(rune.Value))
             {
                 line.Append(rune.Value == 0x2800 ? " " : part);
-                marks = 0;
+                attached = default;
                 continue;
             }
 
@@ -85,15 +85,8 @@ public static class MultilineText
             if (DisplayText.AppliesToThePreviousCharacter(rune.Value) && (previous == '\n' || DisplayText.IsSpace(previous) || previous == '\t'))
                 continue;
 
-            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
-            {
-                if (++marks > DisplayText.MaxMarks)
-                    continue;
-            }
-            else if (!DisplayText.IsJoiner(rune.Value))
-            {
-                marks = 0;
-            }
+            if (!attached.Keeps(rune))
+                continue;
 
             if (rune.Value == DisplayText.BlackFlag)
             {

@@ -19,6 +19,10 @@ public sealed class MultilineTextTests
         Assert.Equal("photogpj.exe 零寬", MultilineText.Clean("photo\u202Egpj.exe 零\u200B寬\uFEFF", 100).Text);
 
     [Fact]
+    public void Joiners_AreKept_TwoAtMost() =>
+        Assert.Equal("a\u200D\u200Cb", MultilineText.Clean("a\u200D\u200C\u200D\u200D\u200Db", 100).Text);
+
+    [Fact]
     public void Spaces_AreKept_ForIndentation() =>
         Assert.Equal("- 一\n    - 二", MultilineText.Clean("- 一\n    - 二", 100).Text);
 
