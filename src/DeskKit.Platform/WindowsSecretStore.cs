@@ -100,7 +100,7 @@ public sealed class WindowsSecretStore : ISecretStore
             }
             finally
             {
-                Marshal.Copy(new byte[size], 0, credential.Blob, size);
+                ClearSecret(credential);
             }
         }
         finally
@@ -169,16 +169,44 @@ public sealed class WindowsSecretStore : ISecretStore
         // 列舉和刪除在同一個 Gate 裡，中間不會有同一個程序的寫入插進來
         lock (Gate)
         {
-            var error = _windows.Enumerate(filter, out var targets);
+            var error = _windows.Enumerate(filter, out var count, out var credentials);
             if (error == NotFound) return;
             ThrowIfFailed(error, "列出", filter);
 
-            foreach (var target in targets)
+            foreach (var target in TargetsOf(count, credentials))
             {
                 error = _windows.Delete(target);
                 if (error != NotFound) ThrowIfFailed(error, "刪除", target);
             }
         }
+    }
+
+    private string[] TargetsOf(uint count, nint credentials)
+    {
+        try
+        {
+            var targets = new string[count];
+            for (var i = 0; i < targets.Length; i++)
+            {
+                var credential = Marshal.PtrToStructure<Credential>(Marshal.ReadIntPtr(credentials, i * nint.Size));
+                targets[i] = Marshal.PtrToStringUni(credential.TargetName) ?? "";
+
+                // 這裡只要名稱，但是 Windows 會連密碼一起給
+                ClearSecret(credential);
+            }
+
+            return targets;
+        }
+        finally
+        {
+            _windows.Free(credentials);
+        }
+    }
+
+    private static void ClearSecret(in Credential credential)
+    {
+        var size = (int)credential.BlobSize;
+        if (size > 0) Marshal.Copy(new byte[size], 0, credential.Blob, size);
     }
 
     private string TargetFor(string name)

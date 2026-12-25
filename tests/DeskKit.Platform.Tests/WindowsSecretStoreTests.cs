@@ -225,6 +225,23 @@ public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTur
         Assert.Equal(windows.Listed, windows.Deleted);
     }
 
+    // Windows 列出名稱的時候，會把每一筆的密碼一起放進記憶體
+    [Fact]
+    public void DeleteStartingWith_ClearsThePasswordsWindowsReturned_ThenFreesThem()
+    {
+        var windows = new FakeCredentials
+        {
+            Stored = Encoding.UTF8.GetBytes(Secret),
+            Listed = [$"{_app}/connection/demo/password@x", $"{_app}/connection/demo/token@y"],
+        };
+
+        CreateStore(_app, windows).DeleteStartingWith("connection/demo/");
+
+        Assert.Equal(windows.Listed, windows.Deleted);
+        Assert.Equal(2, windows.Freed.Count);
+        Assert.All(windows.Freed, content => Assert.Equal(new byte[windows.Stored.Length], content));
+    }
+
     [Fact]
     public void DeleteStartingWith_NotFound_DoesNothing()
     {
@@ -387,6 +404,9 @@ public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTur
     {
         private int _inside;
 
+        // Enumerate 給出去的位置，Free 才分得出要釋放的是一筆還是一整份
+        private nint _list = -1;
+
         public int Error { get; init; }
 
         public bool Throws { get; init; }
@@ -421,10 +441,7 @@ public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTur
             credential = 0;
             if (Error != 0) return Error;
 
-            var blob = Marshal.AllocHGlobal(Stored.Length);
-            Marshal.Copy(Stored, 0, blob, Stored.Length);
-            credential = Marshal.AllocHGlobal(Marshal.SizeOf<Credential>());
-            Marshal.StructureToPtr(new Credential { Blob = blob, BlobSize = (uint)Stored.Length }, credential, false);
+            credential = Allocate(0);
             return 0;
         }
 
@@ -441,16 +458,45 @@ public sealed class WindowsSecretStoreTests : IClassFixture<CredentialManagerTur
 
         public List<string> Deleted { get; } = [];
 
-        public int Enumerate(string filter, out string[] targets)
+        public int Enumerate(string filter, out uint count, out nint credentials)
         {
             Count();
             Filter = filter;
-            targets = Error == 0 ? Listed : [];
-            return Error;
+            (count, credentials) = (0, 0);
+            if (Error != 0) return Error;
+
+            count = (uint)Listed.Length;
+            credentials = _list = Marshal.AllocHGlobal(nint.Size * Math.Max(Listed.Length, 1));
+            for (var i = 0; i < Listed.Length; i++)
+                Marshal.WriteIntPtr(credentials, i * nint.Size, Allocate(Marshal.StringToHGlobalUni(Listed[i])));
+            return 0;
         }
 
-        public void Free(nint credential)
+        public void Free(nint credentials)
         {
+            if (credentials != _list)
+            {
+                FreeOne(credentials);
+                return;
+            }
+
+            for (var i = 0; i < Listed.Length; i++) FreeOne(Marshal.ReadIntPtr(credentials, i * nint.Size));
+            Marshal.FreeHGlobal(credentials);
+            _list = 0;
+        }
+
+        private nint Allocate(nint name)
+        {
+            var blob = Marshal.AllocHGlobal(Stored.Length);
+            Marshal.Copy(Stored, 0, blob, Stored.Length);
+            var credential = Marshal.AllocHGlobal(Marshal.SizeOf<Credential>());
+            Marshal.StructureToPtr(new Credential { TargetName = name, Blob = blob, BlobSize = (uint)Stored.Length }, credential, false);
+            return credential;
+        }
+
+        private void FreeOne(nint credential)
+        {
+            Marshal.FreeHGlobal(Marshal.PtrToStructure<Credential>(credential).TargetName);
             var blob = Marshal.PtrToStructure<Credential>(credential).Blob;
             var content = new byte[Stored.Length];
             Marshal.Copy(blob, content, 0, content.Length);

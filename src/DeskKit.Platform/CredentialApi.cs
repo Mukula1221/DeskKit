@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 namespace DeskKit.Platform;
 
 // 隔開 Windows 的呼叫，測試換成假的才看得到裝過密碼的記憶體有沒有清掉。
-// Write、Read、Delete 回傳 Windows 的錯誤碼，0 代表成功。Read 成功之後一定要呼叫 Free
+// 每個都回傳 Windows 的錯誤碼，0 代表成功。Read 和 Enumerate 成功之後一定要呼叫 Free
 internal interface ICredentialApi
 {
     int Write(string target, byte[] secret);
@@ -13,10 +13,10 @@ internal interface ICredentialApi
 
     int Delete(string target);
 
-    // 找不到任何一筆時回傳 1168。成功時 targets 是每一筆的完整名稱，Windows 配的記憶體已經釋放
-    int Enumerate(string filter, out string[] targets);
+    // 找不到任何一筆時回傳 1168。成功時 credentials 指到 count 個 Credential 的位置，每一筆都有密碼的內容
+    int Enumerate(string filter, out uint count, out nint credentials);
 
-    void Free(nint credential);
+    void Free(nint credentials);
 }
 
 // wincred.h 的 CREDENTIALW，欄位的順序和型別不能改
@@ -72,29 +72,10 @@ internal sealed class CredentialApi : ICredentialApi
 
     public int Delete(string target) => CredDeleteW(target, Generic, 0) ? 0 : Marshal.GetLastPInvokeError();
 
-    public int Enumerate(string filter, out string[] targets)
-    {
-        targets = [];
-        if (!CredEnumerateW(filter, 0, out var count, out var credentials)) return Marshal.GetLastPInvokeError();
+    public int Enumerate(string filter, out uint count, out nint credentials) =>
+        CredEnumerateW(filter, 0, out count, out credentials) ? 0 : Marshal.GetLastPInvokeError();
 
-        try
-        {
-            targets = new string[count];
-            for (var i = 0; i < count; i++)
-            {
-                var credential = Marshal.PtrToStructure<Credential>(Marshal.ReadIntPtr(credentials, i * nint.Size));
-                targets[i] = Marshal.PtrToStringUni(credential.TargetName) ?? "";
-            }
-
-            return 0;
-        }
-        finally
-        {
-            CredFree(credentials);
-        }
-    }
-
-    public void Free(nint credential) => CredFree(credential);
+    public void Free(nint credentials) => CredFree(credentials);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
