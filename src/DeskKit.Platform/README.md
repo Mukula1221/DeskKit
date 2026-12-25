@@ -105,6 +105,7 @@ Console.ReadLine();
 - 程式本身所在的資料夾要先 `AllowRead`，不然程式開不起來。程式要讀的其他資料夾也一樣。
 - 沙箱裡的程式只寫得進 `Folder`。`TEMP` 和 `TMP` 由 Windows 指到 `Folder` 底下的 `Temp`，用 `environment` 也蓋不掉。
 - 沙箱裡的程式拿不到你的程式的環境變數，因為裡面可能有密碼或 token。只有 Windows 和 .NET 執行需要的，以及 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 會帶過去。要多給的話寫在 `environment`。
+- 沙箱裡的程式有自己的桌面，看不到使用者的畫面、視窗、剪貼簿和按鍵。它開的視窗使用者也看不到，所以只適合沒有畫面的程式。
 - 連本機的 TCP 會被擋，跟沙箱裡的程式溝通用 `CreatePipe`。
 - `Start` 開的程式放在 job 裡：不能再開別的程式，記憶體有上限，`SandboxedProcess.Kill` 或主程式結束時跟著結束。
 - AppContainer 建立之後會一直留在這個使用者底下，不用了要呼叫 `Delete`。

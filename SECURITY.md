@@ -36,6 +36,9 @@ DeskKit 會保管密碼、解密檔案、載入別人寫的 DLL，所以漏洞�
 | 送很大的內容，用 log 塞滿磁碟 | 一筆最多 16,000 個字，一天的檔案到 20 MB 就停止 |
 | 在插件資料夾放連結，指到別的地方 | 不載入連結指到的資料夾和檔案 |
 | 用外部來的文字騙使用者，例如倒過來顯示的副檔名 | `DisplayText.Clean` 拿掉看不見的字元和改變文字方向的字元，連續的空白合成一個，並限制長度。`ToastService` 和表單載入的選項一定會先處理 |
+| 把連結的主機寫成很像的外文字母，例如西里爾字母的 а | `RichLinks.Display` 顯示 `xn--` 開頭的寫法。轉不成這種寫法的網址，`RichLinks.TryCreate` 不當成連結 |
+| 送特別設計的長文字，讓畫面停住 | 找網址和整理文字花的時間，和文字的長度成正比 |
+| 關進沙箱的程式偷看畫面、剪貼簿、別的視窗，或監聽鍵盤 | `AppContainerSandbox` 開的程式放在自己的桌面，接不回使用者的桌面 |
 | 伺服器回傳幾百萬個選項，讓視窗停住 | 一次最多載入 10,000 個，超過就顯示問題 |
 | 在程式旁邊放假的系統 DLL | **DeskKit 自己**呼叫系統功能時，只從系統資料夾載入。Avalonia 的看下面 |
 | 第三方套件有已知漏洞 | 版本寫死，只從 nuget.org 下載，編譯時檢查漏洞，有就編譯失敗。CI 每天也會檢查一次 |
@@ -61,6 +64,6 @@ DeskKit 會保管密碼、解密檔案、載入別人寫的 DLL，所以漏洞�
 - 程式裝在別人不能寫入的資料夾，例如使用者自己的資料夾或 `Program Files`。
 - 確認插件的來源可信，再交給 `PluginLoader`。插件資料夾不要讓別人能寫入。
 - 發布的程式不要把 Avalonia 的 log 開到 `Verbose`。
-- 顯示外面來的文字之前，先呼叫 `DisplayText.Clean`。
+- 顯示外面來的文字之前，先呼叫 `DisplayText.Clean`。自己解開 Markdown 或 HTML 的話，解開之後再用 `DisplayText.CleanFragment` 整理一次。
 - 準備好密碼或金鑰不見的情況。使用者可以刪掉，Windows 也可能漏存。
 - 自己的專案也打開 NuGet 的漏洞檢查。寫法看 [`DeskKitSample.csproj`](samples/DeskKitSample/DeskKitSample.csproj) 的 `NuGetAudit` 開頭那三行。

@@ -2,6 +2,27 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.5.0 - 2026-12-26
+
+git 的 tag 是 `v0.5.0`。這一版都是安全性的修正，建議更新。
+
+### 不相容的改動
+
+- `AppContainerSandbox.Start` 開的程式改放在自己的桌面。原本和使用者在同一個桌面，沙箱裡的程式截得到整個畫面、讀得到剪貼簿、看得到別的視窗的標題，也能監聽鍵盤。會開視窗的程式不能再這樣開，使用者看不到它的視窗。
+- `RichLinks.TryCreate` 不接受主機名稱轉不成 `xn--` 寫法的網址。原本 `https://-a.аpple.example`（а 是西里爾字母）會當成連結，`RichLinks.Display` 也照原樣顯示，看不出是假的。
+
+### 修正
+
+- 連結寫成 `//` 加上改變文字方向的字元時，`RichLinks.TryCreate` 會丟 `IndexOutOfRangeException`，整篇內文顯示不出來。現在回傳 false。
+- 主機名稱轉不了的網址（例如 `https://ü-.example`），`RichLinks.Display` 會丟 `UriFormatException`，滑鼠移到 `RichTextView` 的連結上就出錯。現在這種網址不是連結，直接呼叫 `Display` 也不會丟例外。
+- 網址後面接一長串右括號時，`PlainTextBlocks.Parse` 會卡住：20 萬個字要 6 秒以上，再長一倍時間變成四倍。
+- `DisplayText` 和 `MultilineText` 多拿掉幾種看不見的字元，例如 U+2065、U+FFF0 到 U+FFF8。一個字最多留 2 個 ZWJ 或 ZWNJ，原本沒有上限，可以排出看不見的一長串。
+- `WindowsSecretStore.DeleteStartingWith` 把 Windows 列出來的密碼從記憶體清掉再放開。
+
+### DeskKit.Core
+
+- `DisplayText.CleanFragment`：整理一句話中間的一小段，空白原樣留著。給解開 Markdown 或 HTML 之後用。
+
 ## 0.4.0 - 2026-12-21
 
 git 的 tag 是 `v0.4.0`。

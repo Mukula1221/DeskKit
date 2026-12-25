@@ -6,7 +6,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 >
 > 現在要用的話，照[用自己打包的套件](#用自己打包的套件)做。
 >
-> 目前是 0.4.0，介面還可能改變。只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。
+> 目前是 0.5.0，介面還可能改變。只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。
 
 ## 要用哪一個
 
@@ -71,10 +71,12 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
    這個設定檔讓 `DeskKit.*` 只從那個資料夾安裝，其他套件只從 nuget.org 安裝。沒有這個檔案的話，NuGet 會去 nuget.org 找 `DeskKit.Core`，可能裝到別人放的。
 
+   .NET SDK 要用 10.0.405 或 10.0.116 以上。之前的版本有漏洞（[CVE-2026-136567](https://github.com/NuGet/NuGet.Client/security/advisories/GHSA-7p37-p796-qhh2)），在某些語言的電腦上，這個設定檔擋不住。用 `dotnet --version` 看版本。
+
 3. 從那個資料夾安裝：
 
    ```bash
-   dotnet add package DeskKit.Core --version 0.4.0
+   dotnet add package DeskKit.Core --version 0.5.0
    ```
 
    找不到套件的話，代表第 2 步的路徑不對。不要改成從 nuget.org 安裝。
@@ -85,7 +87,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 下面的[範例](#先看範例)也是 `dotnet new` 的範本。用範本開的專案已經放好 `nuget.config`，不用照上面第 2 步自己複製。
 
-把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.4.0`。然後在 `deskkit` 的上一層執行：
+把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.5.0`。然後在 `deskkit` 的上一層執行：
 
 ```bash
 dotnet new install deskkit/samples/DeskKitSample
