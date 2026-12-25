@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 // 一次做一件事，用結束代碼回報。讀到的內容不印也不回傳，只回報做不做得到。
 const int Done = 0;
 const int Mismatch = 1;
+const int NotFound = 2;
 const int Denied = 5;
 const int OutOfMemory = 7003;
 const int Other = 7999;
@@ -23,6 +24,9 @@ try
         "env" => Environment.GetEnvironmentVariable(args[1]) == args[2] ? Done : Mismatch,
         "sleep" => Run(() => Thread.Sleep(TimeSpan.FromSeconds(60))),
         "pipe" => Pipe(args[1]),
+        "desktop" => DesktopName() == args[1] ? Done : Mismatch,
+        "window" => Native.FindWindowW(null, args[1]) != 0 ? Done : NotFound,
+        "user-desktop" => OpenUserDesktop(),
         _ => Other,
     };
 }
@@ -98,8 +102,69 @@ static int Pipe(string name)
     return Done;
 }
 
+// 「工作站\桌面」，例如使用者看到的是 WinSta0\Default
+static string DesktopName() =>
+    $@"{Native.NameOf(Native.GetProcessWindowStation())}\{Native.NameOf(Native.GetThreadDesktop(Native.GetCurrentThreadId()))}";
+
+// 惡意的程式會自己想辦法接回使用者的桌面。接得回去是 Done，不然是 Windows 給的錯誤碼
+static int OpenUserDesktop()
+{
+    const uint maximumAllowed = 0x02000000;
+    const uint readAttributes = 0x0002;
+    foreach (var access in new[] { maximumAllowed, readAttributes })
+    {
+        var station = Native.OpenWindowStationW("WinSta0", false, access);
+        if (station == 0) continue;
+        if (Native.SetProcessWindowStation(station)) return Done;
+    }
+
+    var error = Marshal.GetLastWin32Error();
+    return Native.OpenInputDesktop(0, false, maximumAllowed) != 0 ? Done : error;
+}
+
 internal static class Native
 {
+    private const int ObjectName = 2;
+
+    public static string NameOf(nint handle)
+    {
+        var name = new char[256];
+        if (!GetUserObjectInformationW(handle, ObjectName, name, name.Length * sizeof(char), out _)) throw new Win32Exception();
+        return new string(name).TrimEnd('\0');
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint GetProcessWindowStation();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern bool SetProcessWindowStation(nint station);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint GetThreadDesktop(uint thread);
+
+    [DllImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint OpenWindowStationW(string name, bool inherit, uint access);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint OpenInputDesktop(uint flags, bool inherit, uint access);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint FindWindowW(string? className, string title);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool GetUserObjectInformationW(nint handle, int index, [Out] char[] info, int bytes, out int needed);
+
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static extern bool CredReadW(string target, uint type, uint flags, out nint credential);

@@ -26,11 +26,12 @@ public sealed record SandboxLimits(ulong MemoryBytes);
 
 /// <summary>
 /// Windows 的 AppContainer：關在裡面的程式讀不到使用者的檔案、認證管理員和登錄，也打不開別的程式的記憶體。
-/// 一般使用者就能建立，不用系統管理員權限。
+/// 程式另外放在自己的桌面，看不到使用者的畫面、視窗、剪貼簿和按鍵。一般使用者就能建立，不用系統管理員權限。
 /// </summary>
 /// <remarks>
 /// <para>AppContainer 建立之後會一直留在這個使用者底下，不用了要呼叫 <see cref="Delete"/>。</para>
 /// <para>程式本身所在的資料夾要先用 <see cref="AllowRead"/> 開放，不然程式跑不起來。</para>
+/// <para>只適合沒有畫面的程式。裡面的程式可以開視窗，但是開在自己的桌面，使用者看不到。</para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
 public sealed class AppContainerSandbox
@@ -145,7 +146,7 @@ public sealed class AppContainerSandbox
 
     /// <summary>
     /// 在這個 AppContainer 裡開程式，放進一個 job：裡面只能有這一支程式，記憶體有上限，
-    /// 沒處理的例外直接結束、不跳錯誤視窗，job 關掉時程式跟著結束。
+    /// 沒處理的例外直接結束、不跳錯誤視窗，job 關掉時程式跟著結束。每次都給一個新的桌面，和使用者、其他沙箱的都分開。
     /// </summary>
     /// <param name="executable">程式的完整路徑。工作資料夾是它所在的資料夾。</param>
     /// <param name="arguments">參數，一個一個傳，有空白或引號會自動加上引號。</param>
@@ -154,7 +155,7 @@ public sealed class AppContainerSandbox
     /// 其他的可能有密碼或 token，沙箱裡的程式拿不到。
     /// </param>
     /// <param name="limits">資源上限。</param>
-    /// <exception cref="Win32Exception">Windows 沒辦法開程式或建立 job。</exception>
+    /// <exception cref="Win32Exception">Windows 沒辦法開程式、建立 job 或桌面。</exception>
     public SandboxedProcess Start(string executable, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, SandboxLimits limits)
     {
         ArgumentException.ThrowIfNullOrEmpty(executable);
@@ -168,10 +169,17 @@ public sealed class AppContainerSandbox
         var allocated = new List<nint>();
         var list = nint.Zero;
         var job = CreateJob(limits);
+        SandboxDesktop? desktop = null;
         try
         {
+            desktop = SandboxDesktop.Create(Sid);
+            var desktopName = Marshal.StringToHGlobalUni(desktop.Name);
+            allocated.Add(desktopName);
             list = AttributeList(allocated);
-            var startup = new SandboxNative.StartupInfoEx { Cb = Marshal.SizeOf<SandboxNative.StartupInfoEx>(), AttributeList = list };
+            var startup = new SandboxNative.StartupInfoEx
+            {
+                Cb = Marshal.SizeOf<SandboxNative.StartupInfoEx>(), Desktop = desktopName, AttributeList = list,
+            };
             var environmentMemory = Marshal.StringToHGlobalUni(block);
             allocated.Add(environmentMemory);
             const uint flags = SandboxNative.CreateSuspended | SandboxNative.ExtendedStartupInfoPresent
@@ -201,10 +209,11 @@ public sealed class AppContainerSandbox
                 SandboxNative.CloseHandle(info.Thread);
             }
 
-            return new SandboxedProcess(process, job, info.ProcessId);
+            return new SandboxedProcess(process, job, desktop, info.ProcessId);
         }
         catch
         {
+            desktop?.Dispose();
             job.Dispose();
             throw;
         }

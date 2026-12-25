@@ -11,13 +11,16 @@ public sealed class SandboxedProcess : IDisposable
 {
     private readonly SafeProcessHandle _process;
     private readonly SandboxNative.SafeJobHandle _job;
+    private readonly SandboxDesktop _desktop;
     private readonly TaskCompletionSource<int> _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _gate = new();
 
-    internal SandboxedProcess(SafeProcessHandle process, SandboxNative.SafeJobHandle job, int id)
+    // 桌面要留著：程式開始執行之後才接上去，先放開的話桌面已經被 Windows 刪掉，程式開不起來
+    internal SandboxedProcess(SafeProcessHandle process, SandboxNative.SafeJobHandle job, SandboxDesktop desktop, int id)
     {
         _process = process;
         _job = job;
+        _desktop = desktop;
         Id = id;
 
         // 等待的執行緒還在用 handle 時，Dispose 不能真的關掉它，所以先加一次參考，等完才放開
@@ -47,6 +50,7 @@ public sealed class SandboxedProcess : IDisposable
     public void Dispose()
     {
         Kill();
+        _desktop.Dispose();
         _process.Dispose();
     }
 

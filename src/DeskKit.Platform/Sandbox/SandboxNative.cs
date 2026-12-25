@@ -83,6 +83,14 @@ internal static class SandboxNative
         public nuint ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SecurityAttributes
+    {
+        public int Length;
+        public nint SecurityDescriptor;
+        public int InheritHandle;
+    }
+
     [DllImport("userenv.dll", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static extern int CreateAppContainerProfile(string name, string displayName, string description, nint capabilities, uint count, out nint sid);
@@ -155,6 +163,63 @@ internal static class SandboxNative
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static extern bool CloseHandle(nint handle);
+
+    // 這支程式自己的工作站，不能關掉
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint GetProcessWindowStation();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern bool SetProcessWindowStation(nint station);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern SafeWindowStationHandle CreateWindowStationW(string? name, uint flags, uint access, ref SecurityAttributes attributes);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern SafeDesktopHandle CreateDesktopW(string name, nint device, nint deviceMode, uint flags, uint access, ref SecurityAttributes attributes);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern bool GetUserObjectSecurity(nint handle, ref uint what, [Out] byte[] security, int size, out int needed);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern bool SetUserObjectSecurity(SafeWindowStationHandle handle, ref uint what, byte[] security);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern bool GetUserObjectInformationW(SafeWindowStationHandle handle, int index, StringBuilder info, int size, out int needed);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool CloseWindowStation(nint station);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool CloseDesktop(nint desktop);
+
+    internal sealed class SafeWindowStationHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public SafeWindowStationHandle()
+            : base(ownsHandle: true)
+        {
+        }
+
+        protected override bool ReleaseHandle() => CloseWindowStation(handle);
+    }
+
+    internal sealed class SafeDesktopHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public SafeDesktopHandle()
+            : base(ownsHandle: true)
+        {
+        }
+
+        protected override bool ReleaseHandle() => CloseDesktop(handle);
+    }
 
     internal sealed class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
     {

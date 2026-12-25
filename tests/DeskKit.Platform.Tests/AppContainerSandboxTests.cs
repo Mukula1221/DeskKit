@@ -11,6 +11,7 @@ namespace DeskKit.Platform.Tests;
 public sealed class AppContainerSandboxTests : IDisposable
 {
     private const int Mismatch = 1;
+    private const int NotFound = 2;
     private const int AccessDenied = 5;
     private const int NotEnoughQuota = 1816;
     private const int OutOfMemory = 7003;
@@ -198,6 +199,46 @@ public sealed class AppContainerSandboxTests : IDisposable
         _box.Sandbox.AllowRead(_box.Folder);
 
         Assert.Equal(NotEnoughQuota, await _box.RunAsync("spawn"));
+    }
+
+    // 在同一個桌面的話，沙箱裡的程式截得到整個畫面、讀得到剪貼簿、監聽得到鍵盤，再從網路送出去
+    [Fact]
+    public async Task Child_IsNotOnTheDesktopOfTheUser()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.Equal(Mismatch, await _box.RunAsync("desktop", UserDesktop.Name()));
+    }
+
+    [Fact]
+    public async Task Child_CannotFindWindowsOfOtherPrograms()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        var title = $"DeskKitSandboxTest-{Guid.NewGuid():N}";
+        using var window = new UserDesktop.Window(title);
+
+        Assert.Equal(NotFound, await _box.RunAsync("window", title));
+    }
+
+    [Fact]
+    public async Task Child_CannotGoBackToTheDesktopOfTheUser()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+
+        Assert.NotEqual(0, await _box.RunAsync("user-desktop"));
+    }
+
+    // 建立沙箱的桌面時，這支程式要暫時換到別的視窗工作站。沒有換回來的話，之後的剪貼簿和新視窗都會跑到那邊
+    [Fact]
+    public async Task Start_LeavesThisProgramOnItsOwnDesktop()
+    {
+        _box.Sandbox.AllowRead(_box.Folder);
+        var before = UserDesktop.Name();
+
+        var codes = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => _box.RunAsync("ok"), TestContext.Current.CancellationToken)));
+
+        Assert.All(codes, code => Assert.Equal(0, code));
+        Assert.Equal(before, UserDesktop.Name());
     }
 
     [Fact]
