@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DeskKit.Core.Text;
 
 namespace DeskKit.Core.Tests;
@@ -27,6 +28,8 @@ public sealed class PlainTextBlocksTests
     [InlineData("網址是https://example.com。", "網址是[https://example.com](https://example.com)。")]
     [InlineData("結尾 https://example.com/a.", "結尾 [https://example.com/a](https://example.com/a).")]
     [InlineData("維基 https://example.com/A_(b) 好", "維基 [https://example.com/A_(b)](https://example.com/A_(b)) 好")]
+    [InlineData("括號 https://example.com/a(b).)]}!)", "括號 [https://example.com/a(b)](https://example.com/a(b)).)]}!)")]
+    [InlineData("括號 https://example.com/((a))) 好", "括號 [https://example.com/((a))](https://example.com/((a)))) 好")]
     [InlineData("<https://example.com>", "<[https://example.com](https://example.com)>")]
     [InlineData("HTTP://EXAMPLE.COM", "[HTTP://EXAMPLE.COM](HTTP://EXAMPLE.COM)")]
     [InlineData("沒加密 http://example.com", "沒加密 [http://example.com](http://example.com)")]
@@ -40,6 +43,21 @@ public sealed class PlainTextBlocksTests
     [InlineData("abchttps://example.com")]
     [InlineData("https://")]
     public void OtherThings_StayText(string text) => Assert.Equal(text, Show(PlainTextBlocks.Parse(text)));
+
+    // 每退一個字就把整段重數一次的寫法，要好幾十秒
+    [Theory]
+    [InlineData(')')]
+    [InlineData('.')]
+    public void ManyTrailingCharacters_AreFast(char trailing)
+    {
+        var text = "https://example.com/a" + new string(trailing, 500_000);
+        var watch = Stopwatch.StartNew();
+
+        var spans = ((RichParagraph)Assert.Single(PlainTextBlocks.Parse(text))).Spans;
+
+        Assert.Equal("https://example.com/a", Assert.IsType<RichLink>(spans[0]).Text);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
 
     [Fact]
     public void TooManyLinks_AfterTheLimit_StayText()

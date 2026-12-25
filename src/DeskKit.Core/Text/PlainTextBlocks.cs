@@ -8,6 +8,7 @@ public static class PlainTextBlocks
 
     private const string FullWidthStops = "，。、；：！？「」『』（）【】《》〈〉";
     private const string TrailingPunctuation = ".,;:!?";
+    private const string Closings = ")]}";
 
     /// <summary>純文字轉成段落。</summary>
     /// <remarks>
@@ -102,35 +103,19 @@ public static class PlainTextBlocks
         var end = at;
         while (end < line.Length && !EndsLink(line[end])) end++;
 
+        // 每一種右括號多出來幾個。只數一次，往回退的時候跟著扣：每退一個字都重數的話，一長串右括號會卡住好幾十秒
+        var link = line.AsSpan(at, end - at);
+        Span<int> unpaired = [link.Count(')') - link.Count('('), link.Count(']') - link.Count('['), link.Count('}') - link.Count('{')];
         while (end > at)
         {
-            var last = line[end - 1];
-            if (TrailingPunctuation.Contains(last) || IsUnpaired(line, at, end, last))
-            {
-                end--;
-                continue;
-            }
-
-            break;
+            var closing = Closings.IndexOf(line[end - 1]);
+            if (closing >= 0 && unpaired[closing] > 0) unpaired[closing]--;
+            else if (!TrailingPunctuation.Contains(line[end - 1])) break;
+            end--;
         }
 
         return end - at;
     }
 
     private static bool EndsLink(char c) => char.IsWhiteSpace(c) || c is '<' or '>' or '"' or '\'' || FullWidthStops.Contains(c);
-
-    private static bool IsUnpaired(string line, int start, int end, char last)
-    {
-        var open = last switch
-        {
-            ')' => '(',
-            ']' => '[',
-            '}' => '{',
-            _ => '\0',
-        };
-        if (open == '\0') return false;
-
-        var part = line.AsSpan(start, end - start);
-        return part.Count(last) > part.Count(open);
-    }
 }
