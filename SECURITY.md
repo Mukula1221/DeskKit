@@ -66,4 +66,5 @@ DeskKit 會保管密碼、解密檔案、載入別人寫的 DLL，所以漏洞�
 - 發布的程式不要把 Avalonia 的 log 開到 `Verbose`。
 - 顯示外面來的文字之前，先呼叫 `DisplayText.Clean`。自己解開 Markdown 或 HTML 的話，解開之後再用 `DisplayText.CleanFragment` 整理一次。
 - 準備好密碼或金鑰不見的情況。使用者可以刪掉，Windows 也可能漏存。
+- macOS 的程式每一版都用同一張憑證簽章。鑰匙圈照簽章認得是誰存的密碼，簽章換了會當成別的程式。使用者習慣了每次更新都按允許，就擋不住真的來偷密碼的程式。
 - 自己的專案也打開 NuGet 的漏洞檢查。寫法看 [`DeskKitSample.csproj`](samples/DeskKitSample/DeskKitSample.csproj) 的 `NuGetAudit` 開頭那三行。

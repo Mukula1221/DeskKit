@@ -196,7 +196,7 @@ internal sealed partial class SettingsWindow : Window
         }
         catch (Win32Exception)
         {
-            return false; // Windows 認證管理員讀不到，當作沒有存過，請使用者重新輸入
+            return false; // 讀不到，當作沒有存過，請使用者重新輸入
         }
     }
 
@@ -269,7 +269,7 @@ internal sealed partial class SettingsWindow : Window
 建立這個視窗要給三樣東西：
 
 - `JsonStore<Settings>` 存設定，看 [DeskKit.Core](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Core/README.md)。
-- `ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`。
+- `ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`，macOS 上用 `MacSecretStore`。
 - 向伺服器要聊天室清單的方法，這要自己寫。收到的密碼一定是那一台伺服器的。
 
 `FormModel` 的兩個函式：
@@ -647,7 +647,7 @@ desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
 **畫面**
 
 - 不會跟著 Windows 的「文字大小」設定變，因為 Avalonia 12.2.1 不支援。螢幕的縮放比例有效。
-- 只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。macOS 上的程式要包成 `.app`，系統通知才能用，不然 `ToastService.IsAvailable` 是 false。
+- 只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。macOS 上的程式要包成 `.app`，系統通知才能用，不然 `ToastService.IsAvailable` 是 false。
 
 **編譯**
 

@@ -12,7 +12,7 @@ public class EncryptNotes : ReadmeExample
         #region README
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "notes.bin");
 
-        // 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+        // 示範用的，程式關掉就忘記。要換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
         ISecretStore secrets = new MemorySecretStore();
 
         // 密碼庫裡沒有金鑰的話，會產生一把新的存進去

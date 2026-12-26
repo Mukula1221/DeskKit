@@ -89,7 +89,7 @@ internal sealed partial class SettingsWindow : Window
         }
         catch (Win32Exception)
         {
-            return false; // Windows 認證管理員讀不到，當作沒有存過，請使用者重新輸入
+            return false; // 讀不到，當作沒有存過，請使用者重新輸入
         }
     }
 

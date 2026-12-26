@@ -179,7 +179,7 @@ using DeskKit.Core.Storage;
 
 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "notes.bin");
 
-// 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+// 示範用的，程式關掉就忘記。要換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
 ISecretStore secrets = new MemorySecretStore();
 
 // 密碼庫裡沒有金鑰的話，會產生一把新的存進去
@@ -222,7 +222,7 @@ using DeskKit.Core.Storage;
 
 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "contents");
 
-// 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+// 示範用的，程式關掉就忘記。要換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
 var key = SecretKey.GetOrCreate(new MemorySecretStore(), "contents-key");
 var contents = new EncryptedFolder(folder, "contents", key);
 
@@ -251,7 +251,7 @@ using DeskKit.Core.Storage;
 
 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "diary.dat");
 
-// 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+// 示範用的，程式關掉就忘記。要換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
 var key = SecretKey.GetOrCreate(new MemorySecretStore(), "diary-key");
 
 // 舊版程式存的檔案。第 1 版的日記只有文字
@@ -458,4 +458,4 @@ catch (DownloadException ex) when (ex.Failure == DownloadFailure.Network)
 
 - 能不能從多個執行緒使用，寫在類別的說明，IDE 會顯示。
 - `Toast`、`IToastService` 和 `Appearance` 放在這裡，沒有畫面的程式碼才能要求跳通知和存外觀。實際做事的類別在 DeskKit.UI。
-- 只在 Windows 11 上執行過，Windows 10 和 macOS 還沒有試過。
+- 只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。

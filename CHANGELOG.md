@@ -2,6 +2,16 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.6.0 - 2026-12-27
+
+git 的 tag 是 `v0.6.0`。`DeskKit.Platform` 開始支援 macOS。macOS 只跑過自動測試，還沒有人實際用過。
+
+### DeskKit.Platform
+
+- `MacSecretStore`：把密碼存進 macOS 的鑰匙圈。
+- `MacStartup`：在 macOS 登入時自動啟動。
+- `SingleInstance` 和 `WakeMonitor` 在 macOS 也能用，原本會丟 `PlatformNotSupportedException`。
+
 ## 0.5.1 - 2026-12-27
 
 git 的 tag 是 `v0.5.1`。

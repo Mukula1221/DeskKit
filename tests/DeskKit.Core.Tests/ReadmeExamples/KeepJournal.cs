@@ -11,7 +11,7 @@ public class KeepJournal : ReadmeExample
         #region README
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "diary.dat");
 
-        // 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+        // 示範用的，程式關掉就忘記。要換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
         var key = SecretKey.GetOrCreate(new MemorySecretStore(), "diary-key");
 
         // 舊版程式存的檔案。第 1 版的日記只有文字

@@ -11,7 +11,7 @@ public class KeepContents : ReadmeExample
         #region README
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApp", "contents");
 
-        // 示範用的，程式關掉就忘記。在 Windows 上要換成 DeskKit.Platform 的 WindowsSecretStore
+        // 示範用的，程式關掉就忘記。要換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
         var key = SecretKey.GetOrCreate(new MemorySecretStore(), "contents-key");
         var contents = new EncryptedFolder(folder, "contents", key);
 

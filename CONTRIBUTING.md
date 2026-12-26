@@ -50,7 +50,7 @@ dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 - `Architecture.Tests`：依賴規則、安全相關的編譯設定、文件的範例，以及打包好的套件。
 - `DeskKit.Forms.Tests`：欄位和檢查規則。
 - `DeskKit.Core.Tests`：存檔、log、背景工作和插件。
-- `DeskKit.Platform.Tests`：Windows 的功能。會用到真正的認證管理員和 registry。
+- `DeskKit.Platform.Tests`：作業系統的功能。Windows 上會用到真正的認證管理員和 registry，macOS 上會用到真正的鑰匙圈。
 - `DeskKit.UI.Tests`：畫面。不會真的打開視窗。
 
 `tests/TestPlugins` 是測試用的假插件，不是測試。
@@ -72,7 +72,8 @@ dotnet test --project tests/DeskKit.Core.Tests --filter-class "*SupervisorTests"
 - 其他註解只寫「為什麼」，不要重複程式碼在做什麼。
 - 時間一律透過 `TimeProvider`，測試才能自己控制時間。
 - 密碼不能出現在 `ToString()`、例外訊息和 log。
-- 呼叫 Windows 的函式要加 `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`。
+- 呼叫 Windows 的函式要加 `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`。呼叫 macOS 的函式要寫 `/System/Library/` 開頭的完整路徑。
+- 只有某個系統能用的類別要加 `[SupportedOSPlatform]`，兩個系統都能用的就加兩個。
 - C# 的警告會讓編譯失敗。XAML 的警告不會，但是也要改掉。不要關掉警告，改掉原因。
 
 ## 發現 bug 的時候，先寫測試

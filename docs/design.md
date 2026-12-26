@@ -33,7 +33,8 @@ DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [D
 ## 支援的系統
 
 - Windows 10 22H2 以上、Windows 11，64 位元。
-- `DeskKit.Forms`、`DeskKit.Core`、`DeskKit.UI` 也要能在 macOS 14 以上執行。`DeskKit.Platform` 的 macOS 做法還沒有，會先丟 `PlatformNotSupportedException`，不能假裝成功。
+- macOS 14 以上。`DeskKit.Platform` 的沙箱還沒有 macOS 的做法，會丟 `PlatformNotSupportedException`，不能假裝成功。
+- macOS 只在 GitHub 的 Mac 上跑過自動測試，還沒有人實際用過。
 - `DeskKit.Updates` 只在 Windows 上試過，macOS 的安裝和換版本還沒有試過。
 
 ## 外觀

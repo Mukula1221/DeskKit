@@ -9,10 +9,11 @@ namespace DeskKit.Platform;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 「同時只有一個」是指同一個 Windows 帳號的同一次登入。遠端桌面和坐在電腦前面是兩次登入，可以各執行一個。
+/// Windows 上「同時只有一個」是指同一個帳號的同一次登入。遠端桌面和坐在電腦前面是兩次登入，可以各執行一個。
+/// macOS 上是同一個使用者只能執行一個。
 /// </para>
 /// <para>
-/// 一般身分執行的程式，和同一個帳號「以系統管理員身分執行」的，會被當成同一個程式，兩邊都通知得到對方。
+/// Windows 上一般身分執行的程式，和同一個帳號「以系統管理員身分執行」的，會被當成同一個程式，兩邊都通知得到對方。
 /// 用另一個帳號執行的看不到，看 <see cref="TryStart"/> 的 <see cref="UnauthorizedAccessException"/>。
 /// </para>
 /// <para>
@@ -25,7 +26,7 @@ namespace DeskKit.Platform;
 /// 第二個程式才能在準備畫面和登記系統通知之前就結束。
 /// </para>
 /// <para>
-/// 把 <see cref="TryStart"/> 回傳的物件留到程式結束。程式結束時（包含當掉）Windows 會自動讓出名稱，不會卡住下一次啟動。
+/// 把 <see cref="TryStart"/> 回傳的物件留到程式結束。程式結束時（包含當掉）作業系統會自動讓出名稱，不會卡住下一次啟動。
 /// </para>
 /// </remarks>
 // 標出哪些系統能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
@@ -66,9 +67,9 @@ public sealed class SingleInstance : IDisposable
     /// <exception cref="ArgumentNullException">任何參數是 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="appName"/> 是空字串。</exception>
     /// <exception cref="UnauthorizedAccessException">
-    /// 名稱在同一次登入裡被別的帳號占用，沒辦法通知對方。通常是有人用另一個帳號（例如另一個系統管理員的帳號）執行了同一個程式。
+    /// 只有 Windows 會丟：名稱在同一次登入裡被別的帳號占用，沒辦法通知對方。通常是有人用另一個帳號（例如另一個系統管理員的帳號）執行了同一個程式。
     /// </exception>
-    /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows，其他系統還沒有做。</exception>
+    /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows 或 macOS。</exception>
     public static SingleInstance? TryStart(string appName, Action onStartedAgain)
     {
         ArgumentException.ThrowIfNullOrEmpty(appName);

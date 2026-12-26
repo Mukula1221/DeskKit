@@ -21,7 +21,7 @@ public interface IWakeMonitor : IDisposable
 }
 
 /// <summary>
-/// Windows 的 <see cref="IWakeMonitor"/>。建立之後就開始聽，用完一定要 <see cref="Dispose"/>。可以從任何執行緒呼叫。
+/// Windows 和 macOS 的 <see cref="IWakeMonitor"/>。建立之後就開始聽，用完一定要 <see cref="Dispose"/>。可以從任何執行緒呼叫。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,10 +34,13 @@ public interface IWakeMonitor : IDisposable
 /// 裝了虛擬網路卡（例如虛擬機器用的）的電腦，拔掉網路線也可能還是算有網路，這時會多觸發一次。
 /// </para>
 /// <para>
-/// 醒來的通知來自 <see cref="SystemEvents"/>。它第一次使用時會自己開一個背景執行緒，在上面建立隱藏的視窗來收 Windows 的訊息，
+/// Windows 上醒來的通知來自 <see cref="SystemEvents"/>。它第一次使用時會自己開一個背景執行緒，在上面建立隱藏的視窗來收 Windows 的訊息，
 /// 所以在哪個執行緒建立這個物件都可以，也不需要自己的 message loop。有兩種情況收不到：
 /// 程式是 Windows service，或 Windows 沒有送出醒來的訊息，例如電腦自己醒來做事、沒有人操作。
 /// 有些筆電用的 Modern Standby 也可能不送。這些情況只能靠網路改變的通知，所以程式自己的定時重試不能拿掉。
+/// </para>
+/// <para>
+/// macOS 上每 30 秒看一次時間，隔超過 1 分鐘才輪到就算睡過。所以醒來之後最慢 30 秒才開始算那 5 秒，睡很短的不會觸發。
 /// </para>
 /// </remarks>
 // 標出哪些系統能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
@@ -65,8 +68,8 @@ public sealed class WakeMonitor : IWakeMonitor
     /// <summary>開始聽電腦醒來和網路改變。</summary>
     /// <param name="time">5 秒用這個時間計算。</param>
     /// <exception cref="ArgumentNullException"><paramref name="time"/> 是 null。</exception>
-    /// <exception cref="NetworkInformationException">Windows 沒辦法通知網路改變。</exception>
-    /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows，其他系統還沒有做。</exception>
+    /// <exception cref="NetworkInformationException">作業系統沒辦法通知網路改變。</exception>
+    /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows 或 macOS。</exception>
     public WakeMonitor(TimeProvider time)
         : this(time, NetworkInterface.GetIsNetworkAvailable)
     {
