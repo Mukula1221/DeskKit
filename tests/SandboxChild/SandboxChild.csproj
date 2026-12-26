@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- AppContainerSandboxTests 在沙箱裡執行的小程式，一次檢查一件事，用結束代碼回報 -->
+  <!-- AppContainerSandboxTests 和 SeatbeltSandboxTests 在沙箱裡執行的小程式，一次檢查一件事，用結束代碼回報 -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>

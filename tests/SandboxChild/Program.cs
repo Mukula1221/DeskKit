@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
 // 一次做一件事，用結束代碼回報。讀到的內容不印也不回傳，只回報做不做得到。
+// macOS 的結束代碼只有 0 到 255，超過的只留最低的 8 個 bit
 const int Done = 0;
 const int Mismatch = 1;
 const int NotFound = 2;
@@ -17,6 +19,7 @@ try
     {
         "ok" => Done,
         "read" => Run(() => File.ReadAllBytes(args[1])),
+        "list" => Run(() => _ = Directory.GetFileSystemEntries(args[1])),
         "write" => Write(args[1]),
         "cred" => ReadCredential(args[1]),
         "spawn" => Spawn(),
@@ -27,6 +30,13 @@ try
         "desktop" => DesktopName() == args[1] ? Done : Mismatch,
         "window" => Native.FindWindowW(null, args[1]) != 0 ? Done : NotFound,
         "user-desktop" => OpenUserDesktop(),
+        "own" => string.Equals(Environment.GetEnvironmentVariable(args[1]), args[2], StringComparison.Ordinal) ? Write(args[2]) : Mismatch,
+        "zone" => TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.UtcNow).ToString() == args[1] ? Done : Mismatch,
+        "tcp" => Connect(new Socket(SocketType.Stream, ProtocolType.Tcp), s => s.Connect(args[1], int.Parse(args[2]))),
+        "socket" => Connect(new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified), s => s.Connect(new UnixDomainSocketEndPoint(args[1]))),
+        "https" => Https(args[1]),
+        "keychain" => MacNative.FindPassword(args[1], args[2]) == 0 ? Done : NotFound,
+        "service" => MacNative.FindService(args[1]) == 0 ? Done : NotFound,
         _ => Other,
     };
 }
@@ -74,7 +84,9 @@ static int ReadCredential(string target)
 
 static int Spawn()
 {
-    var start = new ProcessStartInfo("cmd.exe", "/c exit 0") { UseShellExecute = false, CreateNoWindow = true };
+    var start = OperatingSystem.IsWindows()
+        ? new ProcessStartInfo("cmd.exe", "/c exit 0") { UseShellExecute = false, CreateNoWindow = true }
+        : new ProcessStartInfo("/usr/bin/true") { UseShellExecute = false };
     using var child = Process.Start(start) ?? throw new InvalidOperationException("Process.Start 回傳 null");
     child.WaitForExit();
     return Done;
@@ -90,6 +102,29 @@ static int Allocate(int megabytes)
         kept.Add(block);
     }
     GC.KeepAlive(kept);
+    return Done;
+}
+
+static int Connect(Socket socket, Action<Socket> connect)
+{
+    using (socket)
+    {
+        try
+        {
+            connect(socket);
+            return Done;
+        }
+        catch (SocketException e) when (e.SocketErrorCode == SocketError.AccessDenied)
+        {
+            return Denied;
+        }
+    }
+}
+
+static int Https(string address)
+{
+    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    using var answer = http.GetAsync(new Uri(address), HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
     return Done;
 }
 
@@ -120,6 +155,27 @@ static int OpenUserDesktop()
 
     var error = Marshal.GetLastWin32Error();
     return Native.OpenInputDesktop(0, false, maximumAllowed) != 0 ? Done : error;
+}
+
+internal static class MacNative
+{
+    private const string LibSystem = "/usr/lib/libSystem.B.dylib";
+    private const string Security = "/System/Library/Frameworks/Security.framework/Security";
+
+    /// <returns>macOS 的 OSStatus，0 是讀到了。</returns>
+    public static int FindPassword(string service, string account) => SecKeychainFindGenericPassword(
+        0, (uint)System.Text.Encoding.UTF8.GetByteCount(service), service, (uint)System.Text.Encoding.UTF8.GetByteCount(account), account, out _, out _, 0);
+
+    /// <summary>連不連得到系統的服務，例如剪貼簿。</summary>
+    public static int FindService(string name) =>
+        bootstrap_look_up((uint)Marshal.ReadInt32(NativeLibrary.GetExport(NativeLibrary.Load(LibSystem), "bootstrap_port")), name, out _);
+
+    [DllImport(Security, CharSet = CharSet.Ansi)]
+    private static extern int SecKeychainFindGenericPassword(
+        nint keychain, uint serviceLength, string service, uint accountLength, string account, out uint passwordLength, out nint password, nint item);
+
+    [DllImport(LibSystem, CharSet = CharSet.Ansi)]
+    private static extern int bootstrap_look_up(uint bootstrap, string name, out uint port);
 }
 
 internal static class Native

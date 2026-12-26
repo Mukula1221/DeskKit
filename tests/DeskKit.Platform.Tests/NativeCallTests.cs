@@ -23,6 +23,7 @@ public class NativeCallTests
                 "MacStartup: macos",
                 "SandboxLimits: windows",
                 "SandboxedProcess: windows",
+                "SeatbeltSandbox: macos",
                 "SingleInstance: macos windows",
                 "WakeMonitor: macos windows",
                 "WindowsSecretStore: windows",
@@ -44,8 +45,9 @@ public class NativeCallTests
         // 一個都沒找到代表這個測試的找法壞了，不是沒問題
         Assert.NotEmpty(calls);
 
-        // macOS 的寫完整路徑，不會去別的地方找
-        Assert.All(calls.Where(call => !call.GetCustomAttribute<DllImportAttribute>()!.Value.StartsWith("/System/Library/Frameworks/", StringComparison.Ordinal)), call => Assert.Equal(
+        // macOS 的寫完整路徑，不會去別的地方找。這兩個資料夾只有系統寫得進去
+        string[] macFolders = ["/System/Library/Frameworks/", "/usr/lib/"];
+        Assert.All(calls.Where(call => !macFolders.Any(folder => call.GetCustomAttribute<DllImportAttribute>()!.Value.StartsWith(folder, StringComparison.Ordinal))), call => Assert.Equal(
             DllImportSearchPath.System32,
             call.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()?.Paths));
     }
