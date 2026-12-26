@@ -39,6 +39,9 @@ internal sealed class MacNotificationCenter : IMacNotificationCenter
 {
     private const string Framework = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
 
+    // macOS 要顯示通知之前會問程式
+    private const string Showing = "userNotificationCenter:willPresentNotification:withCompletionHandler:";
+
     // UNAuthorizationOptions：sound、alert
     private const int Permissions = 2 | 4;
 
@@ -61,11 +64,15 @@ internal sealed class MacNotificationCenter : IMacNotificationCenter
         NativeLibrary.Load(Framework);
         _current = this;
         _center = ObjC.Send(ObjC.Class("UNUserNotificationCenter"), "currentNotificationCenter");
-        ObjC.Send(_center, "setDelegate:", ObjC.Create(
+        var handler = ObjC.Create(
             "DeskKitNotificationDelegate",
             "UNUserNotificationCenterDelegate",
-            ("userNotificationCenter:willPresentNotification:withCompletionHandler:", "v@:@@@?", new CenterMethod(OnShowing)),
-            ("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", "v@:@@@?", new CenterMethod(OnResponse))));
+            (Showing, "v@:@@@?", new CenterMethod(OnShowing)),
+            ("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", "v@:@@@?", new CenterMethod(OnResponse)));
+
+        // .NET 第一次執行一段程式時要先編譯，要 150 毫秒左右。macOS 等不到回答的話，會把第一則通知直接收進通知中心，不跳出來。所以先跑一次
+        ObjC.Send(handler, Showing, _center, 0, ObjC.Block(new BlockWithNumber((_, _) => { })));
+        ObjC.Send(_center, "setDelegate:", handler);
     }
 
     private delegate void CenterMethod(nint self, nint selector, nint center, nint subject, nint done);
