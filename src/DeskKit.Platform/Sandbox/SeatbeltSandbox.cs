@@ -15,6 +15,7 @@ namespace DeskKit.Platform.Sandbox;
 /// <para>一般使用者就能用，不用系統管理員權限。可以從多個執行緒呼叫，但是一個物件只給一支程式用。</para>
 /// <para>
 /// 裡面的程式連得到網路，包含公司內部的主機，因為 macOS 的沙箱分不出內網和外網。這台電腦自己開的 port 和別的程式的 socket 連不到。
+/// 只能用 IPv4。.NET 的程式會自動改用 IPv4，不用另外設定。
 /// </para>
 /// <para>
 /// 用的是系統的 <c>sandbox-exec</c>。Apple 把它標成不建議使用，但是目前每一版 macOS 都有。哪一天拿掉了，<see cref="Start"/> 會丟例外，
@@ -48,8 +49,9 @@ public sealed class SeatbeltSandbox
         (allow file-read* file-write* (subpath (param "FOLDER")))
 
         ; 查網址、讀 proxy 設定、驗憑證。SecurityServer 是驗憑證要用的，鑰匙圈的檔案沒有開放，所以讀不到密碼
-        (allow network-outbound (remote ip) (literal "/private/var/run/mDNSResponder"))
-        (deny network-outbound (remote ip "localhost:*"))
+        ; 只開放 IPv4：::ffff:127.0.0.1 這種寫法連得到本機，但是 localhost 的規則認不出來
+        (allow network-outbound (remote ip4 "*:*") (literal "/private/var/run/mDNSResponder"))
+        (deny network-outbound (remote ip4 "localhost:*"))
         (allow system-socket)
         (allow mach-lookup
           (global-name "com.apple.SystemConfiguration.configd") (global-name "com.apple.SystemConfiguration.DNSConfiguration")
@@ -215,6 +217,9 @@ public sealed class SeatbeltSandbox
         // 時區是使用者的設定，沙箱裡讀不到，不帶過去的話時間會差好幾個小時
         target["TZ"] = TimeZoneInfo.Local.Id;
         target["DOTNET_GCHeapHardLimit"] = heapLimit.ToString("X", CultureInfo.InvariantCulture);
+
+        // 沙箱只開放 IPv4，不說的話 .NET 會用 IPv6 的 socket 連 IPv4 的位址，連不出去
+        target["DOTNET_SYSTEM_NET_DISABLEIPV6"] = "1";
 
         // .NET 的偵錯通道，別的程式連得進來
         target["DOTNET_EnableDiagnostics"] = "0";

@@ -144,15 +144,24 @@ public sealed class SeatbeltSandboxTests : IDisposable
     [Fact]
     public async Task Child_ReachesTheServicesItNeeds() => Assert.Equal(Done, await RunAsync("service", "com.apple.trustd.agent"));
 
-    // 這台電腦上的其他程式常開 port 給自己用，不會檢查是誰連的
-    [Fact]
-    public async Task Child_CannotConnectToThisMac()
+    // 這台電腦上的其他程式常開 port 給自己用，不會檢查是誰連的。每一種寫法都要擋
+    [Theory]
+    [InlineData("4", "127.0.0.1")]
+    [InlineData("4", "127.0.0.2")]
+    [InlineData("6", "::1")]
+    [InlineData("6", "::ffff:127.0.0.1")]
+    [InlineData("4", "0.0.0.0")]
+    [InlineData("4", "這台電腦在區域網路的位址")]
+    public async Task Child_CannotConnectToThisMac(string family, string address)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        if (!IPAddress.TryParse(address, out _)) address = LanAddress();
+        using var listener = TcpListener.Create(0);
         listener.Start();
 
-        Assert.Equal(Denied, await RunAsync("tcp", "127.0.0.1", $"{((IPEndPoint)listener.LocalEndpoint).Port}"));
-        Assert.False(listener.Pending());
+        var result = await RunAsync("tcp", family, address, $"{((IPEndPoint)listener.LocalEndpoint).Port}");
+
+        Assert.False(listener.Pending(), $"用 {address} 連到了");
+        Assert.Equal(Denied, result);
     }
 
     [Fact]
@@ -280,6 +289,14 @@ public sealed class SeatbeltSandboxTests : IDisposable
     }
 
     private static string DotnetRoot => Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
+
+    private static string LanAddress()
+    {
+        // 不會真的送出東西，只是問系統會用哪個位址
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        socket.Connect(IPAddress.Parse("192.0.2.1"), 9);
+        return ((IPEndPoint)socket.LocalEndPoint!).Address.ToString();
+    }
 
     private Task<int> RunAsync(params string[] arguments) => RunAsync(_sandbox, arguments);
 

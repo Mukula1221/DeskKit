@@ -32,7 +32,7 @@ try
         "user-desktop" => OpenUserDesktop(),
         "own" => string.Equals(Environment.GetEnvironmentVariable(args[1]), args[2], StringComparison.Ordinal) ? Write(args[2]) : Mismatch,
         "zone" => TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.UtcNow).ToString() == args[1] ? Done : Mismatch,
-        "tcp" => Connect(new Socket(SocketType.Stream, ProtocolType.Tcp), s => s.Connect(args[1], int.Parse(args[2]))),
+        "tcp" => Connect(SocketFor(args[1]), s => s.Connect(System.Net.IPAddress.Parse(args[2]), int.Parse(args[3]))),
         "socket" => Connect(new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified), s => s.Connect(new UnixDomainSocketEndPoint(args[1]))),
         "https" => Https(args[1]),
         "keychain" => MacNative.FindPassword(args[1], args[2]) == 0 ? Done : NotFound,
@@ -103,6 +103,13 @@ static int Allocate(int megabytes)
     }
     GC.KeepAlive(kept);
     return Done;
+}
+
+// 惡意的程式不會照設定用 IPv4，所以自己指定要用哪一種 socket
+static Socket SocketFor(string family)
+{
+    if (family == "4") return new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+    return new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp) { DualMode = true };
 }
 
 static int Connect(Socket socket, Action<Socket> connect)
