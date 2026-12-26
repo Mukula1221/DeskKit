@@ -2,6 +2,30 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.7.0 - 2026-12-27
+
+git 的 tag 是 `v0.7.0`。macOS 上跳得出通知，也能把程式關進沙箱、自己更新。macOS 只跑過自動測試，還沒有人實際用過。
+
+### 不相容的改動
+
+- 每個系統有自己的主程式索引。`HostUpdates` 的建構式、`HostIndex.Read`、`HostReleases.IndexAddress` 和 `HostReleases.SignatureAddress` 要多給 `HostSystem`，`HostReleases.IndexFileName` 和 `SignatureFileName` 從常數改成方法。Windows 的檔名和格式沒有變，已經裝好的程式照樣收得到更新。
+- 打開系統通知改用 `WithToasts`，參數和 `WithAppNotifications` 一樣。Windows 不改也能用，macOS 不改的話通知收不回來。
+
+### DeskKit.UI
+
+- `ToastService` 在 macOS 收得回已經跳出來的通知，也有按鈕和聲音。
+- `ToastService.RequestPermissionAsync`：在 macOS 問使用者能不能跳通知，並回報現在有沒有允許。
+- `MenuBarIcon`：畫 macOS 選單列的圖示，字寫在右邊。
+- `MacApp`：只在視窗打開時出現在 Dock、不讓 macOS 把背景的計時器放慢、讀「減少動態效果」的設定。
+
+### DeskKit.Platform
+
+- `SeatbeltSandbox`：在 macOS 把程式關進沙箱。
+
+### DeskKit.Updates
+
+- macOS 的程式看 `host-index-macos.json`。索引裡寫著是哪個系統，不一樣就不收。
+
 ## 0.6.0 - 2026-12-27
 
 git 的 tag 是 `v0.6.0`。`DeskKit.Platform` 開始支援 macOS。macOS 只跑過自動測試，還沒有人實際用過。

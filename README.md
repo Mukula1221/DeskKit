@@ -6,7 +6,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 >
 > 現在要用的話，照[用自己打包的套件](#用自己打包的套件)做。
 >
-> 目前是 0.6.0，介面還可能改變。只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。
+> 目前是 0.7.0，介面還可能改變。只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。
 
 ## 要用哪一個
 
@@ -27,12 +27,13 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 登入電腦時自動啟動 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
 | 讓程式同時只執行一個 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
 | 電腦醒來或網路恢復時收到通知 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
-| 把一支程式關進 Windows 的沙箱 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
+| 把一支程式關進沙箱 | [`DeskKit.Platform`](src/DeskKit.Platform/README.md) |
 | 在 Avalonia 程式裡換外觀 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 從欄位清單產生設定表單 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 跳系統通知 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 解除安裝時清掉系統通知的登記 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 畫有數字的常駐圖示 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 在 macOS 只在視窗打開時出現在 Dock | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 請使用者選檔案 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 顯示一篇有連結、可以選取文字的內文 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 讓程式自己下載新版，下次啟動時換上去 | [`DeskKit.Updates`](src/DeskKit.Updates/README.md) |
@@ -76,7 +77,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 3. 從那個資料夾安裝：
 
    ```bash
-   dotnet add package DeskKit.Core --version 0.6.0
+   dotnet add package DeskKit.Core --version 0.7.0
    ```
 
    找不到套件的話，代表第 2 步的路徑不對。不要改成從 nuget.org 安裝。
@@ -87,7 +88,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 下面的[範例](#先看範例)也是 `dotnet new` 的範本。用範本開的專案已經放好 `nuget.config`，不用照上面第 2 步自己複製。
 
-把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.6.0`。然後在 `deskkit` 的上一層執行：
+把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.7.0`。然後在 `deskkit` 的上一層執行：
 
 ```bash
 dotnet new install deskkit/samples/DeskKitSample
@@ -143,12 +144,11 @@ Windows 都是指 64 位元。
 | 套件 | Windows 11 | Windows 10 22H2 以上 | macOS 14 以上 |
 |---|---|---|---|
 | `DeskKit.Forms`、`DeskKit.Core`、`DeskKit.UI` | 執行過 | 目標是支援，還沒有試過 | 只跑過自動測試 |
-| `DeskKit.Platform` | 執行過 | 目標是支援，還沒有試過 | 只跑過自動測試。沙箱還沒有做，會丟 `PlatformNotSupportedException` |
+| `DeskKit.Platform` | 執行過 | 目標是支援，還沒有試過 | 只跑過自動測試 |
 
 ## 目前的限制
 
 - 只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。
-- 把程式關進沙箱只有 Windows 能用。其他系統會丟例外，不會假裝成功。
 - 插件不能帶原生 DLL，也就是不是 .NET 寫的 DLL。
 - 畫面不會跟著 Windows 的「文字大小」設定變，因為 Avalonia 12.2.1 不支援。螢幕的縮放比例有效。
 - 各個套件自己的限制，寫在各自的 README。

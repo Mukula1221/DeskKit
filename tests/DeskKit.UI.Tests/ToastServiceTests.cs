@@ -457,7 +457,7 @@ public sealed class ToastServiceTests
     [Fact]
     public Task WithoutNotifications_NothingHappens() => HeadlessApp.Run(() =>
     {
-        // 測試的程式沒有呼叫 WithAppNotifications
+        // 測試的程式沒有呼叫 WithToasts
         var service = new ToastService();
         service.Failed += _ => Assert.Fail("不能用不算失敗，IsAvailable 已經說明了。");
 

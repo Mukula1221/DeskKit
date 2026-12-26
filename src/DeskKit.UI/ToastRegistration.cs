@@ -9,7 +9,7 @@ namespace DeskKit.UI;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 程式打開系統通知時（<c>WithAppNotifications</c>），通知套件會在 registry 登記兩樣東西：
+/// 程式打開系統通知時（<c>WithToasts</c>），通知套件會在 registry 登記兩樣東西：
 /// <c>HKCU\Software\Classes\AppUserModelId\{名稱}</c> 讓 Windows 認得這支程式，
 /// 它的 <c>CustomActivator</c> 指到 <c>HKCU\Software\Classes\CLSID\{…}</c>，記著點了通知要啟動哪個程式（<c>LocalServer32</c>）。
 /// 程式刪掉之後這兩樣還留著，點舊的通知會試著啟動一個不存在的程式。這裡兩樣一起刪。

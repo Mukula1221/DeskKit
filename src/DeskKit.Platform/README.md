@@ -10,7 +10,7 @@
 | 開機自動啟動 | `WindowsStartup` | `MacStartup` |
 | 同時只執行一個 | `SingleInstance` | `SingleInstance` |
 | 電腦醒來或網路恢復 | `WakeMonitor` | `WakeMonitor` |
-| 把程式關進沙箱 | `AppContainerSandbox` | 還沒有 |
+| 把程式關進沙箱 | `AppContainerSandbox` | `SeatbeltSandbox` |
 
 在不支援的系統上呼叫會丟 `PlatformNotSupportedException`，不會假裝成功。每個類別都標了支援哪些系統，沒有先判斷作業系統的話，編譯時會有警告。
 
@@ -153,3 +153,16 @@ static IStartupRegistration OpenStartup() =>
 - 連本機的 TCP 會被擋，跟沙箱裡的程式溝通用 `CreatePipe`。
 - `Start` 開的程式放在 job 裡：不能再開別的程式，記憶體有上限，`SandboxedProcess.Kill` 或主程式結束時跟著結束。
 - AppContainer 建立之後會一直留在這個使用者底下，不用了要呼叫 `Delete`。
+
+**`SeatbeltSandbox`（把程式關進沙箱）**
+
+- 只有 macOS。一般使用者就能用，不用系統管理員權限。用的是系統內建的 `sandbox-exec`，這台 Mac 沒有的話，`Start` 丟 `Win32Exception`，不會改成不關沙箱。
+- 程式本身所在的資料夾要先 `AllowRead`，不然程式開不起來。程式要讀的其他資料夾也一樣。用電腦上的 .NET 執行的程式，.NET 的資料夾也要開放。
+- 沙箱裡的程式只寫得進 `Folder`。`HOME` 和 `TMPDIR` 指到那裡，用 `environment` 也蓋不掉。
+- 沙箱裡的程式拿不到你的程式的環境變數，只有語言、proxy 和找得到 .NET 需要的會帶過去。
+- 沙箱裡的程式讀不到使用者的檔案和鑰匙圈，碰不到畫面、剪貼簿和別的程式，也不能開別的程式。
+- 連得到網路，包含公司內部的主機。這台電腦自己的 port 和別的程式的 socket 連不到，跟沙箱裡的程式溝通用 `CreatePipe`。
+- 只能用 IPv4。.NET 的程式會自動改用 IPv4。
+- `heapLimit` 只限制得了 .NET 程式的物件。
+- 你的程式當掉時，沙箱裡的程式不會跟著結束，要自己發現通道斷了就結束。
+- `Folder` 不用了要自己刪掉。

@@ -523,7 +523,7 @@ internal sealed class TrashPage(Window owner, Appearance look)
    ```csharp
    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
        .UsePlatformDetect()
-       .WithAppNotifications(new AppNotificationOptions
+       .WithToasts(new AppNotificationOptions
        {
            AppName = "DeskKit 範例",
            AppUserModelId = "DeskKit.Sample",
@@ -532,13 +532,18 @@ internal sealed class TrashPage(Window owner, Appearance look)
        });
    ```
 
-   `WithAppNotifications` 在 `Avalonia.Labs.Notifications` 這個 namespace。
+   `WithToasts` 在 `DeskKit.UI`，`AppNotificationOptions` 在 `Avalonia.Labs.Notifications`。Windows 用這個套件跳通知。macOS 用 DeskKit 自己的做法，因為套件在 macOS 收不回已經跳出來的通知，也沒有按鈕。
 
 2. 在 `App.axaml.cs` 的 `OnFrameworkInitializationCompleted` 建立一個，整支程式共用。太早建立的話會跳不出通知。
 
    ```csharp
    var toasts = new ToastService();
+
+   // macOS 第一次要問使用者能不能跳通知，問過就不會再問。其他系統不用問
+   _ = toasts.RequestPermissionAsync();
    ```
+
+   `RequestPermissionAsync` 回傳使用者有沒有允許。沒有允許的話，每一則通知都跳不出來，要請使用者到系統設定打開。使用者可能之後才改，所以每次打開視窗時再問一次現在的狀態。
 
 3. 訂閱 `Failed`。通知跳不出來的時候，程式才能用別的方式告訴使用者。
 
@@ -579,7 +584,7 @@ internal sealed class TrashPage(Window owner, Appearance look)
 - 按鈕最多 5 個，由左到右照清單的順序。按鈕上的字整理成一行，最多 40 字。
 - 按了按鈕不算點了通知，只觸發 `ButtonClicked`，不觸發 `Clicked`。觸發之前那則通知已經收掉了。
 - 同一個 `Id` 再呼叫一次 `Show`，按鈕也會換掉。新的那則沒有按鈕的話，按鈕就拿掉。
-- 只有 Windows 會顯示按鈕。其他系統照樣跳通知，但是沒有按鈕，所以按鈕能做的事，程式裡也要做得到。
+- Windows 和 macOS 都有按鈕，macOS 要把滑鼠移到通知上才看得到。其他系統照樣跳通知，但是沒有按鈕，所以按鈕能做的事，程式裡也要做得到。
 
 **程式重新啟動之後，上次留下的通知（Windows）：**
 
@@ -631,7 +636,12 @@ desktop.Exit += (_, _) => supervisor.DisposeAsync().AsTask().Wait();
 
 ## 常駐圖示和選擇檔案
 
-- `BadgeIcon.Draw` 畫常駐圖示，也就是工作列右邊的小圖示。右下角可以加 1 到 3 個字，縮到 16x16 還看得清楚。
+- `BadgeIcon.Draw` 畫 Windows 的常駐圖示，也就是工作列右邊的小圖示。右下角可以加 1 到 3 個字，縮到 16x16 還看得清楚。
+- `MenuBarIcon.Draw` 畫 macOS 選單列的圖示，黑色線條，字寫在右邊。要用 `MacOSProperties.SetIsTemplateIcon(圖示, true)` 設成 template，macOS 才會照選單列的深淺換顏色。
+- macOS 的選單跟著系統的深淺，不跟著程式的外觀，所以選單項目不要放自己畫的圖示。
+- `MacApp.ShowInDock` 決定程式要不要出現在 Dock。常駐的程式只在視窗打開時出現，`Info.plist` 的 `LSUIElement` 也要設成 true。
+- `MacApp.KeepTimersOnTime` 讓程式沒有視窗時，macOS 不會把計時器放慢。定時檢查的程式啟動時呼叫一次。
+- `MacApp.ReducesMotion` 是使用者有沒有打開「減少動態效果」，是 true 的話把 `LookManager.Motion` 關掉。
 - 常駐圖示的右鍵選單是 Avalonia 自己開的小視窗，`LookManager` 管不到。程式啟動時呼叫一次 `TrayMenuLook.Follow(() => 目前的外觀)`，選單每次打開都會套上當下的外觀。選單的樣子照 Windows 11：圓角、細框線，滑鼠移過去是淺灰底。視窗裡的 `MenuFlyout` 也是同樣的樣子。
 - 選單項目的圖示（`NativeMenuItem.Icon`）是點陣圖，不會自己換顏色。用 `TrayMenuLook.ColorsFor(外觀)` 拿到選單的文字顏色和主題色來畫，外觀或 Windows 的主題色變了再畫一次。
   - `TrayMenuLook` 靠 Avalonia 12.2.1 的內部做法找出選單視窗。升級 Avalonia 後，要確認右鍵選單的顏色還有跟著外觀。

@@ -66,6 +66,9 @@ internal sealed partial class App : Application
         }
 
         var toasts = new ToastService();
+
+        // macOS 第一次要問使用者能不能跳通知，問過就不會再問。其他系統不用問
+        _ = toasts.RequestPermissionAsync();
         var check = new DiskCheck(settings, toasts);
         var supervisor = new Supervisor(check.RunAsync, DiskCheck.Options, TimeProvider.System);
 

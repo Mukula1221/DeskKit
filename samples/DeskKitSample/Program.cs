@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Labs.Notifications;
 using DeskKit.Platform;
+using DeskKit.UI;
 
 namespace DeskKitSample;
 
@@ -9,8 +10,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // SingleInstance 只有 Windows 能用，其他系統照樣啟動，只是可以開好幾個
-        if (!OperatingSystem.IsWindows())
+        // SingleInstance 只有 Windows 和 macOS 能用，其他系統照樣啟動，只是可以開好幾個
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
             return Run(args);
 
         SingleInstance? instance;
@@ -32,7 +33,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
-        .WithAppNotifications(new AppNotificationOptions
+        .WithToasts(new AppNotificationOptions
         {
             AppName = "DeskKit 範例",
             AppUserModelId = "DeskKit.Sample",

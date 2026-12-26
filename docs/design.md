@@ -33,9 +33,8 @@ DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [D
 ## 支援的系統
 
 - Windows 10 22H2 以上、Windows 11，64 位元。
-- macOS 14 以上。`DeskKit.Platform` 的沙箱還沒有 macOS 的做法，會丟 `PlatformNotSupportedException`，不能假裝成功。
+- macOS 14 以上。某個系統做不到的功能丟 `PlatformNotSupportedException`，不能假裝成功。
 - macOS 只在 GitHub 的 Mac 上跑過自動測試，還沒有人實際用過。
-- `DeskKit.Updates` 只在 Windows 上試過，macOS 的安裝和換版本還沒有試過。
 
 ## 外觀
 
@@ -81,7 +80,7 @@ DeskKit 會保管密碼、解密檔案、載入別人寫的 DLL，所以安全�
 | 在插件資料夾放連結，指到別的地方 | 不載入連結（reparse point）指到的資料夾和檔案 |
 | 用外部來的文字騙使用者，例如倒過來顯示的副檔名 | `DisplayText.Clean` 拿掉控制字元、看不見的字元和改變文字方向的字元，連續的空白合成一個，空的行拿掉，並限制長度和行數。`ToastService` 一定會先處理 |
 | 把連結的主機寫成很像的外文字母 | `RichLinks.Display` 顯示 `xn--` 開頭的寫法，轉不了的不當成連結 |
-| 關進沙箱的程式偷看畫面、剪貼簿、別的視窗，或監聽鍵盤 | `AppContainerSandbox` 開的程式放在自己的桌面，接不回使用者的桌面 |
+| 關進沙箱的程式偷看畫面、剪貼簿、別的視窗，或監聽鍵盤 | Windows 的 `AppContainerSandbox` 把程式放在自己的桌面，接不回使用者的桌面。macOS 的 `SeatbeltSandbox` 不開放這些系統服務 |
 | 改掉設定檔裡的伺服器網址，騙走存過的密碼 | 網址不接受帳號和密碼。使用的程式把密碼綁著伺服器的主機和 port，範例有示範 |
 | 在程式旁邊放假的系統 DLL | DeskKit 自己呼叫系統功能時，只從系統資料夾載入。Avalonia 沒有這個限制 |
 | 第三方套件有已知漏洞 | 版本寫死，只從 nuget.org 下載，編譯時檢查漏洞，有就編譯失敗 |
