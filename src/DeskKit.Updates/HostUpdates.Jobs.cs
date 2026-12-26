@@ -191,36 +191,38 @@ public sealed partial class HostUpdates
 
     private async Task WorkAsync()
     {
-        while (true)
+        bool? next;
+        lock (_gate) next = TakeNext();
+        while (next is { } byUser)
         {
-            bool byUser;
-            lock (_gate)
-            {
-                if (_requested is not { } next || _stopping.IsCancellationRequested)
-                {
-                    _requested = null;
-                    _working = false;
-                    return;
-                }
-
-                byUser = next;
-                _requested = null;
-                _running = true;
-                _runningStage = HostJobStage.Downloading;
-                _received = 0;
-                _total = 0;
-            }
-
             try
             {
                 await RunJobAsync(byUser, _stopping.Token);
             }
             finally
             {
-                lock (_gate) _running = false;
+                // 「做完」和「沒有下一件」要一起改。分兩次的話，畫面在中間重讀會停在「等待下載」，之後沒有人再通知
+                lock (_gate) next = TakeNext();
                 RaiseChanged();
             }
         }
+    }
+
+    /// <summary>拿下一件要做的，沒有的話就收工。呼叫時要拿著 <c>_gate</c>。</summary>
+    /// <returns>是不是使用者按的。沒有下一件，或程式要關掉時是 null。</returns>
+    private bool? TakeNext()
+    {
+        var next = _stopping.IsCancellationRequested ? null : _requested;
+        _requested = null;
+        _working = _running = next is not null;
+        if (_running)
+        {
+            _runningStage = HostJobStage.Downloading;
+            _received = 0;
+            _total = 0;
+        }
+
+        return next;
     }
 
     private async Task RunJobAsync(bool byUser, CancellationToken cancel)

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -318,6 +319,28 @@ public sealed class HostUpdatesTests : IDisposable
         release.SetResult();
         await WaitForWorkAsync(updates);
         Assert.Equal(HostJobStage.None, updates.Status.Job);
+    }
+
+    // 畫面收到通知才重讀狀態。最後一次通知讀到「等待下載」的話，畫面就一直停在那裡
+    [Theory]
+    [InlineData(false, HostJobStage.None)]
+    [InlineData(true, HostJobStage.Failed)]
+    public async Task TheLastChange_ReadsTheFinalStatus(bool fails, HostJobStage expected)
+    {
+        Publish(2, "0.5.1");
+        if (fails) _releases.Fail(PackageAddress("0.5.1"), HttpStatusCode.ServiceUnavailable);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _installer.BeforeFetch = _ => release.Task;
+        var updates = Create();
+        await updates.CheckAsync(byUser: false);
+        var seen = new ConcurrentQueue<HostJobStage>();
+        updates.Changed += () => seen.Enqueue(updates.Status.Job);
+
+        release.SetResult();
+        await updates.LastWork;
+
+        Assert.Equal(expected, seen.Last());
+        Assert.DoesNotContain(HostJobStage.Waiting, seen);
     }
 
     [Fact]
