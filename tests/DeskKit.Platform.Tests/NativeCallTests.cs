@@ -19,6 +19,7 @@ public class NativeCallTests
             [
                 "AppContainerSandbox: windows",
                 "ClientAreaAnimation: windows",
+                "MacSecretStore: macos",
                 "MacStartup: macos",
                 "SandboxLimits: windows",
                 "SandboxedProcess: windows",
@@ -42,7 +43,9 @@ public class NativeCallTests
 
         // 一個都沒找到代表這個測試的找法壞了，不是沒問題
         Assert.NotEmpty(calls);
-        Assert.All(calls, call => Assert.Equal(
+
+        // macOS 的寫完整路徑，不會去別的地方找
+        Assert.All(calls.Where(call => !call.GetCustomAttribute<DllImportAttribute>()!.Value.StartsWith("/System/Library/Frameworks/", StringComparison.Ordinal)), call => Assert.Equal(
             DllImportSearchPath.System32,
             call.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()?.Paths));
     }
