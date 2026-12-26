@@ -3,22 +3,32 @@ using DeskKit.Core.Updates;
 
 namespace DeskKit.Updates;
 
+/// <summary>主程式是給哪個系統用的。每個系統有自己的主程式索引，放在同一個 Release。</summary>
+public enum HostSystem
+{
+    /// <summary>Windows。主程式索引沒有寫是哪個系統的話，也是 Windows。</summary>
+    Windows,
+
+    /// <summary>macOS。</summary>
+    MacOS,
+}
+
 /// <summary>組主程式索引、簽章和更新套件在 GitHub Releases 上的網址。</summary>
 /// <remarks>主程式索引只寫 tag 和檔名，網址由程式自己組。</remarks>
 public static partial class HostReleases
 {
     /// <summary>主程式索引的檔名。</summary>
-    public const string IndexFileName = "host-index.json";
+    public static string IndexFileName(HostSystem system) => system == HostSystem.MacOS ? "host-index-macos.json" : "host-index.json";
 
     /// <summary>簽章的檔名。</summary>
-    public const string SignatureFileName = IndexFileName + ".sig";
+    public static string SignatureFileName(HostSystem system) => IndexFileName(system) + ".sig";
 
     /// <summary>最新一個 Release 的主程式索引。</summary>
-    public static Uri IndexAddress(Uri source) => ReleaseAddress.Under(source, $"latest/download/{IndexFileName}");
+    public static Uri IndexAddress(Uri source, HostSystem system) => ReleaseAddress.Under(source, $"latest/download/{IndexFileName(system)}");
 
     /// <summary>某一個 Release 的簽章。用主程式索引寫的 tag，不用 latest，抓到的才會和主程式索引是同一個 Release。</summary>
-    public static Uri SignatureAddress(Uri source, string tag) =>
-        ReleaseAddress.Under(source, $"download/{Uri.EscapeDataString(tag)}/{SignatureFileName}");
+    public static Uri SignatureAddress(Uri source, string tag, HostSystem system) =>
+        ReleaseAddress.Under(source, $"download/{Uri.EscapeDataString(tag)}/{SignatureFileName(system)}");
 
     /// <summary>某一個 Release 裡的更新套件。</summary>
     public static Uri FileAddress(Uri source, string tag, string file) =>

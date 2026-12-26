@@ -21,6 +21,7 @@ public sealed class HostUpdatesTests : IDisposable
     private readonly FileLog _log;
     private readonly FakeInstaller _installer;
     private bool _autoDownload = true;
+    private HostSystem _system = HostSystem.Windows;
 
     public HostUpdatesTests()
     {
@@ -63,6 +64,7 @@ public sealed class HostUpdatesTests : IDisposable
             ["serial"] = serial,
             ["tag"] = tag,
             ["version"] = version,
+            ["system"] = _system == HostSystem.MacOS ? "macos" : null,
             ["notes"] = new JsonArray($"第 {version} 版"),
             ["packages"] = new JsonArray(new JsonObject
             {
@@ -73,15 +75,15 @@ public sealed class HostUpdatesTests : IDisposable
             }),
         };
         var json = Encoding.UTF8.GetBytes(index.ToJsonString());
-        _releases.Serve(HostReleases.IndexAddress(Source), json);
-        _releases.Serve(HostReleases.SignatureAddress(Source, tag), _releases.Sign(json));
+        _releases.Serve(HostReleases.IndexAddress(Source, _system), json);
+        _releases.Serve(HostReleases.SignatureAddress(Source, tag, _system), _releases.Sign(json));
         _releases.Serve(PackageAddress(version), content);
     }
 
     private HostUpdates Create(Version? current = null)
     {
         var downloader = new Downloader(_time, "MyApp/test", _releases);
-        var updates = new HostUpdates(_data.FullName, Source, _releases.Keys, current ?? Current, downloader, _installer, () => _autoDownload, _log, _time);
+        var updates = new HostUpdates(_data.FullName, Source, _system, _releases.Keys, current ?? Current, downloader, _installer, () => _autoDownload, _log, _time);
         _created.Add(downloader);
         _created.Add(updates);
         Latest = updates;
@@ -113,6 +115,21 @@ public sealed class HostUpdatesTests : IDisposable
         await updates.LastWork;
     }
 
+    // 同一個 Release 有兩個系統的索引，各看各的
+    [Fact]
+    public async Task Mac_OnlyReadsItsOwnIndex()
+    {
+        Publish(9, "0.9.0");
+        _system = HostSystem.MacOS;
+        Publish(2, "0.5.1");
+
+        var updates = await CheckedAsync();
+
+        Assert.Equal(new Version(0, 5, 1), updates.Status.Ready);
+        Assert.DoesNotContain(HostReleases.IndexAddress(Source, HostSystem.Windows), _releases.Requests);
+        Assert.False(File.Exists(Path.Combine(_data.FullName, HostReleases.IndexFileName(HostSystem.Windows))));
+    }
+
     [Fact]
     public async Task Check_FindsANewerVersion_DownloadsIt_AndEmptiesItsFolder()
     {
@@ -126,8 +143,8 @@ public sealed class HostUpdatesTests : IDisposable
         Assert.Equal(HostJobStage.None, updates.Status.Job);
         Assert.Equal(["第 0.5.1 版"], updates.Status.Notes);
         Assert.Empty(Directory.EnumerateFiles(HostFolder));
-        Assert.True(File.Exists(Path.Combine(_data.FullName, HostReleases.IndexFileName)));
-        Assert.True(File.Exists(Path.Combine(_data.FullName, HostReleases.SignatureFileName)));
+        Assert.True(File.Exists(Path.Combine(_data.FullName, HostReleases.IndexFileName(_system))));
+        Assert.True(File.Exists(Path.Combine(_data.FullName, HostReleases.SignatureFileName(_system))));
     }
 
     [Fact]
@@ -472,7 +489,7 @@ public sealed class HostUpdatesTests : IDisposable
 
         await CheckedAsync(byUser: true);
 
-        Assert.Equal([HostReleases.IndexAddress(Source), HostReleases.SignatureAddress(Source, "v0.5.0")], _releases.Requests);
+        Assert.Equal([HostReleases.IndexAddress(Source, _system), HostReleases.SignatureAddress(Source, "v0.5.0", _system)], _releases.Requests);
     }
 
     [Fact]

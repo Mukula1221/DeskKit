@@ -23,7 +23,7 @@ public enum HostPackageKind
 /// <param name="Sha256">SHA-256，64 個小寫十六進位字。</param>
 public sealed record HostPackage(HostPackageKind Kind, Version? From, string File, long Size, string Sha256);
 
-/// <summary>主程式不下載、只給人對雜湊的檔案，例如 <c>Setup.exe</c>。</summary>
+/// <summary>主程式不下載、只給人對雜湊的檔案，例如安裝檔。</summary>
 /// <param name="File">Release 裡的檔名。</param>
 /// <param name="Size">byte 數，1 byte 到 300 MB。</param>
 /// <param name="Sha256">SHA-256，64 個小寫十六進位字。</param>
@@ -46,7 +46,7 @@ public sealed class HostIndexException(IndexProblem problem, string detail) : Ex
 /// <param name="Version">主程式版本，三段。</param>
 /// <param name="Notes">這一版改了什麼，最多 20 行，每行最長 200 字，沒有空行。</param>
 /// <param name="Packages">一個完整版，最多一個差異版。</param>
-/// <param name="Setup">第一次安裝用的 <c>Setup.exe</c>，沒有寫的話是 null。</param>
+/// <param name="Setup">第一次安裝用的安裝檔，Windows 是 <c>.exe</c>，macOS 是 <c>.pkg</c>。沒有寫的話是 null。</param>
 /// <param name="Portable">portable 版的 zip，沒有寫的話是 null。</param>
 public sealed partial record HostIndex(
     int Format,
@@ -83,20 +83,25 @@ public sealed partial record HostIndex(
     /// <param name="json">下載下來的主程式索引，原始 bytes。</param>
     /// <param name="signature">簽章檔的內容：一行 ASCII，是 64 bytes 簽章的 Base64。</param>
     /// <param name="source">主程式自己組網址用的 Releases，主程式索引寫的要和這個一模一樣。</param>
+    /// <param name="system">主程式現在在哪個系統上。給別的系統用的主程式索引不收，就算簽章是對的。</param>
     /// <param name="keys">信任的公鑰，SubjectPublicKeyInfo 格式，程式內建。</param>
     /// <exception cref="ArgumentNullException">有參數是 null。</exception>
-    /// <exception cref="HostIndexException">簽章或內容不對，或來自比較新的格式。</exception>
-    public static HostIndex Read(byte[] json, byte[] signature, Uri source, IEnumerable<ReadOnlyMemory<byte>> keys)
+    /// <exception cref="HostIndexException">簽章或內容不對、是給別的系統用的，或來自比較新的格式。</exception>
+    public static HostIndex Read(byte[] json, byte[] signature, Uri source, HostSystem system, IEnumerable<ReadOnlyMemory<byte>> keys)
     {
         ArgumentNullException.ThrowIfNull(source);
 
         using var document = SignedIndex.Open(json, signature, keys, MaxBytes, MaxSignatureBytes, What, Error);
-        return Parse(document.RootElement, source);
+        return Parse(document.RootElement, source, system);
     }
 
-    private static HostIndex Parse(JsonElement root, Uri source)
+    private static HostIndex Parse(JsonElement root, Uri source, HostSystem system)
     {
         var (format, serial) = SignedIndex.Header(root, source, CurrentFormat, What, Error);
+
+        // Windows 的一開始沒有寫這一欄
+        var written = SignedIndex.OptionalText(root, "system", Error) ?? "windows";
+        if (written != (system == HostSystem.MacOS ? "macos" : "windows")) throw Bad("這份主程式索引是給別的系統用的");
 
         var version = ThreePart(SignedIndex.Text(root, "version", Error)) ?? throw Bad("version 不是三段的版本號");
         var tag = SignedIndex.Text(root, "tag", Error);
@@ -110,7 +115,7 @@ public sealed partial record HostIndex(
             version,
             ReadNotes(root),
             ReadPackages(root),
-            Installer(root, "setup", ".exe"),
+            Installer(root, "setup", system == HostSystem.MacOS ? ".pkg" : ".exe"),
             Installer(root, "portable", ".zip"));
     }
 

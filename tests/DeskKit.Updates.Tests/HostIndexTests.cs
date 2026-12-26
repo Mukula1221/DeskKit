@@ -49,10 +49,10 @@ public sealed class HostIndexTests : IDisposable
     private byte[] Sign(byte[] json) =>
         Encoding.ASCII.GetBytes(Convert.ToBase64String(_key.SignData(json, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)) + "\n");
 
-    private HostIndex Read(JsonObject index, Uri? source = null)
+    private HostIndex Read(JsonObject index, Uri? source = null, HostSystem system = HostSystem.Windows)
     {
         var json = Encoding.UTF8.GetBytes(index.ToJsonString());
-        return HostIndex.Read(json, Sign(json), source ?? Source, Trusted);
+        return HostIndex.Read(json, Sign(json), source ?? Source, system, Trusted);
     }
 
     private IndexProblem ProblemOf(JsonObject index) => Assert.Throws<HostIndexException>(() => Read(index)).Problem;
@@ -174,7 +174,7 @@ public sealed class HostIndexTests : IDisposable
         var signature = Sign(json);
         json[^2] ^= 1;
 
-        Assert.Equal(IndexProblem.BadSignature, Assert.Throws<HostIndexException>(() => HostIndex.Read(json, signature, Source, Trusted)).Problem);
+        Assert.Equal(IndexProblem.BadSignature, Assert.Throws<HostIndexException>(() => HostIndex.Read(json, signature, Source, HostSystem.Windows, Trusted)).Problem);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public sealed class HostIndexTests : IDisposable
     {
         var json = Encoding.UTF8.GetBytes(Index().ToJsonString().Replace("\"serial\":2", "\"serial\":2,\"serial\":9", StringComparison.Ordinal));
 
-        Assert.Equal(IndexProblem.BadSignature, Assert.Throws<HostIndexException>(() => HostIndex.Read(json, Sign(json), Source, Trusted)).Problem);
+        Assert.Equal(IndexProblem.BadSignature, Assert.Throws<HostIndexException>(() => HostIndex.Read(json, Sign(json), Source, HostSystem.Windows, Trusted)).Problem);
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public sealed class HostIndexTests : IDisposable
     {
         var json = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Index().ToJsonString())).ToArray();
 
-        Assert.Equal(2, HostIndex.Read(json, Sign(json), Source, Trusted).Serial);
+        Assert.Equal(2, HostIndex.Read(json, Sign(json), Source, HostSystem.Windows, Trusted).Serial);
     }
 
     [Theory]
@@ -324,11 +324,49 @@ public sealed class HostIndexTests : IDisposable
         Assert.Throws<HostIndexException>(() => HostReleases.TagOf(Encoding.UTF8.GetBytes(json)));
     }
 
+    private static JsonObject MacIndex() => With(index =>
+    {
+        index["system"] = "macos";
+        index["setup"]!["file"] = "MyApp-osx-Setup.pkg";
+        index["portable"]!["file"] = "MyApp-osx-Portable.zip";
+    });
+
+    // 兩份索引用同一把金鑰簽。能換掉下載內容的人，把 Windows 的索引當成 macOS 的送過來，簽章也是對的
+    [Theory]
+    [InlineData(HostSystem.Windows, null, true)]
+    [InlineData(HostSystem.Windows, "windows", true)]
+    [InlineData(HostSystem.Windows, "macos", false)]
+    [InlineData(HostSystem.MacOS, "macos", true)]
+    [InlineData(HostSystem.MacOS, "windows", false)]
+    [InlineData(HostSystem.MacOS, "macOS", false)]
+    [InlineData(HostSystem.MacOS, null, false)]
+    public void Index_OfAnotherSystem_IsRejected(HostSystem system, string? written, bool accepted)
+    {
+        var index = system == HostSystem.MacOS ? MacIndex() : Index();
+        index["system"] = written;
+
+        if (accepted) Assert.Equal("v0.5.1", Read(index, system: system).Tag);
+        else Assert.Equal(IndexProblem.BadSignature, Assert.Throws<HostIndexException>(() => Read(index, system: system)).Problem);
+    }
+
+    [Fact]
+    public void MacInstaller_IsAPkg()
+    {
+        Assert.Equal("MyApp-osx-Setup.pkg", Read(MacIndex(), system: HostSystem.MacOS).Setup!.File);
+
+        var exe = MacIndex();
+        exe["setup"]!["file"] = "MyApp-win-Setup.exe";
+        Assert.Throws<HostIndexException>(() => Read(exe, system: HostSystem.MacOS));
+        Assert.Equal(IndexProblem.BadSignature, ProblemOf(With(index => index["setup"]!["file"] = "MyApp-osx-Setup.pkg")));
+    }
+
     [Fact]
     public void Addresses_StayUnderTheSource()
     {
-        Assert.Equal("https://github.com/owner/tool/releases/latest/download/host-index.json", HostReleases.IndexAddress(Source).AbsoluteUri);
-        Assert.Equal("https://github.com/owner/tool/releases/download/v0.5.1/host-index.json.sig", HostReleases.SignatureAddress(Source, "v0.5.1").AbsoluteUri);
+        Assert.Equal("https://github.com/owner/tool/releases/latest/download/host-index.json", HostReleases.IndexAddress(Source, HostSystem.Windows).AbsoluteUri);
+        Assert.Equal("https://github.com/owner/tool/releases/download/v0.5.1/host-index.json.sig", HostReleases.SignatureAddress(Source, "v0.5.1", HostSystem.Windows).AbsoluteUri);
+        Assert.Equal("https://github.com/owner/tool/releases/latest/download/host-index-macos.json", HostReleases.IndexAddress(Source, HostSystem.MacOS).AbsoluteUri);
+        Assert.Equal("https://github.com/owner/tool/releases/download/v0.5.1/host-index-macos.json.sig", HostReleases.SignatureAddress(Source, "v0.5.1", HostSystem.MacOS).AbsoluteUri);
         Assert.Equal(
             "https://github.com/owner/tool/releases/download/v0.5.1/MyApp-0.5.1-full.nupkg",
             HostReleases.FileAddress(Source, "v0.5.1", "MyApp-0.5.1-full.nupkg").AbsoluteUri);

@@ -2,7 +2,7 @@
 
 讓桌面程式自己更新：從 GitHub Releases 抓你簽過章的主程式索引，有新版就在背景下載、準備好，下次啟動時換上去。安裝和換版本交給 [Velopack](https://velopack.io/)。
 
-**目前只在 Windows 11 上執行過。** 程式要用 Velopack 打包（`vpk pack`），從 `Setup.exe` 安裝或從 Portable 的 zip 解開。從 `bin` 執行的開發版不會更新。
+**目前只在 Windows 11 上執行過。** macOS 只跑過自動測試，還沒有人實際用過。程式要用 Velopack 打包（`vpk pack`），從安裝檔安裝或從 Portable 的 zip 解開。從 `bin` 執行的開發版不會更新。macOS 版要在 Mac 上打包。
 
 ## 安裝
 
@@ -60,7 +60,7 @@ if (host.Pending is { } pending && pending > current && applyLog.MayApply(pendin
 
 using var downloader = new Downloader(TimeProvider.System, "MyApp/1.2.0");
 using var updates = new HostUpdates(
-    data, new Uri("https://github.com/owner/myapp/releases"), TrustedKeys, current,
+    data, new Uri("https://github.com/owner/myapp/releases"), OperatingSystem.IsMacOS() ? HostSystem.MacOS : HostSystem.Windows, TrustedKeys, current,
     downloader, host, autoDownload: () => true, log, TimeProvider.System);
 host.Connect(updates);
 
@@ -87,6 +87,7 @@ Release 的 tag 是 `v` 加版本，例如 `v1.3.0`。放這些檔案：
 - `vpk pack` 產生的完整版 `MyApp-1.3.0-full.nupkg`，有差異版的話也放 `MyApp-1.3.0-delta.nupkg`。
 - `host-index.json`：主程式索引，寫這一版的版本和每個套件的大小、SHA-256。
 - `host-index.json.sig`：用私鑰簽 `host-index.json` 的簽章，ECDSA P-256 加 SHA-256，IEEE P1363 格式，再轉成 Base64。
+- 也有 macOS 版的話，再放 macOS 的套件、`host-index-macos.json` 和 `host-index-macos.json.sig`。同一個 Release 放兩個系統的檔案。
 
 `host-index.json` 長這樣：
 
@@ -105,10 +106,11 @@ Release 的 tag 是 `v` 加版本，例如 `v1.3.0`。放這些檔案：
 }
 ```
 
-- `serial` 每次發布加一。程式記得看過最大的 `serial`，抓到比較小的就不用，別人沒辦法拿舊的索引騙程式裝回有漏洞的舊版。
+- macOS 的索引一定要多寫 `"system": "macos"`。沒有寫的話是 Windows 的，macOS 的程式不收，就算簽章是對的。
+- `serial` 每次發布加一，兩個系統各算各的。程式記得看過最大的 `serial`，抓到比較小的就不用，別人沒辦法拿舊的索引騙程式裝回有漏洞的舊版。
 - `source` 要和程式裡給 `HostUpdates` 的網址一樣，同一把鑰匙簽的別的程式的索引不會被拿來用。
 - `notes` 最多 20 行，每行最長 200 字。有新版時 `Status.Notes` 讀得到，可以顯示給使用者看。
-- 可以多寫 `setup` 和 `portable`，格式是 `{ "file", "size", "sha256" }`，給第一次安裝的人對雜湊用。程式不會下載這兩個檔案。
+- 可以多寫 `setup` 和 `portable`，格式是 `{ "file", "size", "sha256" }`，給第一次安裝的人對雜湊用。程式不會下載這兩個檔案。`setup` 在 Windows 是 `.exe`，在 macOS 是 `.pkg`。
 
 ## 各個類別要注意的事
 

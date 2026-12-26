@@ -23,6 +23,7 @@ public sealed partial class HostUpdates : IDisposable
     private static readonly TimeSpan CheckEvery = TimeSpan.FromDays(1);
     private static readonly TimeSpan IndexTimeout = TimeSpan.FromSeconds(30);
 
+    private readonly HostSystem _system;
     private readonly string _indexPath;
     private readonly string _signaturePath;
     private readonly Uri _source;
@@ -49,6 +50,7 @@ public sealed partial class HostUpdates : IDisposable
     /// <summary>讀 <see cref="StateFileName"/> 和存下來的主程式索引。壞掉的檔案改名留著，寫 log，用空的重新開始。</summary>
     /// <param name="dataFolder">資料資料夾，主程式索引、<see cref="StateFileName"/> 和 <c>host-downloads</c> 都在這裡。</param>
     /// <param name="source">抓主程式更新的 Releases，例如 <c>https://github.com/owner/tool/releases</c>。</param>
+    /// <param name="system">主程式現在在哪個系統上，決定看哪一份主程式索引。</param>
     /// <param name="keys">信任的公鑰，SubjectPublicKeyInfo 格式，程式內建。</param>
     /// <param name="current">目前的主程式版本，只看前三段。</param>
     /// <param name="downloader">下載用，由建立的人負責 Dispose。</param>
@@ -62,6 +64,7 @@ public sealed partial class HostUpdates : IDisposable
     public HostUpdates(
         string dataFolder,
         Uri source,
+        HostSystem system,
         IEnumerable<ReadOnlyMemory<byte>> keys,
         Version current,
         Downloader downloader,
@@ -80,8 +83,9 @@ public sealed partial class HostUpdates : IDisposable
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(time);
 
-        _indexPath = Path.Combine(dataFolder, HostReleases.IndexFileName);
-        _signaturePath = Path.Combine(dataFolder, HostReleases.SignatureFileName);
+        _system = system;
+        _indexPath = Path.Combine(dataFolder, HostReleases.IndexFileName(system));
+        _signaturePath = Path.Combine(dataFolder, HostReleases.SignatureFileName(system));
         _source = source;
         _keys = [.. keys];
         _current = new Version(current.Major, current.Minor, Math.Max(current.Build, 0));
@@ -241,9 +245,9 @@ public sealed partial class HostUpdates : IDisposable
         var newerFormat = false;
         try
         {
-            var json = await GetAsync(HostReleases.IndexAddress(_source), HostIndex.MaxBytes);
-            var signature = await GetAsync(HostReleases.SignatureAddress(_source, HostReleases.TagOf(json)), HostIndex.MaxSignatureBytes);
-            Accept(HostIndex.Read(json, signature, _source, _keys), json, signature);
+            var json = await GetAsync(HostReleases.IndexAddress(_source, _system), HostIndex.MaxBytes);
+            var signature = await GetAsync(HostReleases.SignatureAddress(_source, HostReleases.TagOf(json), _system), HostIndex.MaxSignatureBytes);
+            Accept(HostIndex.Read(json, signature, _source, _system, _keys), json, signature);
             Save(state => state with { LastCheckSuccess = _time.GetUtcNow() });
         }
         catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
@@ -333,7 +337,7 @@ public sealed partial class HostUpdates : IDisposable
                 return null;
             }
 
-            return HostIndex.Read(json, signature, _source, _keys);
+            return HostIndex.Read(json, signature, _source, _system, _keys);
         }
         catch (HostIndexException ex)
         {

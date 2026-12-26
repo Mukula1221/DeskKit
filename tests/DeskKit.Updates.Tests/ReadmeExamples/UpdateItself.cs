@@ -56,7 +56,7 @@ internal static class UpdateItself
 
         using var downloader = new Downloader(TimeProvider.System, "MyApp/1.2.0");
         using var updates = new HostUpdates(
-            data, new Uri("https://github.com/owner/myapp/releases"), TrustedKeys, current,
+            data, new Uri("https://github.com/owner/myapp/releases"), OperatingSystem.IsMacOS() ? HostSystem.MacOS : HostSystem.Windows, TrustedKeys, current,
             downloader, host, autoDownload: () => true, log, TimeProvider.System);
         host.Connect(updates);
 
