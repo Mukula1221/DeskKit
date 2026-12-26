@@ -33,7 +33,7 @@ public static class BadgeIcon
     public static Bitmap Draw(Color background, string shape, string? badge)
     {
         Dispatcher.UIThread.VerifyAccess();
-        var picture = Parse(shape);
+        var picture = SvgPath.Parse(shape, nameof(shape));
         var text = badge is null ? null : OutlineOf(badge);
 
         var bitmap = new RenderTargetBitmap(new PixelSize(Size, Size));
@@ -45,19 +45,6 @@ public static class BadgeIcon
         if (text is not null)
             DrawBadge(canvas, fill, text);
         return bitmap;
-    }
-
-    private static Geometry Parse(string shape)
-    {
-        ArgumentNullException.ThrowIfNull(shape);
-        try
-        {
-            return Geometry.Parse(shape);
-        }
-        catch (Exception e) when (e is InvalidDataException or FormatException)
-        {
-            throw new ArgumentException($"圖案不是 SVG path：{shape}", nameof(shape), e);
-        }
     }
 
     private static Geometry OutlineOf(string badge)

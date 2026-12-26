@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,18 +7,19 @@ using Avalonia.Labs.Notifications;
 using Avalonia.Threading;
 using DeskKit.Core.Text;
 using DeskKit.Core.Toasts;
+using DeskKit.UI.Mac;
 
 namespace DeskKit.UI;
 
 /// <summary>
-/// 用 Avalonia.Labs.Notifications 跳出作業系統的通知。標題最多 100 字、一行，內文最多 300 字、2 行，都先經過 <see cref="DisplayText.Clean(string, int, int)"/>。
+/// 跳出作業系統的通知。標題最多 100 字、一行，內文最多 300 字、2 行，都先經過 <see cref="DisplayText.Clean(string, int, int)"/>。
 /// </summary>
 /// <remarks>
 /// <para>程式啟動時要先打開系統通知，不然 <see cref="IsAvailable"/> 是 false：</para>
 /// <code>
 /// AppBuilder.Configure&lt;App&gt;()
 ///     .UsePlatformDetect()
-///     .WithAppNotifications(new AppNotificationOptions { AppName = "我的程式", AppUserModelId = "MyCompany.MyApp" })
+///     .WithToasts(new AppNotificationOptions { AppName = "我的程式", AppUserModelId = "MyCompany.MyApp" })
 /// </code>
 /// <para>
 /// <c>AppName</c> 是通知上顯示的程式名稱。<c>AppUserModelId</c> 是 Windows 用來認程式的名稱，要固定。
@@ -70,17 +72,21 @@ public sealed class ToastService : IToastService
     private readonly OrderedDictionary<string, INativeNotification> _toasts = [];
 
     /// <summary>在 Avalonia 啟動之後建立，太早建立的話 <see cref="IsAvailable"/> 會一直是 false。</summary>
-    public ToastService() : this(NativeNotificationManager.Current, OperatingSystem.IsWindows())
+    public ToastService() : this(NativeNotificationManager.Current, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
     {
     }
 
-    // 給測試傳假的系統通知進來，null 代表不能用。按鈕只在 Windows 上試過，其他系統先不放
+    // 給測試傳假的系統通知進來，null 代表不能用。按鈕只有 Windows 和 macOS 做好了，其他系統先不放
     internal ToastService(INativeNotificationManager? system, bool showsButtons = true)
     {
         _system = system;
         _showsButtons = showsButtons;
         if (system is not null)
             system.NotificationCompleted += OnCompleted;
+
+        // macOS 過一下才知道有沒有跳出來，不在呼叫 Show 的時候丟例外
+        if (system is MacNotificationManager mac)
+            mac.Failed += error => Dispatcher.UIThread.Post(() => ReportFailure(() => ExceptionDispatchInfo.Throw(error)));
     }
 
     /// <summary>使用者點了一則通知，參數是 <see cref="Toast.Id"/>。在畫面執行緒觸發。這次執行跳的通知，觸發之前已經收掉了，不用再 <see cref="Withdraw"/>。</summary>
@@ -99,10 +105,19 @@ public sealed class ToastService : IToastService
     public event Action<Exception>? Failed;
 
     /// <summary>
-    /// 系統通知能不能用。false 的原因是程式啟動時沒有呼叫 <c>WithAppNotifications</c>，或是這個作業系統不支援，
+    /// 系統通知能不能用。false 的原因是程式啟動時沒有呼叫 <see cref="ToastAppBuilderExtensions.WithToasts"/>，或是這個作業系統不支援，
     /// 例如 macOS 上沒有包成 .app。使用者自己在系統設定裡關掉通知的話，還是 true。
     /// </summary>
     public bool IsAvailable => _system is not null;
+
+    /// <summary>
+    /// 問使用者能不能跳通知，回傳使用者有沒有允許。只有 macOS 要問：第一次呼叫時畫面右上角會出現詢問，使用者回答之後才完成。
+    /// 之後再呼叫不會再問，馬上回傳現在的設定，使用者到系統設定改過也看得出來。其他系統回傳 <see cref="IsAvailable"/>。
+    /// </summary>
+    /// <remarks>程式啟動時就要呼叫。macOS 上使用者還沒有允許時，通知跳不出來，會觸發 <see cref="Failed"/>。可以從任何執行緒呼叫。</remarks>
+    /// <returns>有允許是 true。</returns>
+    public Task<bool> RequestPermissionAsync() =>
+        _system is MacNotificationManager mac ? mac.RequestPermissionAsync() : Task.FromResult(IsAvailable);
 
     /// <summary>
     /// 跳出一則通知。同一個 <see cref="Toast.Id"/> 再呼叫一次，就是換掉原本那則的內容和按鈕。<see cref="IsAvailable"/> 是 false 時不做任何事。
