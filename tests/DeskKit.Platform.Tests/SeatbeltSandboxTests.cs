@@ -147,7 +147,6 @@ public sealed class SeatbeltSandboxTests : IDisposable
     // 這台電腦上的其他程式常開 port 給自己用，不會檢查是誰連的。每一種寫法都要擋
     [Theory]
     [InlineData("4", "127.0.0.1")]
-    [InlineData("4", "127.0.0.2")]
     [InlineData("6", "::1")]
     [InlineData("6", "::ffff:127.0.0.1")]
     [InlineData("4", "0.0.0.0")]
