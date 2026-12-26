@@ -29,7 +29,7 @@ internal interface IMacNotificationCenter
     /// <summary>收回這支程式全部的通知。</summary>
     void RemoveAll();
 
-    /// <summary>問使用者能不能跳通知。以前問過的話不會再問，馬上回傳上次的答案。使用者還沒回答時不會完成。</summary>
+    /// <summary>問使用者能不能跳通知。以前問過的話不會再問，馬上回傳現在的設定。使用者還沒回答時不會完成，這時候不能再呼叫一次。</summary>
     Task<bool> RequestPermissionAsync();
 }
 
@@ -52,7 +52,7 @@ internal sealed class MacNotificationCenter : IMacNotificationCenter
     private static readonly nint Answered = ObjC.Block(new BlockWithAnswer(OnAnswered));
 
     private readonly nint _center;
-    private readonly List<TaskCompletionSource<bool>> _waiting = [];
+    private TaskCompletionSource<bool>? _answer;
 
     public MacNotificationCenter()
     {
@@ -141,10 +141,9 @@ internal sealed class MacNotificationCenter : IMacNotificationCenter
     public Task<bool> RequestPermissionAsync()
     {
         // 從 macOS 的執行緒完成，等的人不能接在那上面跑
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_waiting) _waiting.Add(answer);
+        _answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         ObjC.Send(_center, "requestAuthorizationWithOptions:completionHandler:", Permissions, Answered);
-        return answer.Task;
+        return _answer.Task;
     }
 
     private static nint WithText(string first, string second, Func<nint, nint, nint> use)
@@ -167,20 +166,7 @@ internal sealed class MacNotificationCenter : IMacNotificationCenter
         if (error != 0) _current?.Failed?.Invoke(Explain(error));
     }
 
-    // 權限只有一份，一個回答就是大家的回答
-    private static void OnAnswered(nint block, byte granted, nint error)
-    {
-        if (_current is not { } center) return;
-
-        TaskCompletionSource<bool>[] waiting;
-        lock (center._waiting)
-        {
-            waiting = [.. center._waiting];
-            center._waiting.Clear();
-        }
-
-        foreach (var answer in waiting) answer.SetResult(granted != 0);
-    }
+    private static void OnAnswered(nint block, byte granted, nint error) => _current?._answer?.TrySetResult(granted != 0);
 
     private static void OnShowing(nint self, nint selector, nint center, nint notification, nint done) =>
         ObjC.Invoker<BlockWithNumber>(done)(done, ShownWhileActive);

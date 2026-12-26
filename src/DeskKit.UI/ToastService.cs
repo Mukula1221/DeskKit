@@ -123,7 +123,7 @@ public sealed class ToastService : IToastService
     /// 跳出一則通知。同一個 <see cref="Toast.Id"/> 再呼叫一次，就是換掉原本那則的內容和按鈕。<see cref="IsAvailable"/> 是 false 時不做任何事。
     /// 可以從任何執行緒呼叫。
     /// </summary>
-    /// <remarks>按鈕最多 5 個，文字整理成一行、最多 40 字。只有 Windows 會顯示按鈕，其他系統照樣跳通知，但是沒有按鈕。</remarks>
+    /// <remarks>按鈕最多 5 個，文字整理成一行、最多 40 字。Windows 和 macOS 會顯示按鈕，其他系統照樣跳通知，但是沒有按鈕。</remarks>
     /// <param name="toast">通知的內容。標題、內文和按鈕的文字可以直接放外面來的文字。</param>
     /// <exception cref="ArgumentNullException"><paramref name="toast"/>，或裡面的任何一項是 null，包含按鈕和按鈕的 Id、文字。</exception>
     /// <exception cref="ArgumentException"><see cref="Toast.Id"/> 或按鈕的 Id 是空字串，按鈕的文字只有空白，或按鈕超過 5 個。</exception>

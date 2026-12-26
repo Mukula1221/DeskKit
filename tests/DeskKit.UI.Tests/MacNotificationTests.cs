@@ -107,6 +107,26 @@ public sealed class MacNotificationTests
         Assert.False(await new ToastService(null).RequestPermissionAsync());
     });
 
+    // 使用者還沒回答時再問一次的話，macOS 會馬上回答「沒有允許」，程式會以為使用者不准
+    [Fact]
+    public Task Permission_IsAskedOnlyOnce_UntilTheUserAnswers() => HeadlessApp.RunAsync(async () =>
+    {
+        var (service, center) = Create();
+
+        var first = service.RequestPermissionAsync();
+        var second = service.RequestPermissionAsync();
+        Assert.Equal(1, center.Asked);
+        center.Answer.SetResult(true);
+        Assert.True(await first);
+        Assert.True(await second);
+
+        // 使用者之後可能到系統設定改過，要重新問 macOS
+        center.Answer = new();
+        center.Answer.SetResult(false);
+        Assert.False(await service.RequestPermissionAsync());
+        Assert.Equal(2, center.Asked);
+    });
+
     [Fact]
     public Task ClosingTheProgram_RemovesEverything() => HeadlessApp.Run(() =>
     {
@@ -133,7 +153,9 @@ public sealed class MacNotificationTests
 
         public Dictionary<string, string?> CategoryOf { get; } = [];
 
-        public TaskCompletionSource<bool> Answer { get; } = new();
+        public TaskCompletionSource<bool> Answer { get; set; } = new();
+
+        public int Asked { get; private set; }
 
         public void Respond(string id, string action) => Responded!(id, action);
 
@@ -152,6 +174,10 @@ public sealed class MacNotificationTests
 
         public void RemoveAll() => Log.Add("remove all");
 
-        public Task<bool> RequestPermissionAsync() => Answer.Task;
+        public Task<bool> RequestPermissionAsync()
+        {
+            Asked++;
+            return Answer.Task;
+        }
     }
 }

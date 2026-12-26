@@ -15,6 +15,8 @@ internal sealed class MacNotificationManager : INativeNotificationManager
 
     private readonly IMacNotificationCenter _center;
     private readonly Dictionary<string, MacNotificationCategory> _categories = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+    private Task<bool>? _asking;
     private uint _count;
 
     public MacNotificationManager(IMacNotificationCenter center)
@@ -44,7 +46,15 @@ internal sealed class MacNotificationManager : INativeNotificationManager
 
     public void CloseAll() => _center.RemoveAll();
 
-    public Task<bool> RequestPermissionAsync() => _center.RequestPermissionAsync();
+    // 使用者還沒回答時再問一次的話，macOS 會馬上回答「沒有允許」。所以還在問的時候，大家等同一個答案
+    public Task<bool> RequestPermissionAsync()
+    {
+        lock (_gate)
+        {
+            if (_asking is not { IsCompleted: false }) _asking = _center.RequestPermissionAsync();
+            return _asking;
+        }
+    }
 
     private void Show(MacNotification notification) => _center.Add(
         notification.Identifier, notification.Title ?? "", notification.Message ?? "", CategoryOf(notification.Actions));
