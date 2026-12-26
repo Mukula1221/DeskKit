@@ -103,10 +103,12 @@ static IStartupRegistration OpenStartup() =>
 
 **`MacSecretStore`（存密碼）**
 
-- **每一版都要用同一張憑證簽章。** macOS 照簽章認得密碼是誰存的。沒有簽章，或只用臨時簽章（`codesign --sign -`）的話，每次更新之後，每一筆密碼 macOS 都會問一次使用者。自己產生的憑證就可以，不一定要跟 Apple 買。
-- 別的程式要讀，macOS 會先問使用者。使用者按了允許就讀得到。
-- 名稱分大小寫，和 Windows 不一樣。
-- 鑰匙圈不能用，或使用者按了不允許的時候，丟 `IOException`，`HResult` 是 macOS 的錯誤碼。
+- 同一個使用者執行的其他程式也讀得到，擋不住惡意程式，和 Windows 一樣。
+- 用 macOS 內建的 `security` 指令存，程式更新或換了簽章照樣讀得到。直接呼叫鑰匙圈的 API 存的話，沒有 Apple 發的憑證，每次更新之後讀每一筆密碼，macOS 都會跳視窗要使用者輸入登入的密碼。
+- 名稱分大小寫，和 Windows 不一樣。名稱不能換行。
+- 一筆最多 2560 bytes（UTF-8），超過的話 `Write` 丟 `ArgumentException`，原本存的不變。
+- 鑰匙圈不能用，或鎖住時使用者沒有解鎖，丟 `IOException`，`HResult` 是 macOS 的錯誤碼。
+- 不要用「鑰匙圈存取」的畫面改密碼。存的是 Base64，改了讀回來會是錯的。
 
 **`WindowsStartup`（開機自動啟動）**
 

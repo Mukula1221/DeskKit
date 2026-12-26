@@ -63,7 +63,7 @@ public sealed class MacSecretStoreTests : IDisposable
     [InlineData(-128, true)]
     [InlineData(-25308, true)]
     [InlineData(-25291, false)]
-    public void Failures_AreIOExceptions_WithTheRealCode_AndWithoutTheSecret(int status, bool asksToAllow)
+    public void Failures_AreIOExceptions_WithTheRealCode_AndWithoutTheSecret(int status, bool mayBeLocked)
     {
         _keychain.Status = status;
 
@@ -74,7 +74,7 @@ public sealed class MacSecretStoreTests : IDisposable
             var error = Assert.Throws<IOException>(action);
             Assert.Equal(status, error.HResult);
             Assert.Contains("假的說明", error.Message);
-            Assert.Equal(asksToAllow, error.Message.Contains("永遠允許", StringComparison.Ordinal));
+            Assert.Equal(mayBeLocked, error.Message.Contains("解鎖", StringComparison.Ordinal));
             Assert.DoesNotContain("p@ss", error.ToString());
         });
     }
@@ -88,6 +88,20 @@ public sealed class MacSecretStoreTests : IDisposable
         Assert.Empty(_keychain.Items);
     }
 
+    // 和 Windows 一樣的上限，換系統時不會有一邊存得進去、另一邊存不進去
+    [Fact]
+    public void Secret_ThatIsTooLong_IsRefused_WithoutShowingAnyOfIt()
+    {
+        Create().Write("pw", new string('a', 2560));
+
+        var tooLong = Assert.Throws<ArgumentException>("value", () => Create().Write("pw", "p@ss" + new string('a', 2557)));
+        Assert.Throws<ArgumentException>("value", () => Create().Write("pw", new string('長', 854)));
+
+        Assert.Contains("2560", tooLong.Message);
+        Assert.DoesNotContain("p@ss", tooLong.Message);
+        Assert.Equal(new string('a', 2560), Create().Read("pw"));
+    }
+
     [Fact]
     public void BadArguments_Throw()
     {
@@ -99,10 +113,12 @@ public sealed class MacSecretStoreTests : IDisposable
         Assert.Throws<ArgumentNullException>("name", () => store.Delete(null!));
         Assert.Throws<ArgumentNullException>("prefix", () => store.DeleteStartingWith(null!));
         Assert.Throws<ArgumentException>("name", () => store.Read("a\0b"));
+        Assert.Throws<ArgumentException>("name", () => store.Write("two\nlines", "x"));
         Assert.Throws<ArgumentException>("prefix", () => store.DeleteStartingWith(""));
         Assert.Throws<ArgumentException>("prefix", () => store.DeleteStartingWith("a*"));
         Assert.Throws<ArgumentException>("appName", () => new MacSecretStore("", _keychain));
         Assert.Throws<ArgumentException>("appName", () => new MacSecretStore("a\0b", _keychain));
+        Assert.Throws<ArgumentException>("appName", () => new MacSecretStore("two\nlines", _keychain));
     }
 
     [Fact]
@@ -138,7 +154,7 @@ public sealed class MacSecretStoreTests : IDisposable
     [Fact]
     public void RealSecret_CanBeLong()
     {
-        var secret = new string('長', 100_000);
+        var secret = new string('長', 853);
         var store = CreateReal();
 
         store.Write("t-long", secret);

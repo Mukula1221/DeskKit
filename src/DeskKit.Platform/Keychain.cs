@@ -25,12 +25,13 @@ internal interface IKeychain
     string Describe(int status);
 }
 
-/// <summary>用 Security.framework 的 <c>SecItem</c> 存取使用者的登入鑰匙圈。</summary>
+/// <summary>
+/// 使用者的登入鑰匙圈。會碰到密碼內容的交給 <see cref="SecurityCommand"/>，列出名稱和說明錯誤用 Security.framework，macOS 不會問使用者。
+/// </summary>
 [SupportedOSPlatform("macos")]
 internal sealed class Keychain : IKeychain
 {
     public const int NotFound = -25300;
-    private const int Duplicate = -25299;
 
     private const string Security = "/System/Library/Frameworks/Security.framework/Security";
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
@@ -43,77 +44,25 @@ internal sealed class Keychain : IKeychain
     private static readonly nint GenericPassword = Constant(SecurityLibrary, "kSecClassGenericPassword");
     private static readonly nint Service = Constant(SecurityLibrary, "kSecAttrService");
     private static readonly nint Account = Constant(SecurityLibrary, "kSecAttrAccount");
-    private static readonly nint Label = Constant(SecurityLibrary, "kSecAttrLabel");
-    private static readonly nint ValueData = Constant(SecurityLibrary, "kSecValueData");
-    private static readonly nint ReturnData = Constant(SecurityLibrary, "kSecReturnData");
     private static readonly nint ReturnAttributes = Constant(SecurityLibrary, "kSecReturnAttributes");
     private static readonly nint MatchLimit = Constant(SecurityLibrary, "kSecMatchLimit");
     private static readonly nint MatchLimitAll = Constant(SecurityLibrary, "kSecMatchLimitAll");
     private static readonly nint True = Constant(CoreFoundationLibrary, "kCFBooleanTrue");
-    private static readonly nint NoAllocator = Constant(CoreFoundationLibrary, "kCFAllocatorNull");
 
-    public int Read(string service, string account, out byte[] secret)
-    {
-        secret = [];
-        using var query = Query(service, account);
-        query.Set(ReturnData, True);
-        var status = SecItemCopyMatching(query.Pointer, out var found);
-        if (status != 0) return status;
+    private readonly SecurityCommand _command = new((arguments, input, output) => SecurityCommand.Run(SecurityCommand.Tool, arguments, input, output));
 
-        try
-        {
-            var size = (int)CFDataGetLength(found);
-            if (size == 0) return 0;
+    public int Read(string service, string account, out byte[] secret) => _command.Read(service, account, out secret);
 
-            var bytes = CFDataGetBytePtr(found);
-            secret = GC.AllocateUninitializedArray<byte>(size, pinned: true);
-            Marshal.Copy(bytes, secret, 0, size);
+    public int Write(string service, string account, byte[] secret) => _command.Write(service, account, secret);
 
-            // 這一份是 macOS 複製給我們的，放開之前先清掉
-            Marshal.Copy(new byte[size], 0, bytes, size);
-            return 0;
-        }
-        finally
-        {
-            CFRelease(found);
-        }
-    }
-
-    public int Write(string service, string account, byte[] secret)
-    {
-        // 直接指到 secret，不讓 CoreFoundation 另外複製一份清不掉的
-        var data = CFDataCreateWithBytesNoCopy(0, secret, secret.Length, NoAllocator);
-        try
-        {
-            using var query = Query(service, account);
-            using var change = new Dictionary();
-            change.Set(ValueData, data);
-            var status = SecItemUpdate(query.Pointer, change.Pointer);
-            if (status != NotFound) return status;
-
-            query.Set(ValueData, data);
-            query.SetText(Label, service);
-            status = SecItemAdd(query.Pointer, 0);
-
-            // 同時有別人存了同一筆
-            return status == Duplicate ? UpdateAgain(service, account, change) : status;
-        }
-        finally
-        {
-            CFRelease(data);
-        }
-    }
-
-    public int Delete(string service, string account)
-    {
-        using var query = Query(service, account);
-        return SecItemDelete(query.Pointer);
-    }
+    public int Delete(string service, string account) => _command.Delete(service, account);
 
     public int List(string service, out IReadOnlyList<string> accounts)
     {
         accounts = [];
-        using var query = Query(service, account: null);
+        using var query = new Dictionary();
+        query.Set(Class, GenericPassword);
+        query.SetText(Service, service);
         query.Set(ReturnAttributes, True);
         query.Set(MatchLimit, MatchLimitAll);
         var status = SecItemCopyMatching(query.Pointer, out var found);
@@ -141,6 +90,9 @@ internal sealed class Keychain : IKeychain
 
     public string Describe(int status)
     {
+        // security 自己的結束代碼，不是 macOS 的錯誤碼
+        if (status > 0) return "security 指令失敗";
+
         var text = SecCopyErrorMessageString(status, 0);
         if (text == 0) return "沒有說明";
 
@@ -154,21 +106,6 @@ internal sealed class Keychain : IKeychain
         }
     }
 
-    private static int UpdateAgain(string service, string account, Dictionary change)
-    {
-        using var query = Query(service, account);
-        return SecItemUpdate(query.Pointer, change.Pointer);
-    }
-
-    private static Dictionary Query(string service, string? account)
-    {
-        var query = new Dictionary();
-        query.Set(Class, GenericPassword);
-        query.SetText(Service, service);
-        if (account is not null) query.SetText(Account, account);
-        return query;
-    }
-
     private static string TextOf(nint text)
     {
         var characters = new char[(int)CFStringGetLength(text)];
@@ -180,28 +117,10 @@ internal sealed class Keychain : IKeychain
 
     // 路徑寫死在 /System，不會載入到別人放的同名檔案
     [DllImport(Security, ExactSpelling = true)]
-    private static extern int SecItemAdd(nint attributes, nint result);
-
-    [DllImport(Security, ExactSpelling = true)]
     private static extern int SecItemCopyMatching(nint query, out nint result);
 
     [DllImport(Security, ExactSpelling = true)]
-    private static extern int SecItemUpdate(nint query, nint attributesToUpdate);
-
-    [DllImport(Security, ExactSpelling = true)]
-    private static extern int SecItemDelete(nint query);
-
-    [DllImport(Security, ExactSpelling = true)]
     private static extern nint SecCopyErrorMessageString(int status, nint reserved);
-
-    [DllImport(CoreFoundation, ExactSpelling = true)]
-    private static extern nint CFDataCreateWithBytesNoCopy(nint allocator, byte[] bytes, nint length, nint bytesDeallocator);
-
-    [DllImport(CoreFoundation, ExactSpelling = true)]
-    private static extern nint CFDataGetLength(nint data);
-
-    [DllImport(CoreFoundation, ExactSpelling = true)]
-    private static extern nint CFDataGetBytePtr(nint data);
 
     [DllImport(CoreFoundation, ExactSpelling = true)]
     private static extern nint CFArrayGetCount(nint array);

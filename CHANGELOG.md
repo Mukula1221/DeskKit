@@ -10,6 +10,7 @@ git 的 tag 是 `v0.7.0`。macOS 上跳得出通知，也能把程式關進沙�
 
 - 每個系統有自己的主程式索引。`HostUpdates` 的建構式、`HostIndex.Read`、`HostReleases.IndexAddress` 和 `HostReleases.SignatureAddress` 要多給 `HostSystem`，`HostReleases.IndexFileName` 和 `SignatureFileName` 從常數改成方法。Windows 的檔名和格式沒有變，已經裝好的程式照樣收得到更新。
 - 打開系統通知改用 `WithToasts`，參數和 `WithAppNotifications` 一樣。Windows 不改也能用，macOS 不改的話通知收不回來。
+- `MacSecretStore` 換了存法，讀不到 0.6.0 存的密碼，要請使用者重新輸入。一筆最多 2560 bytes，和 Windows 一樣。名稱不能換行。
 
 ### DeskKit.UI
 
@@ -21,6 +22,7 @@ git 的 tag 是 `v0.7.0`。macOS 上跳得出通知，也能把程式關進沙�
 ### DeskKit.Platform
 
 - `SeatbeltSandbox`：在 macOS 把程式關進沙箱。
+- `MacSecretStore` 改用 macOS 內建的 `security` 指令存密碼。原本程式更新之後，每讀一筆密碼 macOS 都會跳視窗，要使用者輸入登入的密碼。
 
 ### DeskKit.Updates
 
