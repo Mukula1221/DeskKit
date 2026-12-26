@@ -22,6 +22,7 @@ git 的 tag 是 `v0.7.0`。macOS 上跳得出通知，也能把程式關進沙�
 ### DeskKit.Platform
 
 - `SeatbeltSandbox`：在 macOS 把程式關進沙箱。
+- `MacStartup`：登入時啟動的程式結束之後，它開的程式照樣執行。原本會被 macOS 一起關掉，程式沒辦法重新啟動自己。更新之後要再呼叫一次 `Set(true)` 才會換成新的設定。
 - `MacSecretStore` 改用 macOS 內建的 `security` 指令存密碼。原本程式更新之後，每讀一筆密碼 macOS 都會跳視窗，要使用者輸入登入的密碼。
 
 ### DeskKit.Updates

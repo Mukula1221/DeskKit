@@ -76,6 +76,9 @@ public sealed partial class MacStartup : IStartupRegistration
             // 只在有畫面的登入啟動，用 ssh 登入時不會
             new("key", "LimitLoadToSessionType"), new("string", "Aqua"),
             new("key", "ProcessType"), new("string", "Interactive"),
+
+            // 程式結束時，它開的程式照樣執行。不設的話 macOS 會一起關掉，重新啟動和換上新版都會停在一半
+            new("key", "AbandonProcessGroup"), new("true"),
         };
         if (bundleId is not null) settings.AddRange([new("key", "AssociatedBundleIdentifiers"), new("string", bundleId)]);
 

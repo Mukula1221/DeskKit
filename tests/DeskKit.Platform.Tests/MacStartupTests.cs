@@ -47,6 +47,7 @@ public sealed class MacStartupTests : IDisposable
         Assert.Equal([_program, "--background", "--data-folder", "/Users/me/A & B <x> \"y\""], settings["ProgramArguments"].Elements().Select(part => part.Value));
         Assert.Equal("true", settings["RunAtLoad"].Name);
         Assert.Equal("Aqua", settings["LimitLoadToSessionType"].Value);
+        Assert.Equal("true", settings["AbandonProcessGroup"].Name);
         Assert.False(settings.ContainsKey("AssociatedBundleIdentifiers"));
     }
 
@@ -104,12 +105,48 @@ public sealed class MacStartupTests : IDisposable
         Assert.True(check.ExitCode == 0, printed);
     }
 
+    // 更新時程式先結束，再由它開的更新工具換上新版。沒有設定的話，macOS 會把留下來的一起關掉，更新就停在一半
+    [Fact]
+    public async Task Program_StartedAtLogin_CanLeaveAnotherProgramRunning()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "登入項目由 macOS 啟動");
+        var program = Path.Combine(_root.FullName, "program.sh");
+        var finished = Path.Combine(_root.FullName, "finished");
+        System.IO.File.WriteAllText(program, "#!/bin/sh\n(sleep 2; touch \"$1\") &\n");
+        System.IO.File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var label = $"com.example.deskkit-{Guid.NewGuid():N}";
+        new MacStartup(label, program, [finished], null, Folder).Set(true);
+        var user = $"gui/{Run("/usr/bin/id", "-u").Trim()}";
+
+        // 和登入時一樣，由 macOS 照設定檔啟動
+        Run("/bin/launchctl", "bootstrap", user, Path.Combine(Folder, $"{label}.plist"));
+        try
+        {
+            for (var i = 0; i < 100 && !System.IO.File.Exists(finished); i++) await Task.Delay(100, TestContext.Current.CancellationToken);
+            Assert.True(System.IO.File.Exists(finished), "程式結束之後，它開的另一個程式被關掉了");
+        }
+        finally
+        {
+            Run("/bin/launchctl", "bootout", $"{user}/{label}");
+        }
+    }
+
     [Fact]
     public void OtherSystems_AreNotSupported()
     {
         Assert.SkipWhen(OperatingSystem.IsMacOS(), "這裡檢查的是 macOS 以外的系統");
 
         Assert.Throws<PlatformNotSupportedException>(() => new MacStartup(Label, _program, []));
+    }
+
+    private static string Run(string program, params string[] arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        var printed = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"{program} {string.Join(' ', arguments)}：{error}");
+        return printed;
     }
 
     private MacStartup Create(IReadOnlyList<string>? arguments = null, string? bundleId = null) => new(Label, _program, arguments ?? [], bundleId, Folder);
