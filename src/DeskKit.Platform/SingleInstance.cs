@@ -70,22 +70,25 @@ public sealed class SingleInstance : IDisposable
     /// 只有 Windows 會丟：名稱在同一次登入裡被別的帳號占用，沒辦法通知對方。通常是有人用另一個帳號（例如另一個系統管理員的帳號）執行了同一個程式。
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">作業系統不是 Windows 或 macOS。</exception>
-    public static SingleInstance? TryStart(string appName, Action onStartedAgain)
+    public static SingleInstance? TryStart(string appName, Action onStartedAgain) => TryStartWithin(Checks, appName, onStartedAgain);
+
+    // 測試在很忙的電腦上跑時，對方可能超過 1 秒才關得掉，所以看幾次可以換
+    internal static SingleInstance? TryStartWithin(int checks, string appName, Action onStartedAgain)
     {
         ArgumentException.ThrowIfNullOrEmpty(appName);
         ArgumentNullException.ThrowIfNull(onStartedAgain);
-        if (OperatingSystem.IsWindows()) return TryStartOnWindows(appName, onStartedAgain);
-        if (OperatingSystem.IsMacOS()) return TryStartWithLockFile(LockFileInstance.DefaultFolder, appName, onStartedAgain);
+        if (OperatingSystem.IsWindows()) return TryStartOnWindows(appName, onStartedAgain, checks);
+        if (OperatingSystem.IsMacOS()) return TryStartWithLockFile(LockFileInstance.DefaultFolder, appName, onStartedAgain, checks);
         throw new PlatformNotSupportedException("SingleInstance 只支援 Windows 和 macOS。");
     }
 
     // 測試不能在使用者的資料夾留下檔案，所以資料夾可以換
     [UnsupportedOSPlatform("windows")]
-    internal static SingleInstance? TryStartWithLockFile(string folder, string appName, Action onStartedAgain) =>
-        LockFileInstance.TryStart(folder, appName, onStartedAgain, Checks, CheckInterval) is { } running ? new SingleInstance(running.Dispose) : null;
+    internal static SingleInstance? TryStartWithLockFile(string folder, string appName, Action onStartedAgain, int checks = Checks) =>
+        LockFileInstance.TryStart(folder, appName, onStartedAgain, checks, CheckInterval) is { } running ? new SingleInstance(running.Dispose) : null;
 
     [SupportedOSPlatform("windows")]
-    private static SingleInstance? TryStartOnWindows(string appName, Action onStartedAgain)
+    private static SingleInstance? TryStartOnWindows(string appName, Action onStartedAgain, int checks)
     {
         for (var check = 0; ; check++)
         {
@@ -107,7 +110,7 @@ public sealed class SingleInstance : IDisposable
                 if (check == 0) startedAgain.Set();
             }
 
-            if (check == Checks) return null;
+            if (check == checks) return null;
             Thread.Sleep(CheckInterval);
         }
     }

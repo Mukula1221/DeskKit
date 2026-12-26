@@ -52,7 +52,8 @@ public sealed class SingleInstanceTests : IDisposable
         var first = TryStart(_app, told.SetResult);
         Assert.NotNull(first);
 
-        var starting = Task.Run(() => TryStart(_app), TestToken);
+        // 平常等 1 秒。電腦很忙時第一個可能超過 1 秒才關，這裡只看它關了之後有沒有接手
+        var starting = Task.Run(() => TryStart(_app, checks: 200), TestToken);
         await told.Task.WaitAsync(Soon, TestToken);
         first.Dispose();
 
@@ -324,13 +325,13 @@ public sealed class SingleInstanceTests : IDisposable
     private static async Task<int> NextAsync(Channel<int> told) =>
         await told.Reader.ReadAsync(TestToken).AsTask().WaitAsync(Soon, TestToken);
 
-    private SingleInstance? TryStart(string app, Action? onStartedAgain = null)
+    private SingleInstance? TryStart(string app, Action? onStartedAgain = null, int checks = 20)
     {
         SkipUnlessSupported();
         onStartedAgain ??= () => { };
         var instance = OperatingSystem.IsMacOS()
-            ? SingleInstance.TryStartWithLockFile(_folder.FullName, app, onStartedAgain)
-            : SingleInstance.TryStart(app, onStartedAgain);
+            ? SingleInstance.TryStartWithLockFile(_folder.FullName, app, onStartedAgain, checks)
+            : SingleInstance.TryStartWithin(checks, app, onStartedAgain);
         if (instance is not null)
         {
             lock (_cleanup) _cleanup.Add(instance);
