@@ -28,23 +28,18 @@ namespace DeskKit.Platform;
 /// 把 <see cref="TryStart"/> 回傳的物件留到程式結束。程式結束時（包含當掉）Windows 會自動讓出名稱，不會卡住下一次啟動。
 /// </para>
 /// </remarks>
-// 標出只有 Windows 能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
+// 標出哪些系統能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 public sealed class SingleInstance : IDisposable
 {
     // 總共看 1 秒
     private const int Checks = 20;
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMilliseconds(50);
 
-    private readonly EventWaitHandle _startedAgain;
-    private readonly RegisteredWaitHandle _registration;
+    private readonly Action _stop;
 
-    private SingleInstance(EventWaitHandle startedAgain, Action onStartedAgain)
-    {
-        _startedAgain = startedAgain;
-        _registration = ThreadPool.RegisterWaitForSingleObject(
-            startedAgain, (_, _) => onStartedAgain(), null, Timeout.Infinite, executeOnlyOnce: false);
-    }
+    private SingleInstance(Action stop) => _stop = stop;
 
     /// <summary>
     /// 看看是不是已經有一個在執行。沒有的話，這一個就是在執行的那一個。已經有的話通知那一個，並回傳 null，呼叫端應該結束程式。
@@ -78,13 +73,32 @@ public sealed class SingleInstance : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(appName);
         ArgumentNullException.ThrowIfNull(onStartedAgain);
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("SingleInstance 目前只支援 Windows。");
+        if (OperatingSystem.IsWindows()) return TryStartOnWindows(appName, onStartedAgain);
+        if (OperatingSystem.IsMacOS()) return TryStartWithLockFile(LockFileInstance.DefaultFolder, appName, onStartedAgain);
+        throw new PlatformNotSupportedException("SingleInstance 只支援 Windows 和 macOS。");
+    }
 
+    // 測試不能在使用者的資料夾留下檔案，所以資料夾可以換
+    [UnsupportedOSPlatform("windows")]
+    internal static SingleInstance? TryStartWithLockFile(string folder, string appName, Action onStartedAgain) =>
+        LockFileInstance.TryStart(folder, appName, onStartedAgain, Checks, CheckInterval) is { } running ? new SingleInstance(running.Dispose) : null;
+
+    [SupportedOSPlatform("windows")]
+    private static SingleInstance? TryStartOnWindows(string appName, Action onStartedAgain)
+    {
         for (var check = 0; ; check++)
         {
             var startedAgain = Open(appName, out var isFirst);
-            if (isFirst) return new SingleInstance(startedAgain, onStartedAgain);
+            if (isFirst)
+            {
+                var registration = ThreadPool.RegisterWaitForSingleObject(
+                    startedAgain, (_, _) => onStartedAgain(), null, Timeout.Infinite, executeOnlyOnce: false);
+                return new SingleInstance(() =>
+                {
+                    registration.Unregister(null);
+                    startedAgain.Dispose();
+                });
+            }
 
             // 看完馬上放掉：一直開著的話，對方關掉之後名稱還在，別人會以為還有人在執行
             using (startedAgain)
@@ -103,11 +117,7 @@ public sealed class SingleInstance : IDisposable
     /// <remarks>
     /// 不會等正在執行的 onStartedAgain，它會自己執行完。剛好在這時候收到的通知，也可能在返回之後才開始執行。
     /// </remarks>
-    public void Dispose()
-    {
-        _registration.Unregister(null);
-        _startedAgain.Dispose();
-    }
+    public void Dispose() => _stop();
 
     // Windows 的名稱不能有反斜線，長度有上限，而且所有種類的物件共用。
     // 換成 hash 就沒有這些限制，也不會撞到程式用自己的名稱建立的其他東西。
@@ -115,6 +125,7 @@ public sealed class SingleInstance : IDisposable
     internal static string NameFor(string appName) =>
         $"DeskKit.SingleInstance.{Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(appName.AsSpan())))}";
 
+    [SupportedOSPlatform("windows")]
     private static EventWaitHandle Open(string appName, out bool isFirst)
     {
         // 預設的 NamedWaitHandleOptions 是只在這次登入、只給這個使用者，而且不管是不是以系統管理員身分執行都打得開

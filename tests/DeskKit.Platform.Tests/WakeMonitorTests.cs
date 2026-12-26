@@ -11,6 +11,7 @@ namespace DeskKit.Platform.Tests;
 // 大部分的測試直接呼叫 WakeMonitor 收到系統事件時執行的方法，不受這台電腦真正的網路影響。
 // 名稱開頭是 Real 的才接上真正的系統事件
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 public sealed class WakeMonitorTests : IDisposable
 {
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(5);
@@ -174,6 +175,7 @@ public sealed class WakeMonitorTests : IDisposable
     [InlineData(PowerModes.StatusChange)]
     public void GoingToSleep_AndBatteryChanges_AreNotEvents(PowerModes mode)
     {
+        SkipUnlessWindows();
         var monitor = Create();
 
         monitor.OnPowerModeChanged(this, new PowerModeChangedEventArgs(mode));
@@ -366,10 +368,39 @@ public sealed class WakeMonitorTests : IDisposable
         Assert.Equal(2, others);
     }
 
+    // 計時器每 30 秒響一次。電腦忙的時候會晚一點，不能當成睡過
+    [Theory]
+    [InlineData(30, 0)]
+    [InlineData(59, 0)]
+    [InlineData(61, 1)]
+    public void TimerThatRingsMuchLater_MeansTheComputerSlept(int seconds, int expected)
+    {
+        var monitor = Create();
+
+        Sleep(monitor, TimeSpan.FromSeconds(seconds));
+        _time.Advance(Window);
+
+        Assert.Equal(expected, _count);
+    }
+
+    // 使用者把時間往回調
+    [Fact]
+    public void ClockThatGoesBack_IsNotAWakeUp()
+    {
+        var monitor = Create();
+
+        _time.AdjustTime(_time.GetUtcNow() + TimeSpan.FromSeconds(30));
+        monitor.CheckForSleep();
+        Sleep(monitor, TimeSpan.FromSeconds(1));
+        _time.Advance(Window);
+
+        Assert.Equal(0, _count);
+    }
+
     [Fact]
     public void WithoutHandlers_NothingHappens()
     {
-        SkipUnlessWindows();
+        SkipUnlessSupported();
         using var monitor = new WakeMonitor(_time, () => true);
 
         ChangeNetwork(monitor);
@@ -382,7 +413,7 @@ public sealed class WakeMonitorTests : IDisposable
     [Fact]
     public async Task RealTime_IsUsedForTheWindow_AndHandlersRunOnTheThreadPool()
     {
-        SkipUnlessWindows();
+        SkipUnlessSupported();
         var onThreadPool = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var monitor = new WakeMonitor(TimeProvider.System, () => true);
         monitor.CameBack += () => onThreadPool.SetResult(Thread.CurrentThread.IsThreadPoolThread);
@@ -393,9 +424,11 @@ public sealed class WakeMonitorTests : IDisposable
     }
 
     // 對自己這個程序裡 SystemEvents 的隱藏視窗，送出 Windows 喚醒後會送的訊息。不會真的睡眠，也不影響別的程式
+    [SupportedOSPlatform("windows")]
     [Fact]
     public void RealWakeMessage_IsHeard_UntilDispose()
     {
+        SkipUnlessWindows();
         var monitor = Create();
         monitor.Listen();
 
@@ -410,9 +443,11 @@ public sealed class WakeMonitorTests : IDisposable
     }
 
     // 在 UI 執行緒上建立的情況。SystemEvents 如果透過 UI 的 context 呼叫，UI 忙的時候所有人的系統事件都會卡住
+    [SupportedOSPlatform("windows")]
     [Fact]
     public void RealEvents_DoNotUseTheContextOfTheCaller()
     {
+        SkipUnlessWindows();
         var monitor = Create();
         var before = SynchronizationContext.Current;
         var ui = new BusyContext();
@@ -459,7 +494,7 @@ public sealed class WakeMonitorTests : IDisposable
     [Fact]
     public void RealMonitor_IsCollected_OnlyAfterDispose()
     {
-        SkipUnlessWindows();
+        SkipUnlessSupported();
         var kept = CreateReal(dispose: false);
         var disposed = CreateReal(dispose: true);
 
@@ -477,13 +512,16 @@ public sealed class WakeMonitorTests : IDisposable
     [Fact]
     public void OtherSystems_AreNotSupported()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "這裡檢查的是 Windows 以外的系統");
+        Assert.SkipWhen(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(), "這裡檢查的是 Windows 和 macOS 以外的系統");
 
         Assert.Throws<PlatformNotSupportedException>(() => new WakeMonitor(TimeProvider.System));
     }
 
     private static void SkipUnlessWindows() =>
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "WakeMonitor 目前只支援 Windows");
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "SystemEvents 只有 Windows 有");
+
+    private static void SkipUnlessSupported() =>
+        Assert.SkipUnless(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(), "WakeMonitor 只支援 Windows 和 macOS");
 
     private static async Task HasFinishedAsync(Task[] tasks, int count)
     {
@@ -495,7 +533,7 @@ public sealed class WakeMonitorTests : IDisposable
 
     private WakeMonitor Create(Func<bool>? isNetworkAvailable = null)
     {
-        SkipUnlessWindows();
+        SkipUnlessSupported();
         var monitor = new WakeMonitor(_time, isNetworkAvailable ?? (() => _hasNetwork));
         monitor.CameBack += () => _count++;
         _monitors.Add(monitor);
@@ -511,8 +549,20 @@ public sealed class WakeMonitorTests : IDisposable
         return new WeakReference(monitor);
     }
 
-    private void WakeUp(WakeMonitor monitor) =>
-        monitor.OnPowerModeChanged(this, new PowerModeChangedEventArgs(PowerModes.Resume));
+    private void WakeUp(WakeMonitor monitor)
+    {
+        if (OperatingSystem.IsWindows())
+            monitor.OnPowerModeChanged(this, new PowerModeChangedEventArgs(PowerModes.Resume));
+        else
+            Sleep(monitor, TimeSpan.FromHours(1));
+    }
+
+    // 睡著時計時器不會響，醒來之後第一次響，才發現時間跳了
+    private void Sleep(WakeMonitor monitor, TimeSpan howLong)
+    {
+        _time.AdjustTime(_time.GetUtcNow() + howLong);
+        monitor.CheckForSleep();
+    }
 
     private void ChangeNetwork(WakeMonitor monitor) => monitor.OnNetworkAddressChanged(this, EventArgs.Empty);
 

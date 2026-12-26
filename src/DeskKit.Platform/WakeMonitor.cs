@@ -40,14 +40,21 @@ public interface IWakeMonitor : IDisposable
 /// 有些筆電用的 Modern Standby 也可能不送。這些情況只能靠網路改變的通知，所以程式自己的定時重試不能拿掉。
 /// </para>
 /// </remarks>
-// 標出只有 Windows 能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
+// 標出哪些系統能用，編譯時就會提醒要先判斷作業系統，不會到了別的系統才丟 PlatformNotSupportedException
 [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("macos")]
 public sealed class WakeMonitor : IWakeMonitor
 {
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(5);
 
+    // macOS 沒有現成的喚醒通知可以接，改成固定響一次，隔太久才響就是睡過了。電腦睡著時計時器不會響
+    private static readonly TimeSpan SleepCheck = TimeSpan.FromSeconds(30);
+
+    private readonly TimeProvider _time;
     private readonly Func<bool> _isNetworkAvailable;
     private readonly ITimer _windowTimer;
+    private ITimer? _sleepTimer;
+    private DateTimeOffset _lastSleepCheck;
 
     // 呼叫 handler 的時候一直鎖著
     private readonly object _raising = new();
@@ -63,8 +70,8 @@ public sealed class WakeMonitor : IWakeMonitor
     public WakeMonitor(TimeProvider time)
         : this(time, NetworkInterface.GetIsNetworkAvailable)
     {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("WakeMonitor 目前只支援 Windows。");
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            throw new PlatformNotSupportedException("WakeMonitor 只支援 Windows 和 macOS。");
 
         Listen();
     }
@@ -74,6 +81,8 @@ public sealed class WakeMonitor : IWakeMonitor
     {
         ArgumentNullException.ThrowIfNull(time);
 
+        _time = time;
+        _lastSleepCheck = time.GetUtcNow();
         _isNetworkAvailable = isNetworkAvailable;
         _windowTimer = time.CreateTimer(_ => EndWindow(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
@@ -121,7 +130,10 @@ public sealed class WakeMonitor : IWakeMonitor
     {
         try
         {
-            WithoutCallersContext(() => SystemEvents.PowerModeChanged += OnPowerModeChanged);
+            if (OperatingSystem.IsWindows())
+                WithoutCallersContext(() => SystemEvents.PowerModeChanged += OnPowerModeChanged);
+            else
+                _sleepTimer = _time.CreateTimer(_ => CheckForSleep(), null, SleepCheck, SleepCheck);
             NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
         }
         catch
@@ -133,13 +145,24 @@ public sealed class WakeMonitor : IWakeMonitor
 
     private void StopListening()
     {
-        WithoutCallersContext(() => SystemEvents.PowerModeChanged -= OnPowerModeChanged);
+        if (OperatingSystem.IsWindows()) WithoutCallersContext(() => SystemEvents.PowerModeChanged -= OnPowerModeChanged);
+        _sleepTimer?.Dispose();
         NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
     }
 
     internal void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
         if (e.Mode == PowerModes.Resume) StartWindow();
+    }
+
+    internal void CheckForSleep()
+    {
+        var now = _time.GetUtcNow();
+        var sinceLast = now - _lastSleepCheck;
+        _lastSleepCheck = now;
+
+        // 電腦很忙時會晚一點響，多等一輪才算
+        if (sinceLast > 2 * SleepCheck) StartWindow();
     }
 
     internal void OnNetworkAddressChanged(object? sender, EventArgs e) => StartWindow();

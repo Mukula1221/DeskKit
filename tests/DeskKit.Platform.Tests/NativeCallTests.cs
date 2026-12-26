@@ -8,12 +8,26 @@ public class NativeCallTests
 {
     // 沒有標的話，在別的系統上編譯得過，執行到那裡才當掉
     [Fact]
-    public void EveryClass_TellsTheCompilerThatItNeedsWindows()
+    public void EveryClass_TellsTheCompilerWhereItWorks()
     {
-        var classes = typeof(WindowsSecretStore).Assembly.GetExportedTypes().Where(type => type.IsClass).ToList();
+        var classes = typeof(WindowsSecretStore).Assembly.GetExportedTypes().Where(type => type.IsClass);
 
-        Assert.Equal(["AppContainerSandbox", "ClientAreaAnimation", "SandboxedProcess", "SandboxLimits", "SingleInstance", "WakeMonitor", "WindowsSecretStore", "WindowsStartup"], classes.Select(type => type.Name).Order());
-        Assert.All(classes, type => Assert.Equal("windows", type.GetCustomAttribute<SupportedOSPlatformAttribute>()?.PlatformName));
+        var systems = classes.OrderBy(type => type.Name, StringComparer.Ordinal).Select(
+            type => $"{type.Name}: {string.Join(' ', type.GetCustomAttributes<SupportedOSPlatformAttribute>().Select(system => system.PlatformName).Order())}");
+
+        Assert.Equal(
+            [
+                "AppContainerSandbox: windows",
+                "ClientAreaAnimation: windows",
+                "MacStartup: macos",
+                "SandboxLimits: windows",
+                "SandboxedProcess: windows",
+                "SingleInstance: macos windows",
+                "WakeMonitor: macos windows",
+                "WindowsSecretStore: windows",
+                "WindowsStartup: windows",
+            ],
+            systems);
     }
 
     // 沒有這個限制的話，Windows 會先找程式旁邊的 DLL，別人放一個同名的就會被載入
