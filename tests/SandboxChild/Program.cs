@@ -22,7 +22,7 @@ try
         "list" => Run(() => _ = Directory.GetFileSystemEntries(args[1])),
         "write" => Write(args[1]),
         "cred" => ReadCredential(args[1]),
-        "spawn" => Spawn(),
+        "spawn" => Spawn(args[1..]),
         "alloc" => Allocate(int.Parse(args[1])),
         "env" => Environment.GetEnvironmentVariable(args[1]) == args[2] ? Done : Mismatch,
         "sleep" => Run(() => Thread.Sleep(TimeSpan.FromSeconds(60))),
@@ -82,14 +82,17 @@ static int ReadCredential(string target)
     return Done;
 }
 
-static int Spawn()
+// 執行別的程式，沒有指定的話執行一個什麼都不做的
+static int Spawn(string[] command)
 {
-    var start = OperatingSystem.IsWindows()
-        ? new ProcessStartInfo("cmd.exe", "/c exit 0") { UseShellExecute = false, CreateNoWindow = true }
-        : new ProcessStartInfo("/usr/bin/true") { UseShellExecute = false };
+    var start = command is [var program, .. var arguments] ? new ProcessStartInfo(program, arguments)
+        : OperatingSystem.IsWindows() ? new ProcessStartInfo("cmd.exe", "/c exit 0")
+        : new ProcessStartInfo("/usr/bin/true");
+    start.UseShellExecute = false;
+    start.CreateNoWindow = true;
     using var child = Process.Start(start) ?? throw new InvalidOperationException("Process.Start 回傳 null");
     child.WaitForExit();
-    return Done;
+    return child.ExitCode == 0 ? Done : Other;
 }
 
 static int Allocate(int megabytes)

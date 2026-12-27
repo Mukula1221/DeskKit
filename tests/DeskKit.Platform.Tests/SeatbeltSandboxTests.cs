@@ -120,6 +120,9 @@ public sealed class SeatbeltSandboxTests : IDisposable
         try
         {
             Assert.Equal(NotFound, await RunAsync("keychain", app, "pw"));
+
+            // 密碼是 security 存的，任何程式叫它來讀都讀得到，所以沙箱裡不能執行它
+            Assert.NotEqual(Done, await RunAsync("spawn", "/usr/bin/security", "find-generic-password", "-s", app, "-a", "pw", "-w"));
         }
         finally
         {
