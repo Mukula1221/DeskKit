@@ -22,6 +22,22 @@ public sealed class MacNotificationTests
         Assert.Equal(["add id:mail-1 小明 第一行\n第二行", "add id:mail-1 小明 改過的內容", "remove id:mail-1"], center.Log);
     });
 
+    // macOS 要顯示時會在畫面執行緒上問程式，慢一點回答就只收進通知中心，不跳出來。所以要等重畫圖示這類工作先做完
+    [Fact]
+    public Task Toasts_WaitUntilTheScreenIsIdle_AndStayInOrder() => HeadlessApp.Run(() =>
+    {
+        var (service, center) = Create();
+
+        service.Show(new Toast("1", "一", ""));
+        service.Withdraw("1");
+        service.Show(new Toast("2", "二", ""));
+        Dispatcher.UIThread.Post(() => center.Log.Add("重畫圖示"));
+        Dispatcher.UIThread.Post(() => center.Log.Add("背景的工作"), DispatcherPriority.Background);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["重畫圖示", "背景的工作", "add id:1 一 ", "remove id:1", "add id:2 二 "], center.Log);
+    });
+
     // 點了通知，或按了按鈕，都要先收掉那一則再通知程式
     [Fact]
     public Task Responses_BecomeClicks() => HeadlessApp.Run(() =>

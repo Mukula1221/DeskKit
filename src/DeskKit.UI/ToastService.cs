@@ -254,8 +254,11 @@ public sealed class ToastService : IToastService
         if (_system is not { } system)
             return;
 
+        // macOS 顯示通知之前會在畫面執行緒上問程式，十幾毫秒沒有回答就只收進通知中心，不跳出來。所以等別的工作都做完再送
+        var priority = system is MacNotificationManager ? DispatcherPriority.ApplicationIdle : DispatcherPriority.Default;
+
         // 已經在畫面執行緒上也要排隊。直接執行的話，Withdraw 會跑到別的執行緒先呼叫的 Show 前面，通知就收不回來了
-        Dispatcher.UIThread.Post(() => ReportFailure(() => action(system)));
+        Dispatcher.UIThread.Post(() => ReportFailure(() => action(system)), priority);
     }
 
     private void ReportFailure(Action action)
