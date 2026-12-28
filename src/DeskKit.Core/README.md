@@ -397,6 +397,8 @@ Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
 - `http://` 和 `https://` 開頭的網址變成連結。網址後面的句號、逗號、全形標點和沒有成對的括號不算網址的一部分。
 - 段落最多 `MaxBlocks`（2000）段，多的併進最後一段。
 
+自己解析 Markdown 這種格式時，用 `PlainTextBlocks.LinkLengthAt(text, at)` 問「從這個字開始的網址有幾個字」，規則和 `Parse` 一樣。
+
 `RichLinks.TryCreate` 檢查一個網址能不能當連結：只接受完整的 http 和 https 網址，不能帶帳號密碼，長度最多 2000 字，主機名稱要轉得成 `xn--` 的寫法。`RichLinks.Display` 把網址轉成要給使用者看的樣子，中文網域會顯示成 `xn--` 開頭的寫法，看得出是不是假冒的網站。
 
 

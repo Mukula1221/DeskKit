@@ -44,6 +44,29 @@ public sealed class PlainTextBlocksTests
     [InlineData("https://")]
     public void OtherThings_StayText(string text) => Assert.Equal(text, Show(PlainTextBlocks.Parse(text)));
 
+    [Theory]
+    [InlineData("網址：https://example.com/a，好", 3, 21)]
+    [InlineData("網址：https://example.com/a，好", 0, 0)]
+    [InlineData("看 (https://example.com/a).", 3, 21)]
+    [InlineData("abchttps://example.com", 3, 0)]
+    [InlineData("好", 1, 0)]
+    public void LinkLengthAt_FollowsTheSameRules(string text, int at, int expected) => Assert.Equal(expected, PlainTextBlocks.LinkLengthAt(text, at));
+
+    // 剛好到上限的算，再多一個字就不算，不會只給前面一段
+    [Theory]
+    [InlineData("https://example.com/a", 21)]
+    [InlineData("https://example.com/a 好", 21)]
+    [InlineData("https://example.com/ab", 0)]
+    [InlineData("https://example.com/a.b", 0)]
+    public void LinkLengthAt_LongerThanTheLimit_IsNotALink(string text, int expected) => Assert.Equal(expected, PlainTextBlocks.LinkLengthAt(text, 0, maxLength: 21));
+
+    [Fact]
+    public void LinkLengthAt_OutsideTheText_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlainTextBlocks.LinkLengthAt("好", -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlainTextBlocks.LinkLengthAt("好", 2));
+    }
+
     // 每退一個字就把整段重數一次的寫法，要好幾十秒
     [Theory]
     [InlineData(')')]

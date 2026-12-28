@@ -59,6 +59,44 @@ public static class PlainTextBlocks
         return [.. paragraphs.Select(lines => new RichParagraph(SpansOf(lines, ref links)))];
     }
 
+    /// <summary>
+    /// 從 <paramref name="at"/> 開始的網址有幾個字，不是網址的開頭就是 0。規則和 <see cref="Parse"/> 一樣，給自己拆文字的程式用，例如解析 Markdown。
+    /// 只看寫法，能不能當連結要再用 <see cref="RichLinks.TryCreate"/> 檢查。
+    /// </summary>
+    /// <param name="text">文字。</param>
+    /// <param name="at">從第幾個字開始看。</param>
+    /// <param name="maxLength">
+    /// 看了這麼多字還沒結束，就當成不是網址。每個字都要問一次的程式要給，例如 <see cref="RichLinks.MaxTargetLength"/>：
+    /// 有人故意送一長串 <c>https://</c> 時，每一個都一路看到最後會卡住好幾秒。
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="at"/> 不在文字的範圍裡。</exception>
+    public static int LinkLengthAt(ReadOnlySpan<char> text, int at, int maxLength = int.MaxValue)
+    {
+        var rest = text[at..];
+        if (!rest.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !rest.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (at > 0 && char.IsAsciiLetterOrDigit(text[at - 1])) return 0;
+
+        var end = at;
+        while (end < text.Length && !EndsLink(text[end]))
+        {
+            if (end - at == maxLength) return 0;
+            end++;
+        }
+
+        // 每一種右括號多出來幾個。只數一次，往回退的時候跟著扣：每退一個字都重數的話，一長串右括號會卡住好幾十秒
+        var link = text[at..end];
+        Span<int> unpaired = [link.Count(')') - link.Count('('), link.Count(']') - link.Count('['), link.Count('}') - link.Count('{')];
+        while (end > at)
+        {
+            var closing = Closings.IndexOf(text[end - 1]);
+            if (closing >= 0 && unpaired[closing] > 0) unpaired[closing]--;
+            else if (!TrailingPunctuation.Contains(text[end - 1])) break;
+            end--;
+        }
+
+        return end - at;
+    }
+
     private static List<RichSpan> SpansOf(List<string> lines, ref int links)
     {
         var spans = new List<RichSpan>();
@@ -91,30 +129,6 @@ public static class PlainTextBlocks
         }
 
         if (textStart < line.Length) spans.Add(new RichTextSpan(line[textStart..]));
-    }
-
-    // 不是網址的開頭就回傳 0
-    private static int LinkLengthAt(string line, int at)
-    {
-        var rest = line.AsSpan(at);
-        if (!rest.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !rest.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return 0;
-        if (at > 0 && char.IsAsciiLetterOrDigit(line[at - 1])) return 0;
-
-        var end = at;
-        while (end < line.Length && !EndsLink(line[end])) end++;
-
-        // 每一種右括號多出來幾個。只數一次，往回退的時候跟著扣：每退一個字都重數的話，一長串右括號會卡住好幾十秒
-        var link = line.AsSpan(at, end - at);
-        Span<int> unpaired = [link.Count(')') - link.Count('('), link.Count(']') - link.Count('['), link.Count('}') - link.Count('{')];
-        while (end > at)
-        {
-            var closing = Closings.IndexOf(line[end - 1]);
-            if (closing >= 0 && unpaired[closing] > 0) unpaired[closing]--;
-            else if (!TrailingPunctuation.Contains(line[end - 1])) break;
-            end--;
-        }
-
-        return end - at;
     }
 
     private static bool EndsLink(char c) => char.IsWhiteSpace(c) || c is '<' or '>' or '"' or '\'' || FullWidthStops.Contains(c);
