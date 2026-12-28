@@ -113,6 +113,36 @@ public sealed class PaletteTests
     public void SystemAccent_FallsBackToBlue_WhenWindowsDoesNotSay(bool dark) =>
         Assert.Equal(Palette.Get(dark, AccentColor.Blue), Palette.Get(dark, AccentColor.System));
 
+    // 外面給的顏色，例如每個插件自己的。五個常見網站的顏色，加上最淺、最深的
+    public static MatrixTheoryData<bool, string> OutsideColors =>
+        new([false, true], ["#8250DF", "#E24329", "#0052CC", "#B45309", "#1E325C", "#FFFF00", "#FFFFFF", "#000000", "#40FF0000"]);
+
+    [Theory]
+    [MemberData(nameof(OutsideColors))]
+    public void WithAccent_IsReadable_AndKeepsTheOtherColors(bool dark, string outside)
+    {
+        var colors = Palette.Get(dark, AccentColor.Teal);
+
+        var result = Palette.WithAccent(colors, Color.Parse(outside));
+
+        foreach (var background in new[] { result.Background, result.Panel, result.Card, result.AccentBackground })
+            Assert.InRange(Palette.Contrast(result.Accent, background), 4.5, 21);
+        Assert.Equal((255, 255), (result.Accent.A, result.AccentBackground.A));
+        Assert.Equal(colors, result with { Accent = colors.Accent, AccentBackground = colors.AccentBackground });
+    }
+
+    // 調整之後還是要分得出是誰的顏色
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithAccent_KeepsDifferentColorsApart(bool dark)
+    {
+        var results = new[] { "#8250DF", "#E24329", "#0052CC", "#B45309", "#1E325C" }.Select(c => Palette.WithAccent(Palette.Get(dark, AccentColor.Teal), Color.Parse(c)).Accent).ToList();
+
+        foreach (var (a, b) in from i in Enumerable.Range(0, results.Count) from j in Enumerable.Range(0, i) select (results[i], results[j]))
+            Assert.True(Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) >= 40, $"{a} 和 {b} 太像。");
+    }
+
     [Fact]
     public void UnknownAccent_IsRejected() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => Palette.Get(dark: false, (AccentColor)99));

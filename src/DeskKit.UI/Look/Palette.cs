@@ -64,6 +64,19 @@ public static class Palette
     }
 
     /// <summary>
+    /// 把主題色換成外面給的顏色，例如每個插件自己的顏色，其他顏色不變。對比不夠時會往深（淺色）或往淺（深色）調，
+    /// 所以 <see cref="PaletteColors.Accent"/> 放在任何一種底色上都看得清楚。
+    /// </summary>
+    /// <param name="colors">現在用的配色，例如 <see cref="LookManager.Colors"/>。</param>
+    /// <param name="accent">外面給的顏色。不看透明度。</param>
+    public static PaletteColors WithAccent(PaletteColors colors, Color accent)
+    {
+        ArgumentNullException.ThrowIfNull(colors);
+        var isDark = Contrast(colors.Text, Colors.Black) > Contrast(colors.Text, Colors.White);
+        return FromSystem(colors, isDark, Color.FromRgb(accent.R, accent.G, accent.B));
+    }
+
+    /// <summary>
     /// 用 WCAG 的公式算兩個顏色的對比。1 是完全一樣，21 是黑配白。文字至少要 4.5，圖示和外框至少要 3。
     /// 兩個顏色的順序不影響結果。不看透明度，半透明的顏色要先和底色混好。
     /// </summary>
@@ -83,7 +96,7 @@ public static class Palette
         byte Channel(byte a, byte b) => (byte)Math.Round(a + ((b - a) * amount));
     }
 
-    // 使用者可能選很淺的黃或很深的藍，所以先定淡底，再把主題色往黑或往白推，推到放在每一種底色上都讀得清楚
+    // 使用者可能選很淺的黃或很深的藍，插件的顏色也是，所以先定淡底，再把主題色往黑或往白推，推到放在每一種底色上都讀得清楚
     private static PaletteColors FromSystem(PaletteColors neutral, bool dark, Color system)
     {
         var tintBase = dark ? neutral.Panel : neutral.Card;
