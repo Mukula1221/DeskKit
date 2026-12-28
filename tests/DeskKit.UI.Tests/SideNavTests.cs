@@ -112,6 +112,76 @@ public sealed class SideNavTests
         HeadlessApp.PlayAnimationsUntil(() => window.Row("工作").Opacity == 1);
     });
 
+    // 換到別的列時，左邊的直條從原本那一列滑過去，看得出是從哪裡換到哪裡
+    [Theory]
+    [InlineData("全部筆記", "封存")]
+    [InlineData("封存", "全部筆記")]
+    [InlineData("生活", "工作")]
+    public Task Indicator_SlidesFromTheOldRow(string from, string to) => OnNav((window, notes) =>
+    {
+        window.Click(window.Row(from));
+        window.Look.Motion = true;
+        var distance = TopOf(window, from) - TopOf(window, to);
+        var shifts = RecordShifts(IndicatorOf(window.Row(to)));
+
+        window.Click(window.Row(to));
+
+        HeadlessApp.PlayAnimationsUntil(() => shifts.Count > 0 && shifts[^1] == 0);
+        Assert.Equal(distance, shifts[0], 0.5);
+        Assert.All(shifts, s => Assert.InRange(s, Math.Min(0, distance), Math.Max(0, distance)));
+        Assert.Equal(1, IndicatorOf(window.Row(to)).Opacity);
+    });
+
+    [Fact]
+    public Task Indicator_DoesNotSlide_WithoutMotion() => OnNav((window, notes) =>
+    {
+        var shifts = RecordShifts(IndicatorOf(window.Row("封存")));
+
+        window.Click(window.Row("封存"));
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.Empty(shifts);
+    });
+
+    // 收合時改選上層，展開時選到剛出現的子項目：原本那一列或新的那一列還不在畫面上，不知道從哪裡滑
+    [Fact]
+    public Task Indicator_JustAppears_WhenARowComesOrGoes() => OnNav((window, notes) =>
+    {
+        window.Click(window.Row("工作"));
+        window.Look.Motion = true;
+        var shifts = RecordShifts(IndicatorOf(window.Row("全部筆記")));
+
+        window.Click(window.Arrow("全部筆記"));
+
+        Assert.Same(notes.All, window.Nav.SelectedItem);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Assert.Empty(shifts);
+
+        notes.All.IsExpanded = false;
+        window.Nav.SelectedItem = notes.Life;
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Assert.True(IndicatorOf(window.Row("生活")).IsVisible);
+        Assert.Equal(0, ShiftOf(IndicatorOf(window.Row("生活"))));
+    });
+
+    private static Border IndicatorOf(RadioButton row) => row.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Indicator");
+
+    private static double TopOf(NavWindow window, string row) => window.Row(row).TranslatePoint(default, window)!.Value.Y;
+
+    private static double ShiftOf(Visual visual) => (visual.RenderTransform as TranslateTransform)?.Y ?? 0;
+
+    // 動畫照真的時間走，記下每一格，第一格一定是起點
+    private static List<double> RecordShifts(Visual visual)
+    {
+        var transform = (TranslateTransform)(visual.RenderTransform ??= new TranslateTransform());
+        var shifts = new List<double>();
+        transform.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TranslateTransform.YProperty) shifts.Add(transform.Y);
+        };
+        return shifts;
+    }
+
     [Fact]
     public Task Collapse_WhileAChildIsSelected_SelectsTheParent() => OnNav((window, notes) =>
     {

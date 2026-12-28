@@ -10,6 +10,7 @@ using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using DeskKit.UI.Look;
 
 namespace DeskKit.UI;
@@ -37,6 +38,7 @@ public sealed class SideNav : Control
     private INotifyCollectionChanged? _watchedItems;
     private List<SideNavItem> _shown = [];
     private Dictionary<SideNavItem, SideNavItem?> _parents = [];
+    private Row? _marked;
     private bool _isAttached;
 
     /// <summary>建立空的選單。</summary>
@@ -203,7 +205,24 @@ public sealed class SideNav : Control
 
         foreach (var (item, row) in _rows)
             row.Button.IsChecked = item == SelectedItem;
+        SlideIndicator();
         KeyboardNavigation.SetTabOnceActiveElement(_panel, SelectedItem is { } selected && _rows.TryGetValue(selected, out var current) ? current.Button : null);
+    }
+
+    // 直條從原本選到的那一列滑到新的那一列，和 Windows 11 的 NavigationView 一樣，看得出是從哪裡換到哪裡
+    private void SlideIndicator()
+    {
+        var old = _marked;
+        _marked = SelectedItem is { } selected ? _rows.GetValueOrDefault(selected) : null;
+        if (_marked is not { } now || old is null || old == now || !Entrance.HasMotion(this))
+            return;
+
+        // 收合起來的和剛出現還沒排版的列不知道在哪裡，直條直接顯示
+        if (!_rows.ContainsValue(old) || now.Button.Bounds.Height == 0 || now.Indicator is not { } indicator)
+            return;
+
+        if (old.Button.TranslatePoint(default, now.Button) is { } from)
+            _ = Entrance.Run(indicator, 167, Entrance.Decelerating, (1, 0, from.Y), (1, 0, 0));
     }
 
     // 選到的那一列一定要看得到，不然使用者不知道現在在哪一頁
@@ -333,6 +352,9 @@ public sealed class SideNav : Control
         public SideNavItem Item { get; }
 
         public RadioButton Button { get; }
+
+        /// <summary>樣式畫的主題色直條，選到這一列時才看得到。樣式還沒套用是 null。</summary>
+        public Border? Indicator => Button.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "Indicator");
 
         /// <summary>放進選單的東西：這一列，或上面有分隔線的這一列。</summary>
         public Control Slot { get; }

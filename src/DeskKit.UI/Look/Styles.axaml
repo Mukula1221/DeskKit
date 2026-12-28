@@ -372,6 +372,8 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="FontSize" Value="14" />
+    <!-- 直條從別的列滑過來時會超出這一列，不能切掉 -->
+    <Setter Property="ClipToBounds" Value="False" />
   </Style>
   <Style Selector="ui|SideNav RadioButton.chip TextBlock">
     <Setter Property="VerticalAlignment" Value="Center" />
