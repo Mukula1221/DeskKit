@@ -64,6 +64,7 @@ dotnet add package Avalonia.Desktop --version 12.2.2
   - 按鈕在每一列左邊有圖示的清單下面時也不加，不加的話字剛好和清單的圖示對齊。
 - `flush` 的按鈕會往左伸出 12，按下去的底色和焦點外框也在伸出去的地方。放在 `ScrollViewer` 裡時，內容左邊要留 12 以上。`ContentControl`、`UserControl` 這類有樣板的控制項預設會切掉超出範圍的部分。按鈕伸出去的地方超出它們的話，要在它們身上設 `ClipToBounds="False"`。
 - `Button.item` 裡的 `title` 和 `preview` 要放在同一個 `DockPanel`，`Compact` 風格才能排成一行。
+- 粗體的字用 `ui:EvenTextBlock`，用法和樣式都和 `TextBlock` 一樣，例如 `<ui:EvenTextBlock Classes="heading" Text="設定" />`。`heading`、`subheading`、`title` 都是粗體。用 `TextBlock` 的話，Windows 會把正黑體粗體的每一筆湊成整數像素，螢幕縮放 100% 到 150% 時有的字會特別細，看起來像缺了像素。
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。
 - Fluent 的 `Button`、`TextBox`、`ComboBox`、`CheckBox`、`ToggleSwitch` 和捲軸也會跟著配色，不用指定樣式。**其他 Fluent 控制項還是原本的顏色**，例如沒有指定樣式的 `RadioButton` 和 `Slider`。
 - 視窗外觀的兩個開關，預設都關：

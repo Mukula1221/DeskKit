@@ -15,7 +15,7 @@
   <DockPanel>
     <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="190" Padding="14,18" Background="{DynamicResource DeskKitPanelBrush}">
       <StackPanel Spacing="6">
-        <TextBlock Classes="title" Text="側邊欄" />
+        <ui:EvenTextBlock Classes="title" Text="側邊欄" />
         <Button x:Name="FlatOnPanel" Classes="flat" Content="側邊欄的按鈕" />
         <RadioButton x:Name="ChipOnPanel" Classes="chip" GroupName="panel" Content="側邊欄的選項" />
         <RadioButton Classes="chip" GroupName="panel" Content="已選的選項" IsChecked="True" />
@@ -35,7 +35,7 @@
     <StackPanel Margin="24,16" Spacing="10">
       <DockPanel>
         <SelectableTextBlock x:Name="Selectable" DockPanel.Dock="Right" Focusable="False" VerticalAlignment="Center" Text="可以選取的文字" />
-        <TextBlock x:Name="Heading" Classes="heading" Text="外觀總覽 Gallery" />
+        <ui:EvenTextBlock x:Name="Heading" Classes="heading" Text="外觀總覽 Gallery" />
       </DockPanel>
 
       <WrapPanel ItemSpacing="8" LineSpacing="6">
@@ -64,7 +64,7 @@
               <Viewbox MaxWidth="20" MaxHeight="20"><Canvas Width="24" Height="24"><Path x:Name="TileIcon" Data="{StaticResource ChatIcon}" /></Canvas></Viewbox>
             </Border>
             <DockPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Classes="title" Text="小明" />
+              <ui:EvenTextBlock Classes="title" Text="小明" />
               <TextBlock Classes="preview" Text="測試環境好了，可以看了 gjpqy" />
             </DockPanel>
             <TextBlock Classes="caption" Grid.Column="2" Text="2 分鐘前" VerticalAlignment="Center" />
@@ -76,7 +76,7 @@
               <Viewbox MaxWidth="20" MaxHeight="20"><Canvas Width="24" Height="24"><Path Data="{StaticResource MailIcon}" /></Canvas></Viewbox>
             </Border>
             <DockPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Classes="title" Text="標題普通" />
+              <ui:EvenTextBlock Classes="title" Text="標題普通" />
               <TextBlock x:Name="LongPreview" Classes="preview" Text="內容很長，長到一行放不下：這版的驗收清單麻煩看一下，有問題直接在這裡回我就好，我下午都在，晚一點也可以打電話，或是明天早上再說也沒關係，不急" />
             </DockPanel>
             <TextBlock Classes="caption" Grid.Column="2" Text="1 小時前" VerticalAlignment="Center" />
@@ -88,7 +88,7 @@
               <Viewbox MaxWidth="20" MaxHeight="20"><TextBlock Text="A" /></Viewbox>
             </Border>
             <DockPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="LongTitle" Classes="title" Text="標題很長，長到一行放不下：這版的驗收清單麻煩看一下，有問題直接在這裡回我就好，我下午都在，晚一點也可以打電話，或是明天早上再說也沒關係，不急" />
+              <ui:EvenTextBlock x:Name="LongTitle" Classes="title" Text="標題很長，長到一行放不下：這版的驗收清單麻煩看一下，有問題直接在這裡回我就好，我下午都在，晚一點也可以打電話，或是明天早上再說也沒關係，不急" />
               <TextBlock Classes="preview" Text="內容普通" />
             </DockPanel>
             <TextBlock Classes="caption" Grid.Column="2" Text="昨天" VerticalAlignment="Center" />
@@ -100,7 +100,7 @@
               BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="20">
           <StackPanel Spacing="8">
-            <TextBlock Classes="title" Text="文字" />
+            <ui:EvenTextBlock Classes="title" Text="文字" />
             <TextBox x:Name="Input" Classes="clearButton" Text="已經填好 gjpqy" />
             <TextBox x:Name="EmptyInput" PlaceholderText="還沒填的提示文字" />
             <TextBox x:Name="Password" Classes="revealPasswordButton" PasswordChar="●" Text="not a secret" />
@@ -111,7 +111,7 @@
                      Text="很多行的文字，所以右邊有捲軸。第二句。第三句。第四句。第五句。第六句。第七句。第八句。第九句。第十句。" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="8">
-            <TextBlock Classes="title" Text="勾選和開關" />
+            <ui:EvenTextBlock Classes="title" Text="勾選和開關" />
             <CheckBox x:Name="Unchecked" Content="沒勾" />
             <CheckBox x:Name="Checked" Content="有勾" IsChecked="True" />
             <CheckBox x:Name="Indeterminate" Content="只勾一部分" IsThreeState="True" IsChecked="{x:Null}" />
@@ -121,7 +121,7 @@
             <ToggleSwitch x:Name="DisabledSwitch" OnContent="開" OffContent="關" IsChecked="True" IsEnabled="False" />
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="8">
-            <TextBlock Classes="title" Text="下拉選單" />
+            <ui:EvenTextBlock Classes="title" Text="下拉選單" />
             <TextBlock x:Name="AboveFlush" Text="旁邊都是文字" />
             <Button x:Name="AccentFlush" Classes="flat accent flush" Content="靠左的按鈕" />
             <ComboBox x:Name="EmptyChoice" HorizontalAlignment="Stretch" PlaceholderText="請選擇">

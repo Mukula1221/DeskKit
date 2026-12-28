@@ -17,7 +17,7 @@
     </Border>
 
     <DockPanel Margin="24,20,24,12">
-      <TextBlock DockPanel.Dock="Top" Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" />
+      <ui:EvenTextBlock DockPanel.Dock="Top" Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,12" />
     </DockPanel>
   </DockPanel>
