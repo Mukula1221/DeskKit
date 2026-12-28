@@ -19,7 +19,8 @@ internal static class Shown
     /// <summary>看得到的小圖案，例如勾勾、開關的圓點、箭頭。</summary>
     public static IEnumerable<(Shape Shape, IBrush? Brush)> Glyphs(Visual root) => Everything(root)
         .OfType<Shape>().Where(s => s is Avalonia.Controls.Shapes.Path or Ellipse && IsOnScreen(s))
-        .Select(s => (s, s.Fill ?? s.Stroke));
+        // 有線條的看線條：圓點選項的圈裡面是透明的，按下去才有一點底色
+        .Select(s => (s, s is { StrokeThickness: > 0, Stroke: ISolidColorBrush { Color.A: > 0 } } ? s.Stroke : s.Fill));
 
     /// <summary>控制項用到的所有筆刷，<c>Use</c> 是哪一個屬性。</summary>
     public static IEnumerable<(Visual Visual, string Use, IBrush? Brush)> Brushes(Visual root) => Everything(root)

@@ -119,6 +119,9 @@
             <ToggleSwitch x:Name="Off" OnContent="開" OffContent="關" />
             <ToggleSwitch x:Name="On" OnContent="開" OffContent="關" IsChecked="True" />
             <ToggleSwitch x:Name="DisabledSwitch" OnContent="開" OffContent="關" IsChecked="True" IsEnabled="False" />
+            <RadioButton x:Name="Round" GroupName="round" Content="選到的圓點" IsChecked="True" />
+            <RadioButton x:Name="RoundOff" GroupName="round" Content="沒選到的圓點" />
+            <RadioButton x:Name="DisabledRound" GroupName="other" Content="不能選的圓點" IsChecked="True" IsEnabled="False" />
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="8">
             <ui:EvenTextBlock Classes="title" Text="下拉選單" />
@@ -137,6 +140,10 @@
               <ComboBoxItem Content="下午六點" />
               <ComboBoxItem Content="晚上九點" />
             </ComboBox>
+            <!-- 日期的寫法寫死，不跟著電腦的語系變 -->
+            <CalendarDatePicker x:Name="Date" HorizontalAlignment="Stretch" IsTodayHighlighted="True" SelectedDate="2026-12-04" SelectedDateFormat="Custom" CustomDateFormatString="yyyy/M/d" />
+            <CalendarDatePicker x:Name="DisabledDate" HorizontalAlignment="Stretch" SelectedDate="2026-12-04" SelectedDateFormat="Custom" CustomDateFormatString="yyyy/M/d" IsEnabled="False" />
+            <NumericUpDown x:Name="Number" HorizontalAlignment="Stretch" Value="30" FormatString="0" />
           </StackPanel>
         </Grid>
       </Border>

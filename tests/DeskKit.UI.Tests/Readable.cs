@@ -31,7 +31,14 @@ internal static class Readable
         {
             if (brush is null or ISolidColorBrush { Color.A: 0 } or ISolidColorBrush { Opacity: 0 })
                 continue;
-            if (!(brush is ISolidColorBrush { Opacity: 1 } solid && IsFromThePalette(colors, solid.Color)) && Shown.IsOnScreen(visual))
+            // 輸入框的框是上下兩種顏色的漸層筆刷，兩種都要是配色表的
+            var used = brush switch
+            {
+                ISolidColorBrush { Opacity: 1 } solid => [solid.Color],
+                IGradientBrush { Opacity: 1 } gradient => gradient.GradientStops.Select(s => s.Color).ToArray(),
+                _ => [],
+            };
+            if ((used.Length == 0 || !used.All(c => IsFromThePalette(colors, c))) && Shown.IsOnScreen(visual))
                 problems.Add($"{Shown.Describe(visual)} 的 {use} 是 {brush}，不是配色表的顏色。");
         }
 

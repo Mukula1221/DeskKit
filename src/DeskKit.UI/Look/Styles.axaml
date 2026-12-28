@@ -101,7 +101,7 @@
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource DeskKitBackgroundBrush}" />
   </Style>
   <!-- Fluent 的焦點外框畫在控制項裡面，會蓋到勾選框和字，所以移到外面。不關掉 ClipToBounds 的話，外面的會被切掉 -->
-  <Style Selector=":is(Window).deskkit CheckBox, :is(Window).deskkit ToggleSwitch">
+  <Style Selector=":is(Window).deskkit CheckBox, :is(Window).deskkit ToggleSwitch, :is(Window).deskkit RadioButton:not(.chip)">
     <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
@@ -112,9 +112,28 @@
       </FocusAdornerTemplate>
     </Setter>
   </Style>
-  <!-- 焦點外框和 TextBox 一樣粗 -->
+  <!-- 用滑鼠點進來的看得到游標，只有底下那條線變色。用鍵盤走進來的畫一整圈，才看得出停在哪裡 -->
+  <Style Selector=":is(Window).deskkit TextBox:focus-visible /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector=":is(Window).deskkit CalendarDatePicker:focus-within /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
   <Style Selector=":is(Window).deskkit ComboBox:focus-visible /template/ Border#HighlightBackground">
     <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- 月曆照 Windows 11：圓角、沒有格線。Fluent 用框線的顏色鋪滿底當格線，不能選的日子沒有畫，會露出一大塊灰底 -->
+  <Style Selector=":is(Window).deskkit Calendar">
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector=":is(Window).deskkit CalendarItem /template/ Border#BackgroundLayer, :is(Window).deskkit CalendarItem /template/ Grid#PART_YearView">
+    <Setter Property="Border.Background" Value="Transparent" />
+  </Style>
+  <Style Selector=":is(Window).deskkit CalendarDayButton /template/ Border, :is(Window).deskkit CalendarButton /template/ Border">
+    <Setter Property="CornerRadius" Value="4" />
   </Style>
 
   <!-- 選單照 Windows 11：圓角 8、細框線、四周留 4，每一項圓角 4、左右留 12。Fluent 的樣板直接用自己的顏色資源，所以改樣板裡的 Border -->
@@ -143,6 +162,10 @@
   </Style>
   <Style Selector=":is(Window).deskkit MenuFlyoutPresenter MenuItem:pressed /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource DeskKitSubtlePressedBrush}" />
+  </Style>
+  <!-- 不能按的項目，Fluent 只把字變淡，圖示還是原本的顏色 -->
+  <Style Selector=":is(Window).deskkit MenuFlyoutPresenter MenuItem:disabled /template/ ContentControl#PART_IconPresenter">
+    <Setter Property="Opacity" Value="0.5" />
   </Style>
   <Style Selector=":is(Window).deskkit MenuFlyoutPresenter Separator">
     <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
