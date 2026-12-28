@@ -2,6 +2,21 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.8.0 - 2026-12-29
+
+git 的 tag 是 `v0.8.0`。
+
+### 修正
+
+- 深色主題，滑鼠移到 `SideNav` 的一列、`Button.flat`、`chip`，以及簡潔和緊湊風格的 `Button.item` 上，或離開時，不會先閃一下亮灰色。自己的樣式用 `BrushTransition` 漸變底色的話，要換成 `BackgroundTransition` 才不會閃。
+- `ConfirmDialog` 的標題每一筆粗細均勻。自己畫面上的粗體字要換成 `EvenTextBlock`。
+
+### DeskKit.UI
+
+- `EvenTextBlock`：粗體字用的 `TextBlock`，用法和樣式都一樣，例如 `<ui:EvenTextBlock Classes="heading" />`。用 `TextBlock` 的話，正黑體的粗體在螢幕縮放 100% 到 150% 時，有的字會特別細，看起來像缺了像素。
+- `BackgroundTransition`：底色的漸變，中間的顏色都在前後兩個顏色之間。
+- `SideNav` 換到別的列時，左邊的主題色直條從原本那一列滑過去。沒開 `LookManager.Motion` 時照舊直接顯示。
+
 ## 0.7.0 - 2026-12-27
 
 git 的 tag 是 `v0.7.0`。macOS 上跳得出通知，也能把程式關進沙箱、自己更新。macOS 只跑過自動測試，還沒有人實際用過。
