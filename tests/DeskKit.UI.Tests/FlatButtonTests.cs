@@ -60,6 +60,22 @@ public sealed partial class FlatButtonTests
         }
     });
 
+    // 滑鼠移過去的那一列已經是淡灰底，上面的按鈕滑過時要再深一點，才看得出停在哪一個
+    [Fact]
+    public Task FlatButton_OnAHoveredRow_IsDarkerThanTheRow() => HeadlessApp.OnGallery(gallery =>
+    {
+        ((Panel)gallery.Flat.Parent!).Classes.Add("onhover");
+        foreach (var look in Looks.All)
+        {
+            gallery.Look.Apply(look);
+            gallery.UpdateLayout();
+            Assert.Equal(Avalonia.Media.Brushes.Transparent, gallery.Flat.Background);
+            gallery.MouseMove(Shown.Area(gallery.Flat).Center);
+            Assert.Same(gallery.FindResource("DeskKitLineBrush"), gallery.Flat.Background);
+            gallery.MouseMove(new Point(1, 1));
+        }
+    });
+
     // 「載入清單」旁邊都是文字，用主題色才看得出可以按
     [Fact]
     public Task LoadButtons_UseTheAccentColor() => HeadlessApp.Run(() =>
