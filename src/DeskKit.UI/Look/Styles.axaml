@@ -561,7 +561,7 @@
   <Style Selector=":is(Window).motion Button.flat, :is(Window).motion Button.item, :is(Window).motion :is(ToggleButton).chip">
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.083" />
+        <look:BackgroundTransition Property="Background" Duration="0:0:0.083" />
         <BrushTransition Property="Foreground" Duration="0:0:0.083" />
       </Transitions>
     </Setter>
@@ -576,7 +576,7 @@
   <Style Selector=":is(Window).motion Button.primary">
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.083" />
+        <look:BackgroundTransition Property="Background" Duration="0:0:0.083" />
       </Transitions>
     </Setter>
   </Style>

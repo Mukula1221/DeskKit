@@ -1,7 +1,13 @@
+using System.Reflection;
+using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using DeskKit.Core.Look;
 using DeskKit.UI.Look;
 
 namespace DeskKit.UI.Tests;
@@ -59,6 +65,98 @@ public sealed class MotionTests
 
         Assert.Equal(0, ((Avalonia.Media.TranslateTransform)page.RenderTransform!).Y);
     });
+
+    // 深色主題上，滑鼠移到選單的一列，底色從透明變成深灰，中間以前會變成一大塊亮灰色
+    [Fact]
+    public Task Background_NeverFlashes_WhileItChanges() => HeadlessApp.OnGallery(gallery =>
+    {
+        var flashes = new List<string>();
+        foreach (var look in Looks.All.Where(l => l.Accent == AccentColor.Teal))
+        {
+            gallery.Look.Apply(look);
+            gallery.Look.Motion = true;
+            gallery.UpdateLayout();
+            var fading = gallery.GetVisualDescendants().OfType<TemplatedControl>()
+                .Where(c => c.IsEffectivelyEnabled)
+                .Select(c => (Control: c, Transition: c.Transitions?.OfType<TransitionBase>().SingleOrDefault(t => t.Property == TemplatedControl.BackgroundProperty)!))
+                .Where(f => f.Transition is not null).ToList();
+            Assert.All(new Control[] { gallery.Flat, gallery.Chip, gallery.Item, gallery.Primary, gallery.Nav.GetVisualDescendants().OfType<RadioButton>().First() }, c => Assert.Contains(fading, f => f.Control == c));
+
+            // 平常、滑過、按住各是什麼底色，先關掉動畫才量得到
+            gallery.Look.Motion = false;
+            foreach (var (control, transition) in fading)
+            {
+                var surface = Shown.On(default, (IBrush)gallery.FindResource(gallery.Sidebar.IsVisualAncestorOf(control) ? "DeskKitPanelBrush" : "DeskKitBackgroundBrush")!, 1);
+                var center = Shown.Area(control).Center;
+                var rest = control.Background;
+                gallery.MouseMove(center);
+                var over = control.Background;
+                gallery.MouseDown(center, MouseButton.Left);
+                var pressed = control.Background;
+                gallery.MouseMove(new Avalonia.Point(1, 1));
+                gallery.MouseUp(new Avalonia.Point(1, 1), MouseButton.Left);
+
+                foreach (var (from, to) in new[] { (rest, over), (over, rest), (over, pressed), (pressed, over), (pressed, rest) })
+                {
+                    var (start, end) = (Shown.On(surface, from, 1), Shown.On(surface, to, 1));
+                    flashes.AddRange(Halfway(transition, from, to).Select(b => Shown.On(surface, b, 1))
+                        .Where(c => !(IsBetween(start.R, c.R, end.R) && IsBetween(start.G, c.G, end.G) && IsBetween(start.B, c.B, end.B)))
+                        .Select(c => $"{look.Style}、{look.Mode}，{Shown.Describe(control)}：從 {start} 變成 {end}，中間是 {c}"));
+                }
+            }
+        }
+
+        Assert.True(flashes.Count == 0, string.Join('\n', flashes));
+
+        static bool IsBetween(byte a, byte now, byte b) => now >= Math.Min(a, b) - 1 && now <= Math.Max(a, b) + 1;
+    });
+
+    [Fact]
+    public Task BackgroundTransition_FadesTheColorIn_AndSwitchesOtherBrushesHalfway() => HeadlessApp.Run(() =>
+    {
+        var fade = new BackgroundTransition();
+        var gray = new SolidColorBrush(Color.Parse("#343434"));
+        var half = new SolidColorBrush(Color.Parse("#343434"), 0.5);
+        var gradient = new LinearGradientBrush();
+
+        // 一直是同一個灰色，只有透明度在變
+        Assert.Equal(["#40343434", "#80343434", "#BF343434"], Halfway(fade, Brushes.Transparent, gray).Select(Hex));
+        Assert.Equal(["#20343434", "#40343434", "#60343434"], Halfway(fade, Brushes.Transparent, half).Select(Hex));
+        Assert.Equal([gray, gradient, gradient], Halfway(fade, gray, gradient));
+        Assert.Equal([null, gray, gray], Halfway(fade, null, gray));
+
+        static string Hex(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color is var c ? $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}" : "";
+    });
+
+    // 動畫照真的時間走，電腦忙的時候拍不到中間，所以直接問漸變走到四分之一、一半、四分之三是什麼。Avalonia 沒有公開這個方法
+    private static IBrush?[] Halfway(TransitionBase transition, IBrush? from, IBrush? to)
+    {
+        var seen = new List<IBrush?>();
+        var ask = transition.GetType().GetMethod("DoTransition", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((IObservable<IBrush?>)ask.Invoke(transition, [new Steps(0.25, 0.5, 0.75), from, to])!).Subscribe(new Seen(seen));
+        Assert.Equal(3, seen.Count);
+        return [.. seen];
+    }
+
+    private sealed class Steps(params double[] steps) : IObservable<double>
+    {
+        public IDisposable Subscribe(IObserver<double> observer)
+        {
+            foreach (var step in steps) observer.OnNext(step);
+            return new CancellationTokenSource();
+        }
+    }
+
+    private sealed class Seen(List<IBrush?> seen) : IObserver<IBrush?>
+    {
+        public void OnNext(IBrush? value) => seen.Add(value);
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error) => throw error;
+    }
 
     [Fact]
     public Task SelectedNavRow_HasTheIndicator_AndNormalTextColor() => HeadlessApp.OnGallery(gallery =>
