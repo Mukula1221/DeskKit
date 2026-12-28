@@ -315,9 +315,11 @@ public sealed class SideNav : Control
             icon.Bind(Path.DataProperty, CompiledBinding.Create((SideNavItem i) => i.Icon));
             icon.Bind(IsVisibleProperty, CompiledBinding.Create((SideNavItem i) => i.Icon, converter: ObjectConverters.IsNotNull));
 
-            var count = new TextBlock { Classes = { "caption" } };
+            var count = new EvenTextBlock { Classes = { "caption" } };
             count.Bind(TextBlock.TextProperty, CompiledBinding.Create((SideNavItem i) => i.CountText));
-            count.Bind(IsVisibleProperty, CompiledBinding.Create((SideNavItem i) => i.CountText, converter: ObjectConverters.IsNotNull));
+            var label = new Border { Classes = { "count" }, Child = count };
+            label.Classes.Set("highlighted", item.HighlightsCount);
+            label.Bind(IsVisibleProperty, CompiledBinding.Create((SideNavItem i) => i.CountText, converter: ObjectConverters.IsNotNull));
 
             var text = new TrimmedText(Button) { TextTrimming = TextTrimming.CharacterEllipsis };
             text.Bind(TextBlock.TextProperty, CompiledBinding.Create((SideNavItem i) => i.Text));
@@ -327,8 +329,8 @@ public sealed class SideNav : Control
             DockPanel.SetDock(_arrowArea, Dock.Left);
             DockPanel.SetDock(_iconSpace, Dock.Left);
             DockPanel.SetDock(icon, Dock.Left);
-            DockPanel.SetDock(count, Dock.Right);
-            Button.Content = new DockPanel { Children = { _arrowArea, _iconSpace, icon, count, text } };
+            DockPanel.SetDock(label, Dock.Right);
+            Button.Content = new DockPanel { Children = { _arrowArea, _iconSpace, icon, label, text } };
             Button.Bind(AutomationProperties.NameProperty, new MultiBinding
             {
                 Bindings = { CompiledBinding.Create((SideNavItem i) => i.Text), CompiledBinding.Create((SideNavItem i) => i.CountText) },

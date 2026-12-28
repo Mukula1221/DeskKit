@@ -401,12 +401,30 @@
   <Style Selector="ui|SideNav RadioButton.chip TextBlock">
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="ui|SideNav RadioButton.chip TextBlock.caption">
+  <!-- 數字的標籤最少 20 寬，一位數才是圓的，不會變成直的 -->
+  <Style Selector="ui|SideNav Border.count">
+    <Setter Property="MinWidth" Value="20" />
+    <Setter Property="MinHeight" Value="18" />
     <Setter Property="Margin" Value="8,0,0,0" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
+  </Style>
+  <Style Selector="ui|SideNav Border.count TextBlock.caption">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ui|SideNav Border.count.highlighted">
+    <Setter Property="Background" Value="{DynamicResource DeskKitAccentBrush}" />
+  </Style>
+  <Style Selector="ui|SideNav Border.count.highlighted TextBlock.caption">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitBackgroundBrush}" />
   </Style>
   <Style Selector="ui|SideNav RadioButton.chip Path">
     <Setter Property="Stroke" Value="{Binding $parent[RadioButton].Foreground}" />
-    <Setter Property="StrokeThickness" Value="1.7" />
+    <Setter Property="StrokeThickness" Value="1.35" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
   </Style>
@@ -419,11 +437,11 @@
   <!--
     整個 24x24 的格子一起縮成 20x20，對準 16x16 這一格的中間，每個圖示在格子裡的位置和大小才保留得住。Stretch 會把每個圖示自己的範圍撐滿，窄的會變大又靠左。
     圖示一般四邊各留 2，縮完剛好畫滿 16x16。只改畫的位置，不改排版，文字和列高都不動。
-    縮放連線條一起縮，所以先畫粗一點，縮完是 1.7，和箭頭一樣
+    縮放連線條一起縮，所以先畫粗一點，縮完是 1.35，和箭頭一樣
   -->
   <Style Selector="ui|SideNav Path.icon">
     <Setter Property="Stretch" Value="None" />
-    <Setter Property="StrokeThickness" Value="2.04" />
+    <Setter Property="StrokeThickness" Value="1.62" />
     <Setter Property="RenderTransformOrigin" Value="0,0" />
     <Setter Property="RenderTransform" Value="matrix(0.833333,0,0,0.833333,-2,-2)" />
   </Style>

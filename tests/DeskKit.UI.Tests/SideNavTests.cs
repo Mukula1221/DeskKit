@@ -295,6 +295,39 @@ public sealed class SideNavTests
     public void CountText_FollowsTheRules(int count, string? expected) =>
         Assert.Equal(expected, new SideNavItem("work", "工作") { Count = count }.CountText);
 
+    // 選單裡最重要的那個數字用主題色底，其他是灰底
+    [Fact]
+    public Task Count_SitsInARoundLabel() => OnNav((window, notes) =>
+    {
+        notes.Items.Insert(0, new SideNavItem("inbox", "收件夾") { Count = 128, HighlightsCount = true });
+        foreach (var look in Looks.All)
+        {
+            window.Look.Apply(look);
+            window.UpdateLayout();
+            Expect("收件夾", "128", "DeskKitAccentBrush", "DeskKitBackgroundBrush");
+            Expect("工作", "3", "DeskKitLineBrush", "DeskKitSubtleBrush");
+
+            // 沒有數字的列不留標籤的位置
+            Assert.DoesNotContain(window.Row("生活").GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("count") && Shown.IsOnScreen(b));
+        }
+
+        void Expect(string row, string number, string background, string foreground)
+        {
+            var label = Assert.Single(window.Row(row).GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("count"));
+            // 主題色底的數字是粗體，要用 EvenTextBlock 每一筆才一樣粗
+            var text = Assert.IsType<EvenTextBlock>(label.Child);
+            Assert.Equal(number, text.Text);
+            Assert.Same(window.FindResource(background), label.Background);
+            Assert.Same(window.FindResource(foreground), text.Foreground);
+
+            // 一位數的標籤也是圓的，不會變成直的
+            Assert.Equal(label.Bounds.Height / 2, label.CornerRadius.TopLeft);
+            Assert.True(label.Bounds.Width >= label.Bounds.Height, $"「{row}」的標籤是 {label.Bounds.Size}。");
+            Assert.Equal(Shown.WholeArea(label).Center.X, Shown.WholeArea(text).Center.X, 0.5);
+            Assert.True(Shown.WholeArea(label).Contains(Shown.WholeArea(text)), $"「{row}」的數字超出標籤。");
+        }
+    });
+
     [Fact]
     public Task Changes_ShowRightAway() => OnNav((window, notes) =>
     {
@@ -340,7 +373,7 @@ public sealed class SideNavTests
     public Task StartsGroup_DrawsALineAbove() => OnNav((window, notes) =>
     {
         var lines = window.Nav.GetVisualDescendants().OfType<Border>()
-            .Where(b => Shown.IsOnScreen(b) && b.Background == window.FindResource("DeskKitLineBrush")).ToList();
+            .Where(b => Shown.IsOnScreen(b) && !b.Classes.Contains("count") && b.Background == window.FindResource("DeskKitLineBrush")).ToList();
 
         var line = Shown.Area(Assert.Single(lines));
         Assert.True(line.Top >= Shown.Area(window.Row("封存")).Bottom, $"線在「封存」上面：{line}");

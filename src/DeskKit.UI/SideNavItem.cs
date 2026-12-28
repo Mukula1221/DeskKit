@@ -53,7 +53,7 @@ public sealed class SideNavItem : ObservableObject
         set => SetProperty(ref _icon, value);
     }
 
-    /// <summary>右邊的數字。0 和負數不顯示，看 <see cref="CountText"/>。</summary>
+    /// <summary>右邊的數字，放在圓角標籤裡。0 和負數不顯示，看 <see cref="CountText"/>。</summary>
     public int Count
     {
         get => _count;
@@ -71,6 +71,9 @@ public sealed class SideNavItem : ObservableObject
         > 999 => "999+",
         _ => Count.ToString(CultureInfo.InvariantCulture),
     };
+
+    /// <summary>true 的話，右邊的數字是主題色底，不是灰底。給選單裡最重要的那個數字用，例如全部未讀的數量。</summary>
+    public bool HighlightsCount { get; init; }
 
     /// <summary>子項目有沒有展開。預設是 true。沒有子項目時沒有作用。</summary>
     public bool IsExpanded
