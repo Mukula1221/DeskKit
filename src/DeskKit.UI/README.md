@@ -66,7 +66,8 @@ dotnet add package Avalonia.Desktop --version 12.2.2
 - `Button.item` 裡的 `title` 和 `preview` 要放在同一個 `DockPanel`，`Compact` 風格才能排成一行。
 - 粗體的字用 `ui:EvenTextBlock`，用法和樣式都和 `TextBlock` 一樣，例如 `<ui:EvenTextBlock Classes="heading" Text="設定" />`。`heading`、`subheading`、`title` 都是粗體。用 `TextBlock` 的話，Windows 會把正黑體粗體的每一筆湊成整數像素，螢幕縮放 100% 到 150% 時有的字會特別細，看起來像缺了像素。
 - 自己畫的東西用 `{DynamicResource DeskKitPanelBrush}` 這類顏色，會跟著外觀變。名稱寫在 `LookManager` 的說明。
-- Fluent 的 `Button`、`TextBox`、`ComboBox`、`CheckBox`、`ToggleSwitch` 和捲軸也會跟著配色，不用指定樣式。**其他 Fluent 控制項還是原本的顏色**，例如沒有指定樣式的 `RadioButton` 和 `Slider`。
+- Fluent 的 `Button`、`TextBox`、`ComboBox`、`CheckBox`、`RadioButton`、`ToggleSwitch`、`CalendarDatePicker`、`MenuFlyout` 和捲軸也會跟著配色，不用指定樣式。**其他 Fluent 控制項還是原本的顏色**，例如 `Slider`。
+- `TextBox`、`ComboBox`、`CalendarDatePicker` 四周是淡框，底下一條深一點的線。用滑鼠點進 `TextBox` 時只有底線換成主題色，用鍵盤走進去才畫一整圈。
 - 視窗外觀的兩個開關，預設都關：
   - `LookManager.Motion`：轉場動畫。程式用 `DeskKit.Platform` 的 `ClientAreaAnimation` 讀 Windows「動畫效果」的設定，跟著開關。
   - `LookManager.Mica`：視窗底色用 Windows 11 的 Mica 材質。自己畫底色的地方會蓋住 Mica，要透出來的地方不要畫底色。
@@ -75,7 +76,9 @@ dotnet add package Avalonia.Desktop --version 12.2.2
 - 切換頁面的選單用 `RadioButton.chip.nav`：選到的那一列是灰底加左邊主題色直條。篩選這種「開著、關著」的選項用 `chip`，選到是主題色淡底。
 - **不支援可以打字的 `ComboBox`（`IsEditable`）。** 用鍵盤移到上面的時候沒有焦點外框，看不出現在在哪裡。
 - 文字固定用灰階平滑，不會照 Windows 的 ClearType 設定，因為彩色平滑會讓小字帶一點橘色或藍色。
-- `CheckBox` 和 `ToggleSwitch` 的焦點外框會超出控制項 4 個單位。放在 `ScrollViewer` 裡時，內容四周要留 4 以上，外框才不會被切掉。
+- `CheckBox`、`RadioButton` 和 `ToggleSwitch` 的焦點外框會超出控制項 4 個單位。放在 `ScrollViewer` 裡時，內容四周要留 4 以上，外框才不會被切掉。自己畫焦點外框的 `RadioButton`，要設 `FocusAdorner="{x:Null}"`，不然會有兩圈。
+- 一排 `Button.flat` 放在已經是淡灰底的地方時（例如滑鼠移過去的那一列），外面的 `Panel` 加 class `onhover`，按鈕滑過時會再深一點，看得出停在哪一個。
+- 外面給的顏色用 `Palette.WithAccent(look.Colors, color)` 調到看得清楚，例如每個來源自己的顏色。回傳的 `Accent` 畫圖示和文字，`AccentBackground` 當淡底。
 
 ## 設定表單
 
@@ -316,7 +319,7 @@ internal sealed partial class SettingsWindow : Window
 
 ## 側邊選單
 
-`SideNav` 是視窗左邊切換頁面的選單，顏色和 `RadioButton.chip` 一樣。每一列是一個 `SideNavItem`，有圖示、文字和右邊的數字，底下可以再有一層子項目。
+`SideNav` 是視窗左邊切換頁面的選單，顏色和 `RadioButton.chip` 一樣。每一列是一個 `SideNavItem`，有圖示、文字和右邊的數字標籤，底下可以再有一層子項目。
 
 下面是筆記程式的選單：「全部筆記」底下有「工作」和「生活」，接著是「封存」，「設定」上面有一條分隔線。
 
@@ -385,7 +388,7 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。`SelectedItem` 不用指定 `M
 **畫面**
 
 - `Text`、`Count`、`Icon` 和 `Children` 改了，畫面馬上跟著變。要在畫面執行緒改。
-- `Count` 是 0 或負數不顯示，超過 999 顯示 `999+`。
+- `Count` 是 0 或負數不顯示，超過 999 顯示 `999+`。數字放在灰底的圓角標籤裡，最重要的那一列可以設 `HighlightsCount = true` 換成主題色底。
 - 只畫一層子項目。子項目自己的 `Children` 不會顯示。
 - 子項目會縮排，和上層的文字對齊。
 - 圖示用這一列的文字顏色畫，等比例縮放到 16x16。線的粗細固定，所以圖示要是線條，不要填滿。

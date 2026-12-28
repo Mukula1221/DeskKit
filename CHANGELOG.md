@@ -2,6 +2,34 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.9.0 - 2026-12-29
+
+git 的 tag 是 `v0.9.0`。
+
+### 樣子會變的地方
+
+程式不用改，畫面會不一樣：
+
+- `TextBox`、`ComboBox`、`CalendarDatePicker` 改成淡框加一條底線。用滑鼠點進 `TextBox` 時只有底線換成主題色，用鍵盤走進去照舊畫一整圈。
+- `RadioButton`（沒有加 `chip` 的）、`CalendarDatePicker` 和打開的月曆、`MenuFlyout` 的下一層跟著配色，原本是 Fluent 自己的顏色。`RadioButton` 的焦點外框和 `CheckBox` 一樣，畫在外面。自己畫焦點外框的 `RadioButton`，要設 `FocusAdorner="{x:Null}"`，不然會有兩圈。
+- `SideNav` 右邊的數字放進圓角標籤。要放得下一樣長的字，選單要加寬 12 左右。圖示和箭頭的線從 1.7 改成 1.35。
+- `MenuFlyout` 裡不能按的項目，圖示跟著字一起變淡。
+
+### 修正
+
+- `RichTextView` 的一段裡只有一部分是粗體時，中文字照自己那一段的粗細。原本會沿用前一段的：中間的粗體不會變粗，開頭的粗體會讓後面整句都變粗。粗體字的每一筆也一樣粗，和 `EvenTextBlock` 一樣。
+- `Entrance`：同一個控制項的動畫還沒跑完又播一次時，先停掉前一段。原本新的跑完之後，舊的會從頭再跑一遍，看起來多閃一下。`SideNav` 的直條和 `MessageBar` 也一樣。
+
+### DeskKit.UI
+
+- `Palette.WithAccent`：把主題色換成外面給的顏色，例如每個來源自己的顏色，並調到看得清楚。
+- `SideNavItem.HighlightsCount`：數字用主題色底，不用灰底。
+- 共用樣式 `Panel.onhover`：加在一排 `Button.flat` 外面，底色已經是淡灰時，按鈕滑過會再深一點。
+
+### DeskKit.Core
+
+- `PlainTextBlocks.LinkLengthAt`：從某個字開始的網址有幾個字，規則和 `Parse` 一樣。給自己拆文字的程式用，例如解析 Markdown。
+
 ## 0.8.0 - 2026-12-29
 
 git 的 tag 是 `v0.8.0`。
