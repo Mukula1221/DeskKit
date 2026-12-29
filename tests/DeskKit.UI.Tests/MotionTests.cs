@@ -66,6 +66,30 @@ public sealed class MotionTests
         Assert.Equal(0, ((Avalonia.Media.TranslateTransform)page.RenderTransform!).Y);
     });
 
+    // 前一段沒有停掉的話，Avalonia 會在新的跑完之後把舊的從頭再跑一遍，看起來多閃一下
+    [Fact]
+    public Task Entrance_PlayedAgainBeforeItEnds_OnlyRunsTheNewOne() => HeadlessApp.OnGallery(gallery =>
+    {
+        gallery.Look.Motion = true;
+        var shift = new TranslateTransform();
+        var page = new Border { Width = 20, Height = 20, RenderTransform = shift };
+        gallery.Nav.GetVisualAncestors().OfType<Panel>().First().Children.Add(page);
+        var starts = new List<double>();
+        shift.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TranslateTransform.XProperty && Math.Abs(shift.X) == 16)
+                starts.Add(shift.X);
+        };
+
+        Entrance.Play(page, EntranceKind.FromRight);
+        Entrance.Play(page, EntranceKind.FromLeft);
+
+        // 停下來之後再多等幾格，才知道不會又動起來
+        var still = 0;
+        HeadlessApp.PlayAnimationsUntil(() => page.Opacity == 1 && shift.X == 0 && ++still > 10);
+        Assert.Equal([-16], starts);
+    });
+
     // 深色主題上，滑鼠移到選單的一列，底色從透明變成深灰，中間以前會變成一大塊亮灰色
     [Fact]
     public Task Background_NeverFlashes_WhileItChanges() => HeadlessApp.OnGallery(gallery =>

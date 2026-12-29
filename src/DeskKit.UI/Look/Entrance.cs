@@ -41,6 +41,10 @@ public static class Entrance
     public static readonly AttachedProperty<EntranceKind> KindProperty =
         AvaloniaProperty.RegisterAttached<Visual, EntranceKind>("Kind", typeof(Entrance));
 
+    // 控制項最近跑的那一段，用來停掉
+    private static readonly AttachedProperty<CancellationTokenSource?> LatestProperty =
+        AvaloniaProperty.RegisterAttached<Visual, CancellationTokenSource?>("Latest", typeof(Entrance));
+
     static Entrance()
     {
         KindProperty.Changed.AddClassHandler<Visual>((visual, e) =>
@@ -61,8 +65,8 @@ public static class Entrance
     public static void SetKind(Visual visual, EntranceKind value) => visual.SetValue(KindProperty, value);
 
     /// <summary>
-    /// 馬上跑一次進場動畫。視窗沒有 class <c>motion</c>、控制項還沒放進視窗，或 <paramref name="kind"/> 是
-    /// <see cref="EntranceKind.None"/> 時什麼都不做。
+    /// 馬上跑一次進場動畫，前一次還沒跑完的話先停掉。視窗沒有 class <c>motion</c>、控制項還沒放進視窗，或
+    /// <paramref name="kind"/> 是 <see cref="EntranceKind.None"/> 時什麼都不做。
     /// </summary>
     /// <param name="visual">要動的控制項。</param>
     /// <param name="kind">進場的方式。</param>
@@ -101,7 +105,11 @@ public static class Entrance
             FillMode = FillMode.Backward,
             Children = { Frame(0, from), Frame(1, to) },
         };
-        return animation.RunAsync(visual);
+        // 兩段疊在一起時，Avalonia 會在新的跑完之後把舊的從頭再跑一遍，看起來多閃一下
+        visual.GetValue(LatestProperty)?.Cancel();
+        var latest = new CancellationTokenSource();
+        visual.SetValue(LatestProperty, latest);
+        return animation.RunAsync(visual, latest.Token);
 
         static KeyFrame Frame(double cue, (double Opacity, double X, double Y) at) => new()
         {
