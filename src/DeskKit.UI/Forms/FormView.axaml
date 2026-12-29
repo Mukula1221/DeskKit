@@ -127,7 +127,8 @@
       <TextBlock Classes="problem" Text="{Binding OtherProblems}" AutomationProperties.LiveSetting="Assertive" />
     </DockPanel>
 
-    <Border Classes="fields">
+    <!-- 沒有欄位時不畫，不然卡片風格會多一個空的框 -->
+    <Border Classes="fields" IsVisible="{Binding Fields.Count}">
       <ItemsControl ItemsSource="{Binding Fields}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="forms:FieldModel">

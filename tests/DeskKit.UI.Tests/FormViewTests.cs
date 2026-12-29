@@ -41,6 +41,23 @@ public sealed class FormViewTests
         Assert.False(model.HasChanges);
     });
 
+    // 插件可以沒有任何設定。只藏卡片，插件回報的其他錯誤還是要看得到
+    [Fact]
+    public Task WithoutFields_ShowsNoEmptyCard_ButStillShowsOtherProblems() => HeadlessApp.Run(() =>
+    {
+        var model = FormWindow.Model(fields: []);
+        using var window = new FormWindow(model);
+        var card = Assert.Single(window.View.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("fields"));
+
+        Assert.False(card.IsEffectivelyVisible);
+        Assert.Equal(0, window.View.DesiredSize.Height);
+
+        model.ShowProblems([new("不認識的", "連不到主機")]);
+        window.UpdateLayout();
+        Assert.True(window.IsShown("連不到主機"));
+        Assert.False(card.IsEffectivelyVisible);
+    });
+
     // 2026-12-09 使用者回報：視窗放大後，選到的字跑到選單中間
     [Fact]
     public Task Choice_InAWideForm_ShowsTheSelectedTextOnTheLeft() => HeadlessApp.Run(() =>
