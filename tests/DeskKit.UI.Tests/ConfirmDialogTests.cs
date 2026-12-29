@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -96,6 +97,47 @@ public sealed class ConfirmDialogTests
         owner.Close();
     });
 
+    // 說明很長時（例如新版改了二十件事），按鈕不能被推到螢幕外面
+    [Fact]
+    public Task LongDetails_Scroll_AndTheButtonsStayVisible() => HeadlessApp.RunAsync(async () =>
+    {
+        var details = string.Join('\n', Enumerable.Range(1, 100).Select(i => $"第 {i} 行"));
+        var (owner, dialog, answer) = Open(new ConfirmViewModel("要下載嗎？", details, "下載"));
+        dialog.UpdateLayout();
+
+        Assert.Equal(560, dialog.ClientSize.Height);
+        Assert.All(Buttons(dialog), button => Assert.True(BottomOf(button, dialog) <= dialog.ClientSize.Height));
+
+        // 捲到底看得到最後一行，沒有被按鈕那一排蓋住
+        var scroll = dialog.GetVisualDescendants().OfType<ScrollViewer>().Single();
+        var text = dialog.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == details);
+        Assert.True(BottomOf(text, dialog) > BottomOf(scroll, dialog));
+        scroll.ScrollToEnd();
+        dialog.UpdateLayout();
+        Assert.True(BottomOf(text, dialog) <= BottomOf(scroll, dialog));
+        Assert.True(BottomOf(scroll, dialog) <= Buttons(dialog).Min(button => button.TranslatePoint(default, dialog)!.Value.Y));
+
+        dialog.Close();
+        await answer;
+        owner.Close();
+    });
+
+    // 平常的確認只有一兩行，視窗跟著文字的高度，不用捲
+    [Fact]
+    public Task ShortDetails_DoNotScroll() => HeadlessApp.RunAsync(async () =>
+    {
+        var (owner, dialog, answer) = Open();
+        dialog.UpdateLayout();
+
+        var scroll = dialog.GetVisualDescendants().OfType<ScrollViewer>().Single();
+        Assert.True(scroll.Extent.Height <= scroll.Viewport.Height);
+        Assert.True(dialog.ClientSize.Height < 240, $"視窗高 {dialog.ClientSize.Height}");
+
+        dialog.Close();
+        await answer;
+        owner.Close();
+    });
+
     [Fact]
     public void ViewModel_RejectsNull()
     {
@@ -104,14 +146,17 @@ public sealed class ConfirmDialogTests
         Assert.Throws<ArgumentNullException>(() => new ConfirmViewModel("", "", null!));
     }
 
-    private static (Window Owner, ConfirmDialog Dialog, Task<bool> Answer) Open()
+    private static (Window Owner, ConfirmDialog Dialog, Task<bool> Answer) Open(ConfirmViewModel? question = null)
     {
         var owner = new Window();
         owner.Show();
-        var dialog = new ConfirmDialog(Question, Appearance.Default);
+        var dialog = new ConfirmDialog(question ?? Question, Appearance.Default);
         var answer = dialog.ShowDialog<bool>(owner);
         return (owner, dialog, answer);
     }
 
-    private static List<Button> Buttons(Window dialog) => [.. dialog.GetVisualDescendants().OfType<Button>()];
+    // 捲軸也是用按鈕拼的，只要下面那一排
+    private static List<Button> Buttons(Window dialog) => [.. dialog.GetVisualDescendants().OfType<UniformGrid>().Single().Children.OfType<Button>()];
+
+    private static double BottomOf(Control control, Window dialog) => control.TranslatePoint(new Point(0, control.Bounds.Height), dialog)!.Value.Y;
 }

@@ -519,6 +519,7 @@ internal sealed class TrashPage(Window owner, Appearance look)
 
 - 按確定的按鈕回傳 true。按「取消」、按 Esc 或關掉視窗回傳 false。
 - 確定的按鈕不是預設按鈕，按 Enter 不會確定。
+- 視窗最高 560。說明很長時只捲說明，標題和按鈕一直看得到。
 - 外觀傳主視窗用的那一個，顏色和字型才會一樣。
 - 視窗最下面的按鈕區用共用樣式 `Border.dialogfooter`。自己做的對話框也可以用：深一點的底，按鈕靠右、一樣寬。
 

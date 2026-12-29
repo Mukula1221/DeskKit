@@ -3,7 +3,7 @@
         xmlns:ui="using:DeskKit.UI"
         x:Class="DeskKit.UI.ConfirmDialog"
         x:DataType="ui:ConfirmViewModel"
-        Title="{Binding ConfirmText}" Width="480" SizeToContent="Height"
+        Title="{Binding ConfirmText}" Width="480" SizeToContent="Height" MaxHeight="560"
         CanResize="False" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
 
   <DockPanel>
@@ -16,9 +16,12 @@
       </UniformGrid>
     </Border>
 
-    <DockPanel Margin="24,20,24,12">
+    <DockPanel Margin="24,20,24,0">
       <ui:EvenTextBlock DockPanel.Dock="Top" Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,12" />
+      <!-- 說明很長時只捲說明，下面的按鈕一直看得到。往右伸到視窗邊，捲軸才不會貼著字 -->
+      <ScrollViewer Margin="0,4,-24,0">
+        <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,0,24,24" />
+      </ScrollViewer>
     </DockPanel>
   </DockPanel>
 </Window>
