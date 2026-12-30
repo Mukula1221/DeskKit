@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Animation.Easings;
 using Avalonia.Threading;
 using DeskKit.UI.Look;
 
@@ -25,7 +24,6 @@ public sealed class MessageBar : Control
     private readonly Button _button = new() { Classes = { "flat", "accent" } };
     private ITimer? _timer;
     private int _round;
-    private int _closing;
     private Action? _action;
 
     /// <summary>建立關著的訊息列，用系統的時間計時。</summary>
@@ -41,7 +39,7 @@ public sealed class MessageBar : Control
         // 文字一換，螢幕報讀程式就念出來，不用先把焦點移過來
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
 
-        var bar = new Border { Classes = { "messagebar" } };
+        var bar = new Border { Classes = { "floating", "messagebar" } };
         DockPanel.SetDock(_button, Dock.Right);
         bar.Child = new DockPanel { Children = { _button, _text } };
         LogicalChildren.Add(bar);
@@ -104,12 +102,9 @@ public sealed class MessageBar : Control
         _action = action;
         var wasOpen = IsOpen;
         IsOpen = true;
-        IsVisible = true;
-        _closing++;
 
         // 已經開著時只換文字，不再滑一次
-        if (!wasOpen && Entrance.HasMotion(this))
-            _ = Entrance.Run(this, 167, Entrance.Decelerating, (0, 0, 16), (1, 0, 0));
+        if (!wasOpen) Entrance.Open(this);
         Restart();
     }
 
@@ -126,32 +121,11 @@ public sealed class MessageBar : Control
         Text = null;
         _action = null;
         Stop();
-
-        var closing = ++_closing;
-        if (!wasOpen || !Entrance.HasMotion(this))
-        {
-            Hide();
-            return;
-        }
+        if (!wasOpen) return;
 
         // 自己到時間關掉的往下滑出去，按了按鈕的只淡出，比較快讓出位置
-        var exit = byAction
-            ? Entrance.Run(this, 83, new LinearEasing(), (1, 0, 0), (0, 0, 0))
-            : Entrance.Run(this, 167, Entrance.Decelerating, (1, 0, 0), (0, 0, 8));
-        exit.ContinueWith(_ => Dispatcher.UIThread.Post(() =>
-        {
-            // 淡出途中又 Show 了就不藏
-            if (closing == _closing)
-                Hide();
-        }), TaskScheduler.Default);
-    }
-
-    // 淡出時文字還留著，藏起來才清掉
-    private void Hide()
-    {
-        // 下次 Show 同一句話時文字才算有變，螢幕報讀程式才會再念一次
-        _text.Text = null;
-        IsVisible = false;
+        // 淡出時文字還留著，藏起來才清掉。下次 Show 同一句話時文字才算有變，螢幕報讀程式才會再念一次
+        Entrance.Close(this, isQuick: byAction, hidden: () => _text.Text = null);
     }
 
     /// <inheritdoc />

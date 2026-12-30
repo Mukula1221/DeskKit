@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -137,6 +138,80 @@ public sealed class MotionTests
         HeadlessApp.PlayAnimationsUntil(() => page.Opacity == 1 && shift.X == 0 && ++still > 10);
         Assert.Equal([-16], starts);
     });
+
+    [Fact]
+    public Task IsOpen_ShowsAndHidesAtOnce_WithoutMotion() => HeadlessApp.OnGallery(gallery =>
+    {
+        var bar = Floating(gallery);
+        Assert.False(bar.IsVisible);
+
+        Entrance.SetIsOpen(bar, true);
+        Assert.True(bar.IsVisible);
+        Assert.Equal(1, bar.Opacity);
+
+        Entrance.SetIsOpen(bar, false);
+        Assert.False(bar.IsVisible);
+        Assert.Null(bar.RenderTransform);
+    });
+
+    // 從下面上來，往下收起來，跑完才藏。藏起來之前不能有一格回到原本的樣子
+    [Fact]
+    public Task IsOpen_RisesIn_AndSinksOut_WithMotion() => HeadlessApp.OnGallery(gallery =>
+    {
+        gallery.Look.Motion = true;
+        var bar = Floating(gallery);
+        var seen = HeadlessApp.RecordFrames(bar);
+
+        // 動畫要到下一格才套用第一個值，在那之前也不能看到完整的樣子
+        Entrance.SetIsOpen(bar, true);
+        Assert.Equal((0, 16), (bar.Opacity, Shift(bar)));
+        HeadlessApp.PlayAnimationsUntil(() => bar.Opacity == 1 && Shift(bar) == 0);
+        Assert.True(seen.Count > 2, "沒有淡入");
+        Assert.Equal(seen.Select(s => s.Opacity).Order(), seen.Select(s => s.Opacity));
+
+        seen.Clear();
+        Entrance.SetIsOpen(bar, false);
+        Assert.True(bar.IsVisible);
+        HeadlessApp.PlayAnimationsUntil(() => !bar.IsVisible);
+        Assert.True(seen.Count > 2, "沒有淡出");
+        Assert.Equal(seen.Select(s => s.Opacity).OrderDescending(), seen.Select(s => s.Opacity));
+        Assert.Contains(seen, s => s.Y > 4);
+
+        // 下次放出來時要從頭來，不能停在看不見
+        Entrance.SetIsOpen(bar, true);
+        HeadlessApp.PlayAnimationsUntil(() => bar.Opacity == 1 && Shift(bar) == 0);
+        Assert.True(bar.IsVisible);
+    });
+
+    // 收到一半又放出來：從現在的樣子接著動，不能先跳回最下面，跑完也不能被前一次藏起來
+    [Fact]
+    public Task IsOpen_ChangedBackHalfway_ContinuesFromWhereItIs() => HeadlessApp.OnGallery(gallery =>
+    {
+        gallery.Look.Motion = true;
+        var bar = Floating(gallery);
+        Entrance.SetIsOpen(bar, true);
+        HeadlessApp.PlayAnimationsUntil(() => bar.Opacity == 1 && Shift(bar) == 0);
+
+        Entrance.SetIsOpen(bar, false);
+        HeadlessApp.PlayAnimationsUntil(() => bar.Opacity < 0.9);
+        var (opacity, seen) = (bar.Opacity, HeadlessApp.RecordFrames(bar));
+        Entrance.SetIsOpen(bar, true);
+
+        Assert.Equal(opacity, bar.Opacity, 0.001);
+        var still = 0;
+        HeadlessApp.PlayAnimationsUntil(() => bar.Opacity == 1 && ++still > 10);
+        Assert.True(bar.IsVisible);
+        Assert.Equal(seen.Select(s => s.Opacity).Order(), seen.Select(s => s.Opacity));
+    });
+
+    private static Border Floating(GalleryWindow gallery)
+    {
+        var bar = new Border { Classes = { "floating" }, IsVisible = false, Width = 20, Height = 20 };
+        gallery.Nav.GetVisualAncestors().OfType<Panel>().First().Children.Add(bar);
+        return bar;
+    }
+
+    private static double Shift(Visual visual) => (visual.RenderTransform as TranslateTransform)?.Y ?? 0;
 
     // 深色主題上，滑鼠移到選單的一列，底色從透明變成深灰，中間以前會變成一大塊亮灰色
     [Fact]

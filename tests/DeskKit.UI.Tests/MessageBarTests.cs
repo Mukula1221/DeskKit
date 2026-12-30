@@ -233,6 +233,27 @@ public sealed class MessageBarTests
         Assert.Equal("已刪除", window.Bar.Text);
     });
 
+    // 淡出跑完到真的藏起來之間，不能有一格回到原本的樣子，看起來會閃一下
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task WithMotion_NeverComesBack_WhileFading(bool byAction) => OnBar((window, time) =>
+    {
+        window.Look.Motion = true;
+        window.Bar.Show("已封存", "復原", () => { });
+        var still = 0;
+        HeadlessApp.PlayAnimationsUntil(() => window.Bar.Opacity == 1 && ++still > 10);
+        var frames = HeadlessApp.RecordFrames(window.Bar);
+
+        if (byAction) window.Click(window.Action);
+        else window.Bar.Close();
+        HeadlessApp.PlayAnimationsUntil(() => !window.Bar.IsVisible);
+
+        var seen = frames.Select(f => f.Opacity).ToList();
+        Assert.True(seen.Distinct().Count() > 2, $"沒有淡出：{string.Join("、", seen)}");
+        Assert.Equal(seen.OrderDescending(), seen);
+    });
+
     // 動畫的時鐘是真的時間，要真的等，再讓畫面跑幾格
     private static void PlayAnimations()
     {

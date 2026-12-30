@@ -398,14 +398,16 @@
     </Setter>
   </Style>
 
-  <!-- 底部訊息列：卡片的底色和線條，文字在左，按鈕在右 -->
-  <Style Selector="ui|MessageBar Border.messagebar">
+  <!-- 浮在內容上面的一條：卡片的底色和線條，加陰影才看得出是另一層。訊息列用這個，自己的工具列也可以用，內距自己定 -->
+  <Style Selector="Border.floating">
     <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
-    <!-- 訊息列浮在內容上面，加陰影才看得出是另一層 -->
     <Setter Property="BoxShadow" Value="0 4 12 0 #33000000" />
+  </Style>
+  <!-- 底部訊息列：文字在左，按鈕在右 -->
+  <Style Selector="ui|MessageBar Border.messagebar">
     <Setter Property="Padding" Value="16,6,8,6" />
   </Style>
   <Style Selector="ui|MessageBar TextBlock.message">

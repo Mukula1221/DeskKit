@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media;
+using Avalonia.Rendering.Composition;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 
@@ -66,6 +69,25 @@ internal sealed class HeadlessApp : Application
         }
 
         Assert.True(isDone(), "動畫 5 秒還沒跑完。");
+    }
+
+    /// <summary>
+    /// 從現在開始記下每一格畫出去的樣子，看得到的期間才記。值一變就記的話，會記到同一格裡改到一半、沒有畫出來的。
+    /// 只能在 <see cref="Run"/> 裡面用。
+    /// </summary>
+    public static List<(double Opacity, double Y)> RecordFrames(Visual visual)
+    {
+        var frames = new List<(double, double)>();
+        var window = TopLevel.GetTopLevel(visual)!;
+        var compositor = ElementComposition.GetElementVisual(window)!.Compositor;
+        compositor.RequestCompositionUpdate(Record);
+        return frames;
+
+        void Record()
+        {
+            if (visual.IsVisible) frames.Add((visual.Opacity, (visual.RenderTransform as TranslateTransform)?.Y ?? 0));
+            if (TopLevel.GetTopLevel(visual) is not null) compositor.RequestCompositionUpdate(Record);
+        }
     }
 
     /// <summary>讓畫面執行緒自己跑一段真的時間，期間到期的 <see cref="DispatcherTimer"/> 會觸發。只能在 <see cref="Run"/> 裡面用。</summary>
