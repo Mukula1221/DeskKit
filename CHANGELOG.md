@@ -2,7 +2,15 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
-## 還沒發布
+## 0.10.0 - 2026-12-30
+
+git 的 tag 是 `v0.10.0`。
+
+### DeskKit.UI
+
+- `ConfirmViewModel.Points`：確認視窗的說明下面可以再列一條一件事的清單，例如新版改了什麼。預設是空的，不顯示。
+- 共用樣式 `ItemsControl.points`：同樣的清單放在自己的畫面上，`ItemsSource` 給字串。
+- `FadeTransition`：`Opacity` 的漸變，變到一半又改回去時從現在的樣子接著變。Avalonia 的 `DoubleTransition` 會先跳到另一頭再變回來，滑鼠很快掃過一整排時每一個都會閃。
 
 ### 修正
 
