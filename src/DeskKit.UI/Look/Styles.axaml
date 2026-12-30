@@ -197,6 +197,26 @@
     <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
   </Style>
 
+  <!--
+    一條一件事的清單，ItemsSource 給字串，例如新版改了什麼。點自己一欄，換行之後的字才會和第一行對齊。
+    每條之間要比行和行之間空得多，長的說明才看得出從哪裡開始是下一條
+  -->
+  <Style Selector="ItemsControl.points">
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <StackPanel Spacing="10" />
+      </ItemsPanelTemplate>
+    </Setter>
+    <Setter Property="ItemTemplate">
+      <DataTemplate x:DataType="x:String">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Ellipse Width="4" Height="4" Margin="2,9,0,0" VerticalAlignment="Top" Fill="{DynamicResource DeskKitSubtleBrush}" />
+          <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" LineHeight="22" />
+        </Grid>
+      </DataTemplate>
+    </Setter>
+  </Style>
+
   <Style Selector="Button.flat">
     <Setter Property="Theme">
       <ControlTheme TargetType="Button">

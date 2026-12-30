@@ -55,6 +55,7 @@ dotnet add package Avalonia.Desktop --version 12.2.2
 | `TextBlock.title` | 一列的標題，太長會用 … 結尾 |
 | `TextBlock.preview` | 一列的內容，太長會用 … 結尾 |
 | `TextBlock.caption` | 小字說明，例如時間 |
+| `ItemsControl.points` | 一條一件事的清單，`ItemsSource` 給字串，例如新版改了什麼。前面的圓點會自己加，換行之後和第一行對齊 |
 | `Path.status` | 狀態圖示，再加 `ok`（綠色實心圓）、`idle`（空心圓）、`attention`（驚嘆號）或 `notloaded`（叉叉） |
 
 - 和 `primary` 按鈕並排的次要按鈕，用一般按鈕，不用扁平按鈕。
@@ -519,7 +520,8 @@ internal sealed class TrashPage(Window owner, Appearance look)
 
 - 按確定的按鈕回傳 true。按「取消」、按 Esc 或關掉視窗回傳 false。
 - 確定的按鈕不是預設按鈕，按 Enter 不會確定。
-- 視窗最高 560。說明很長時只捲說明，標題和按鈕一直看得到。
+- 說明下面要再列幾件事時設 `Points`，例如 `new ConfirmViewModel("要下載並更新嗎？", "下載好之後重新啟動就會更新。", "下載") { Points = notes }`。一條一個字串，前面的圓點會自己加。
+- 視窗最高 560。說明和清單很長時只捲那一塊，標題和按鈕一直看得到。
 - 外觀傳主視窗用的那一個，顏色和字型才會一樣。
 - 視窗最下面的按鈕區用共用樣式 `Border.dialogfooter`。自己做的對話框也可以用：深一點的底，按鈕靠右、一樣寬。
 

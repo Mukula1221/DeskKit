@@ -20,7 +20,10 @@
       <ui:EvenTextBlock DockPanel.Dock="Top" Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" />
       <!-- 說明很長時只捲說明，下面的按鈕一直看得到。往右伸到視窗邊，捲軸才不會貼著字 -->
       <ScrollViewer Margin="0,4,-24,0">
-        <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,0,24,24" />
+        <StackPanel Margin="0,0,24,24" Spacing="16">
+          <TextBlock Text="{Binding Details}" TextWrapping="Wrap" />
+          <ItemsControl Classes="points" ItemsSource="{Binding Points}" IsVisible="{Binding !!Points.Count}" />
+        </StackPanel>
       </ScrollViewer>
     </DockPanel>
   </DockPanel>

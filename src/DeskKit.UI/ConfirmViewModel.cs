@@ -3,6 +3,8 @@ namespace DeskKit.UI;
 /// <summary>做了就救不回來或有風險的動作，按下去之前的確認，例如永久刪除、移除。</summary>
 public sealed class ConfirmViewModel
 {
+    private readonly IReadOnlyList<string> _points = [];
+
     /// <param name="title">問題，例如「要永久刪除這則通知嗎？」。</param>
     /// <param name="details">會發生什麼事，例如「刪除後找不回來。」。</param>
     /// <param name="confirmText">確定的按鈕上的字，例如「刪除」。</param>
@@ -26,6 +28,18 @@ public sealed class ConfirmViewModel
 
     /// <summary>確定的按鈕上的字，例如「移除」。</summary>
     public string ConfirmText { get; }
+
+    /// <summary>說明下面的清單，一條一件事，例如新版改了什麼。前面的點由畫面加，字裡不用寫。預設是空的，不顯示。</summary>
+    /// <exception cref="ArgumentNullException">設成 null。</exception>
+    public IReadOnlyList<string> Points
+    {
+        get => _points;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _points = value;
+        }
+    }
 
     /// <summary>按「移除」之前的確認：要移除哪個插件，以及會一起刪掉什麼。</summary>
     /// <param name="name">插件的名稱，整理過。</param>

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -138,9 +139,73 @@ public sealed class ConfirmDialogTests
         owner.Close();
     });
 
+    // 一條一件事：每一條各自一段字，換行之後和第一行對齊，條和條之間比行和行之間空得多
+    [Fact]
+    public Task Points_AreSeparateItems_BelowTheDetails() => HeadlessApp.RunAsync(async () =>
+    {
+        string[] points = ["短的一條", new string('長', 90), "最後一條"];
+        var (owner, dialog, answer) = Open(new ConfirmViewModel("要下載嗎？", "下載好之後重新啟動就會更新。", "下載") { Points = points });
+        dialog.UpdateLayout();
+
+        var details = Text(dialog, "下載好之後重新啟動就會更新。");
+        var shown = points.Select(p => Text(dialog, p)).ToList();
+        Assert.True(TopOf(shown[0], dialog) > BottomOf(details, dialog));
+        Assert.Single(shown.Select(t => t.TranslatePoint(default, dialog)!.Value.X).Distinct());
+
+        var lines = shown[1].TextLayout.TextLines;
+        Assert.True(lines.Count > 1, "長的那一條沒有換行");
+        for (var i = 1; i < shown.Count; i++) Assert.True(TopOf(shown[i], dialog) - BottomOf(shown[i - 1], dialog) >= 8, "條和條之間太擠");
+
+        var dots = dialog.GetVisualDescendants().OfType<Ellipse>().Where(e => e.IsEffectivelyVisible).ToList();
+        Assert.Equal(points.Length, dots.Count);
+        for (var i = 0; i < dots.Count; i++)
+        {
+            var (dot, firstLine) = (TopOf(dots[i], dialog) + (dots[i].Bounds.Height / 2), TopOf(shown[i], dialog) + (shown[i].TextLayout.TextLines[0].Height / 2));
+            Assert.True(Math.Abs(dot - firstLine) <= 1.5, $"第 {i + 1} 條的點在 {dot}，第一行的中間在 {firstLine}");
+        }
+
+        dialog.Close();
+        await answer;
+        owner.Close();
+    });
+
+    // 清單很長時和說明一起捲，按鈕看得到
+    [Fact]
+    public Task ManyPoints_Scroll_AndTheButtonsStayVisible() => HeadlessApp.RunAsync(async () =>
+    {
+        var points = Enumerable.Range(1, 40).Select(i => $"第 {i} 條").ToList();
+        var (owner, dialog, answer) = Open(new ConfirmViewModel("要下載嗎？", "說明", "下載") { Points = points });
+        dialog.UpdateLayout();
+
+        Assert.Equal(560, dialog.ClientSize.Height);
+        Assert.All(Buttons(dialog), button => Assert.True(BottomOf(button, dialog) <= dialog.ClientSize.Height));
+        var scroll = dialog.GetVisualDescendants().OfType<ScrollViewer>().Single();
+        scroll.ScrollToEnd();
+        dialog.UpdateLayout();
+        Assert.True(BottomOf(Text(dialog, "第 40 條"), dialog) <= BottomOf(scroll, dialog));
+
+        dialog.Close();
+        await answer;
+        owner.Close();
+    });
+
+    [Fact]
+    public Task WithoutPoints_ShowsNoList() => HeadlessApp.RunAsync(async () =>
+    {
+        var (owner, dialog, answer) = Open();
+        dialog.UpdateLayout();
+
+        Assert.False(dialog.GetVisualDescendants().OfType<ItemsControl>().Single(i => i.Classes.Contains("points")).IsVisible);
+
+        dialog.Close();
+        await answer;
+        owner.Close();
+    });
+
     [Fact]
     public void ViewModel_RejectsNull()
     {
+        Assert.Throws<ArgumentNullException>(() => new ConfirmViewModel("", "", "") { Points = null! });
         Assert.Throws<ArgumentNullException>(() => new ConfirmViewModel(null!, "", ""));
         Assert.Throws<ArgumentNullException>(() => new ConfirmViewModel("", null!, ""));
         Assert.Throws<ArgumentNullException>(() => new ConfirmViewModel("", "", null!));
@@ -154,6 +219,10 @@ public sealed class ConfirmDialogTests
         var answer = dialog.ShowDialog<bool>(owner);
         return (owner, dialog, answer);
     }
+
+    private static TextBlock Text(Window dialog, string text) => dialog.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text);
+
+    private static double TopOf(Control control, Window dialog) => control.TranslatePoint(default, dialog)!.Value.Y;
 
     // 捲軸也是用按鈕拼的，只要下面那一排
     private static List<Button> Buttons(Window dialog) => [.. dialog.GetVisualDescendants().OfType<UniformGrid>().Single().Children.OfType<Button>()];
