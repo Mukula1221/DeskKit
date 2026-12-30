@@ -37,6 +37,54 @@ public sealed class MotionTests
         Assert.NotEqual(Avalonia.Media.Colors.Transparent, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(gallery.Background).Color);
     });
 
+    // 滑鼠很快掃過一整排時，每一個都是剛要變就又改回去。Avalonia 的 DoubleTransition 會先跳到另一頭再變回來，看起來閃一下
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5000)]
+    public Task FadeTransition_ChangedBackAtOnce_StaysWhereItIs(int delay) => HeadlessApp.OnGallery(gallery =>
+    {
+        var box = new Border
+        {
+            Width = 20,
+            Height = 20,
+            Transitions = [new FadeTransition { Property = Avalonia.Visual.OpacityProperty, Delay = TimeSpan.FromMilliseconds(delay), Duration = TimeSpan.FromSeconds(5) }],
+        };
+        gallery.Nav.GetVisualAncestors().OfType<Panel>().First().Children.Add(box);
+        gallery.UpdateLayout();
+        var seen = new List<double>();
+        box.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Avalonia.Visual.OpacityProperty) seen.Add(box.Opacity);
+        };
+
+        box.Opacity = 0;
+        box.Opacity = 1;
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.NotEmpty(seen);
+        Assert.All(seen, opacity => Assert.InRange(opacity, 0.9, 1));
+    });
+
+    [Fact]
+    public Task FadeTransition_EndsExactlyAtTheNewValue() => HeadlessApp.RunAsync(async () =>
+    {
+        var box = new Border { Transitions = [new FadeTransition { Property = Avalonia.Visual.OpacityProperty, Duration = TimeSpan.FromMilliseconds(40) }] };
+        var window = new Window { Content = box };
+        window.Show();
+        var seen = new List<double>();
+        box.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Avalonia.Visual.OpacityProperty) seen.Add(box.Opacity);
+        };
+
+        box.Opacity = 0;
+        HeadlessApp.PlayAnimationsUntil(() => box.Opacity == 0);
+
+        Assert.True(seen[0] is > 0.9 and < 1, $"第一格就變成 {seen[0]}");
+        window.Close();
+        await Task.CompletedTask;
+    });
+
     [Fact]
     public Task Entrance_DoesNothing_WithoutMotion() => HeadlessApp.OnGallery(gallery =>
     {

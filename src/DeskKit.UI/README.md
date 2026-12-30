@@ -74,6 +74,7 @@ dotnet add package Avalonia.Desktop --version 12.2.2
   - `LookManager.Mica`：視窗底色用 Windows 11 的 Mica 材質。自己畫底色的地方會蓋住 Mica，要透出來的地方不要畫底色。
 - 東西變成看得到時要進場動畫，加 `look:Entrance.Kind="Up"`（換頁）或 `FromRight`、`FromLeft`、`Fade`。清單整份換掉這種不是切換可見的，在程式裡呼叫 `Entrance.Play`。沒開 `Motion` 時什麼都不做。
 - 自己寫底色的漸變時用 `<look:BackgroundTransition Property="Background" Duration="0:0:0.083" />`，不要用 Avalonia 的 `BrushTransition`。`BrushTransition` 從 `Transparent` 變成別的顏色時，中間是半透明的亮灰，深色主題會先閃一下。
+- `Opacity` 的漸變用 `<look:FadeTransition Property="Opacity" Duration="0:0:0.25" />`，不要用 Avalonia 的 `DoubleTransition`。`DoubleTransition` 剛要變就改回去時，會先跳到另一頭再變回來，滑鼠很快掃過一整排時每一個都會閃。
 - 切換頁面的選單用 `RadioButton.chip.nav`：選到的那一列是灰底加左邊主題色直條。篩選這種「開著、關著」的選項用 `chip`，選到是主題色淡底。
 - **不支援可以打字的 `ComboBox`（`IsEditable`）。** 用鍵盤移到上面的時候沒有焦點外框，看不出現在在哪裡。
 - 文字固定用灰階平滑，不會照 Windows 的 ClearType 設定，因為彩色平滑會讓小字帶一點橘色或藍色。
