@@ -2,6 +2,21 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.12.0 - 2026-12-31
+
+git 的 tag 是 `v0.12.0`。
+
+### DeskKit.Core
+
+- `RichImage`：內文裡的圖片，內容是已經解開的像素。不收圖檔和網址，所以 `RichTextView` 還是不會連網，也不會解開別人給的圖檔。
+- `RichVideo`：內文裡影片的位置，只有名稱。
+- 兩個都有 `Key`，程式用來認是哪一個。
+
+### DeskKit.UI
+
+- `RichTextView` 會畫 `RichImage`：照比例縮到這一欄的寬度，最高 480，不放大。Tab 停得到，按了觸發新的 `ImageInvoked`。
+- `RichTextView` 會畫 `RichVideo`：有播放圖示的方塊，按了觸發 `VideoInvoked`。怎麼播由程式決定。
+
 ## 0.11.0 - 2026-12-30
 
 git 的 tag 是 `v0.11.0`。
