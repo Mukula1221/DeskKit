@@ -442,6 +442,9 @@ internal sealed class MessagePage
 
 - 文字都可以用滑鼠拖曳選取、複製。
 - 點連結（沒有拖曳選文字）會觸發 `LinkInvoked`。`RichTextView` 自己不開瀏覽器，開之前要不要問使用者由程式決定。
+- 圖片用 `RichImage`，給已經解開的像素，不收圖檔和網址。別人給的圖檔要在不怕出事的地方解開，例如沙箱裡的程式。
+- 圖片照比例縮到這一欄的寬度，最高 `RichTextView.MaxImageHeight`（480），不放大。滑鼠點，或用 Tab 停在圖片上按 Enter，會觸發 `ImageInvoked`。放大顯示時用 `RichImageBitmap.Create` 建立點陣圖。
+- 影片用 `RichVideo`，只畫一塊有播放圖示的方塊，按了觸發 `VideoInvoked`。圖片和影片都可以給 `Key`，用來認是哪一個。
 - 滑鼠移到連結上會變成手指，tooltip 顯示真正的網址。中文網域顯示成 `xn--` 開頭的寫法。
 - 有連結的段落是一個 Tab 停留點。Tab 和 Shift+Tab 在段落裡一個一個連結走，走完才到下一段。Enter 或空白鍵開啟鍵盤停著的連結，外框只框住那個連結。
 - 螢幕報讀程式在鍵盤停在連結上時念「連結文字，連結」。

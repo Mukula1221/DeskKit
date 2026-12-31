@@ -2,10 +2,11 @@ namespace DeskKit.Core.Text;
 
 /// <summary>
 /// 一段要顯示的文字區塊。只有這幾種：<see cref="RichParagraph"/>、<see cref="RichHeading"/>、<see cref="RichList"/>、
-/// <see cref="RichQuote"/>、<see cref="RichCode"/>、<see cref="RichTable"/>、<see cref="RichRule"/>。
+/// <see cref="RichQuote"/>、<see cref="RichCode"/>、<see cref="RichTable"/>、<see cref="RichRule"/>、<see cref="RichImage"/>、<see cref="RichVideo"/>。
 /// </summary>
 /// <remarks>
-/// 外面來的文字（Markdown、純文字、說明文件）先轉成這些區塊，畫面只認得這幾種，所以畫不出圖片、網頁或程式。
+/// 外面來的文字（Markdown、純文字、說明文件）先轉成這些區塊，畫面只認得這幾種，所以畫不出網頁，也不會執行程式。
+/// 圖片只收已經解開的像素，不收圖檔，也不收網址。
 /// 物件不可變，可以從多個執行緒讀取。
 /// </remarks>
 public abstract record RichBlock;
@@ -39,6 +40,31 @@ public sealed record RichTable(IReadOnlyList<IReadOnlyList<IReadOnlyList<RichSpa
 
 /// <summary>分隔線。</summary>
 public sealed record RichRule : RichBlock;
+
+/// <summary>圖片，已經解開成像素。</summary>
+/// <remarks>
+/// 圖檔的格式很複雜，解開別人給的圖檔有風險，所以這裡不收圖檔。解開要在不怕出事的地方做，例如沙箱裡的程式。
+/// </remarks>
+/// <param name="Text">替代文字，給報讀程式念。沒有的話是空字串。</param>
+/// <param name="Width">寬，幾個像素。</param>
+/// <param name="Height">高，幾個像素。</param>
+/// <param name="Pixels">
+/// 從左上角開始，一列一列排。每個像素 4 bytes，順序是藍、綠、紅、透明度，顏色沒有先乘上透明度。
+/// 長度要剛好是 <c>Width * Height * 4</c>，不對的話不會顯示。
+/// </param>
+public sealed record RichImage(string Text, int Width, int Height, ReadOnlyMemory<byte> Pixels) : RichBlock
+{
+    /// <summary>程式自己認這是哪一張用的，畫面不顯示。</summary>
+    public string? Key { get; init; }
+}
+
+/// <summary>影片的位置，畫成一塊有播放圖示的方塊。只有名稱，怎麼播由程式決定。</summary>
+/// <param name="Text">顯示在方塊裡的名稱，通常是檔名。</param>
+public sealed record RichVideo(string Text) : RichBlock
+{
+    /// <summary>程式自己認這是哪一部用的，畫面不顯示。</summary>
+    public string? Key { get; init; }
+}
 
 /// <summary>文字的樣式，可以組合。</summary>
 [Flags]

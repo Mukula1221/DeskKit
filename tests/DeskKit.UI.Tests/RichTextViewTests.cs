@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using DeskKit.Core.Look;
 using DeskKit.Core.Text;
@@ -180,6 +181,143 @@ public sealed class RichTextViewTests
         Assert.Null(ToolTip.GetTip(text));
     });
 
+    // 小的不放大，寬的縮到這一欄的寬度，很高的不能把後面的文字推到看不見
+    [Theory]
+    [InlineData(100, 50, 100, 50)]
+    [InlineData(960, 200, 480, 100)]
+    [InlineData(300, 1920, 75, 480)]
+    public Task Images_FitTheColumn_WithoutGrowing(int width, int height, double shownWidth, double shownHeight) => OnView([Image("截圖", width, height)], window =>
+    {
+        var bounds = window.Pictures().Single().Bounds;
+
+        Assert.Equal((shownWidth, shownHeight, 0), (bounds.Width, bounds.Height, bounds.X));
+    }, height: 900);
+
+    [Fact]
+    public Task Images_ShowTheirPixels() => OnView([Image("截圖", 100, 50)], window =>
+    {
+        var picture = window.Pictures().Single();
+        var center = picture.TranslatePoint(picture.Bounds.WithX(0).WithY(0).Center, window)!.Value;
+
+        Assert.Equal(Color.FromRgb(10, 120, 200), Picture.Of(window)[(int)center.X, (int)center.Y]);
+    });
+
+    [Fact]
+    public Task Images_AreInvoked_ByMouseAndKeyboard()
+    {
+        RichImage first = Image("第一張", 60, 30), second = Image("第二張", 60, 30);
+        return OnView([first, new RichParagraph([Docs]), second], window =>
+        {
+            window.Before.Focus();
+            window.Press(PhysicalKey.Tab);
+            Assert.Same(window.Pictures()[0], window.Focused);
+            window.Press(PhysicalKey.Enter);
+            window.Press(PhysicalKey.Space);
+            window.Press(PhysicalKey.Tab);
+            Assert.Same(Docs, window.CurrentLink);
+            window.Press(PhysicalKey.Tab);
+            Assert.Same(window.Pictures()[1], window.Focused);
+            window.Press(PhysicalKey.Tab);
+            Assert.Same(window.After, window.Focused);
+
+            var center = window.Pictures()[1].TranslatePoint(new Point(30, 15), window)!.Value;
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+
+            // 按下之後移到外面才放開，和按鈕一樣不算
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(new Point(400, 500), MouseButton.Left);
+
+            Assert.Equal([first, first, second], window.InvokedImages);
+        });
+    }
+
+    [Theory, InlineData("登入畫面", "登入畫面"), InlineData("", "圖片")]
+    public Task ScreenReaders_HearTheTextOfAnImage(string text, string expected) => OnView([Image(text, 60, 30)], window =>
+    {
+        var peer = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(window.Pictures().Single());
+
+        Assert.Equal(expected, peer.GetName());
+        Assert.IsAssignableFrom<Avalonia.Automation.Provider.IInvokeProvider>(peer).Invoke();
+        Assert.Single(window.InvokedImages);
+    });
+
+    // 內容是外面來的，寬高和像素對不起來時不能讀到別的記憶體
+    [Theory, InlineData(60, 30, 100), InlineData(0, 30, 0), InlineData(-1, -1, 4)]
+    public Task ImagesWithTheWrongNumberOfPixels_AreNotShown(int width, int height, int bytes) => OnView(
+        [new RichImage("截圖", width, height, new byte[bytes]), new RichParagraph([new RichTextSpan("後面")])],
+        window =>
+        {
+            Assert.Empty(window.Pictures());
+            Assert.Contains("後面", window.Texts());
+        });
+
+    [Fact]
+    public Task FocusedImage_HasAnOutline_InEveryLook() => OnView([Image("截圖", 60, 30)], window =>
+    {
+        window.Before.Focus();
+        window.Press(PhysicalKey.Tab);
+        var corner = window.Pictures().Single().TranslatePoint(new Point(30, 0), window)!.Value;
+        foreach (var look in Looks.All)
+        {
+            window.Look.Apply(look);
+            window.UpdateLayout();
+            Assert.Equal(window.Look.Colors.Accent, Picture.Of(window)[(int)corner.X, (int)corner.Y]);
+        }
+    });
+
+    [Fact]
+    public Task Bitmap_IsMadeFromThePixels_OrNotAtAll() => HeadlessApp.Run(() =>
+    {
+        using var bitmap = RichImageBitmap.Create(Image("截圖", 7, 5))!;
+        Assert.Equal(new PixelSize(7, 5), bitmap.PixelSize);
+
+        Assert.Null(RichImageBitmap.Create(new RichImage("", 7, 5, new byte[4])));
+    });
+
+    // 一張 1920x1025 的截圖是 8 MB，看完一則就要放掉
+    [Fact]
+    public Task ReplacingTheBlocks_ReleasesTheOldImages() => OnView([Image("截圖", 60, 30)], window =>
+    {
+        var old = window.Pictures().Single();
+        Assert.NotNull(old.Source);
+
+        window.View.Blocks = Paragraphs();
+        window.UpdateLayout();
+
+        Assert.Null(old.Source);
+        Assert.Empty(window.Pictures());
+    });
+
+    [Theory, InlineData(900, 480, 270), InlineData(320, 320, 180)]
+    public Task Video_IsABoxThatFitsTheColumn_AndCanBePlayedWithMouseOrKeyboard(double width, double shownWidth, double shownHeight)
+    {
+        var video = new RichVideo("操作過程.mp4") { Key = "7" };
+        return OnView([video], window =>
+        {
+            var box = window.View.GetVisualDescendants().OfType<RichVideoBox>().Single();
+            Assert.Equal(new Size(shownWidth, shownHeight), box.Bounds.Size);
+
+            var center = box.TranslatePoint(new Rect(box.Bounds.Size).Center, window)!.Value;
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            window.Before.Focus();
+            window.Press(PhysicalKey.Tab);
+            window.Press(PhysicalKey.Enter);
+            Assert.Equal([video, video], window.InvokedVideos);
+
+            var peer = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(box);
+            Assert.Equal(("播放影片 操作過程.mp4", Avalonia.Automation.Peers.AutomationControlType.Button), (peer.GetName(), peer.GetAutomationControlType()));
+        }, width);
+    }
+
+    private static RichImage Image(string text, int width, int height)
+    {
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (200, 120, 10, 255);
+        return new RichImage(text, width, height, pixels);
+    }
+
     private static string? TextOf(Control control) => control switch
     {
         TextBlock { Inlines.Count: > 0 } block => block.Inlines.Text,
@@ -228,6 +366,8 @@ public sealed class RichTextViewTests
             (Width, Height) = (width, height);
             View = new RichTextView { Blocks = blocks };
             View.LinkInvoked += (_, e) => Invoked.Add(e.Link);
+            View.ImageInvoked += (_, e) => InvokedImages.Add(e.Image);
+            View.VideoInvoked += (_, e) => InvokedVideos.Add(e.Video);
             Before = new Button { Content = "上面" };
             After = new Button { Content = "下面" };
             Content = new StackPanel { Children = { Before, View, After }, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -252,6 +392,12 @@ public sealed class RichTextViewTests
         public Button After { get; }
 
         public List<RichLink> Invoked { get; } = [];
+
+        public List<RichImage> InvokedImages { get; } = [];
+
+        public List<RichVideo> InvokedVideos { get; } = [];
+
+        public List<RichPicture> Pictures() => [.. View.GetVisualDescendants().OfType<RichPicture>()];
 
         public Control? Focused => FocusManager?.GetFocusedElement() as Control;
 

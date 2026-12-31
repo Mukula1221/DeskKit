@@ -15,17 +15,37 @@ public sealed class RichLinkEventArgs(RichLink link) : EventArgs
     public RichLink Link { get; } = link;
 }
 
+/// <summary><see cref="RichTextView.ImageInvoked"/> 的參數。</summary>
+/// <param name="image">按了哪張圖片。</param>
+public sealed class RichImageEventArgs(RichImage image) : EventArgs
+{
+    /// <summary>按了哪張圖片。</summary>
+    public RichImage Image { get; } = image;
+}
+
+/// <summary><see cref="RichTextView.VideoInvoked"/> 的參數。</summary>
+/// <param name="video">按了哪部影片。</param>
+public sealed class RichVideoEventArgs(RichVideo video) : EventArgs
+{
+    /// <summary>按了哪部影片。</summary>
+    public RichVideo Video { get; } = video;
+}
+
 /// <summary>
-/// 把一組 <see cref="RichBlock"/> 畫出來：段落、標題、清單、引言、程式碼、表格、分隔線。用來顯示外面來的內容，例如信件、說明文件。
+/// 把一組 <see cref="RichBlock"/> 畫出來：段落、標題、清單、引言、程式碼、表格、分隔線、圖片、影片的位置。用來顯示外面來的內容，例如信件、說明文件。
 /// </summary>
 /// <remarks>
 /// <para>
-/// 只用 Avalonia 內建的文字元件，沒有任何會連網、載入圖片或執行程式的東西。連結按下去只觸發 <see cref="LinkInvoked"/>，自己不打開網頁。
+/// 沒有任何會連網、解開圖檔或執行程式的東西，圖片只畫已經解開的像素。連結按下去只觸發 <see cref="LinkInvoked"/>，自己不打開網頁。
 /// 滑鼠移到連結上，tooltip 顯示真正的網址（主機用 punycode，見 <see cref="RichLinks.Display"/>）。
 /// </para>
 /// <para>
 /// 每一段文字可以用滑鼠選取和複製，一次只能選一段。鍵盤用 Tab 依序停在每個連結上，Enter 或空白鍵打開。
 /// 顏色都是 DeskKit 的 <c>DynamicResource</c>，跟著 <see cref="Look.LookManager"/> 的外觀變。
+/// </para>
+/// <para>
+/// 圖片照比例縮到這一欄的寬度，最高 <see cref="MaxImageHeight"/>，不放大。按了觸發 <see cref="ImageInvoked"/>，要不要放大由程式決定。
+/// 影片只畫一塊有播放圖示的方塊，按了觸發 <see cref="VideoInvoked"/>。
 /// </para>
 /// <para>清單和引言最多畫 8 層，更深的內容畫在第 8 層。表格比畫面寬時，表格自己左右捲動。只能在畫面執行緒使用。</para>
 /// </remarks>
@@ -35,9 +55,14 @@ public sealed class RichTextView : Decorator
     public static readonly StyledProperty<IReadOnlyList<RichBlock>?> BlocksProperty =
         AvaloniaProperty.Register<RichTextView, IReadOnlyList<RichBlock>?>(nameof(Blocks));
 
+    /// <summary>圖片最高多少，太高的照比例縮小，才看得到後面的文字。</summary>
+    public const double MaxImageHeight = 480;
+
     private const int MaxDepth = 8;
     private const double Indent = 20;
     private static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");
+
+    private readonly List<RichPicture> _pictures = [];
 
     /// <summary>要畫的內容。換成新的會整個重畫。null 或空的就什麼都不畫。</summary>
     public IReadOnlyList<RichBlock>? Blocks
@@ -49,11 +74,24 @@ public sealed class RichTextView : Decorator
     /// <summary>使用者按了連結：滑鼠點（沒有拖曳選文字），或鍵盤停在連結上按 Enter、空白鍵。在畫面執行緒上觸發。</summary>
     public event EventHandler<RichLinkEventArgs>? LinkInvoked;
 
+    /// <summary>使用者按了圖片：滑鼠點，或鍵盤停在圖片上按 Enter、空白鍵。在畫面執行緒上觸發。</summary>
+    public event EventHandler<RichImageEventArgs>? ImageInvoked;
+
+    /// <summary>使用者按了影片的方塊：滑鼠點，或鍵盤停在上面按 Enter、空白鍵。在畫面執行緒上觸發。</summary>
+    public event EventHandler<RichVideoEventArgs>? VideoInvoked;
+
     /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == BlocksProperty) Child = Build(Blocks ?? [], depth: 0, isSubtle: false);
+        if (change.Property != BlocksProperty) return;
+
+        List<RichPicture> old = [.. _pictures];
+        _pictures.Clear();
+        Child = Build(Blocks ?? [], depth: 0, isSubtle: false);
+
+        // 一張全螢幕的截圖有好幾 MB，不等垃圾回收
+        foreach (var picture in old) picture.Release();
     }
 
     private StackPanel Build(IReadOnlyList<RichBlock> blocks, int depth, bool isSubtle)
@@ -110,6 +148,17 @@ public sealed class RichTextView : Decorator
                 break;
             case RichTable table:
                 yield return Table(table, isSubtle);
+                break;
+            case RichImage image when RichImageBitmap.IsValid(image):
+                var picture = new RichPicture(image);
+                picture.Invoked += () => ImageInvoked?.Invoke(this, new RichImageEventArgs(image));
+                _pictures.Add(picture);
+                yield return picture;
+                break;
+            case RichVideo video:
+                var box = new RichVideoBox(video);
+                box.Invoked += () => VideoInvoked?.Invoke(this, new RichVideoEventArgs(video));
+                yield return box;
                 break;
             case RichRule:
                 var rule = new Border { Height = 1 };
