@@ -415,17 +415,40 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
 
-  <!-- 側邊選單的每一列：chip 的顏色，放大成一整列 -->
+  <!-- 側邊選單的每一列：chip 的顏色，放大成一整列。收成只剩圖示時（mini），圖示滑到中間，文字淡出 -->
   <Style Selector="ui|SideNav RadioButton.chip">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Height" Value="36" />
+    <!-- 左邊的直條到 7，圖示從 30 開始，中間空 23。改這裡要一起改 toggle -->
+    <Setter Property="Padding" Value="28,0,10,0" />
     <Setter Property="FontSize" Value="14" />
     <!-- 直條從別的列滑過來時會超出這一列，不能切掉 -->
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
   <Style Selector="ui|SideNav RadioButton.chip TextBlock">
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- 只剩圖示時放不下 23，中間空 13。改這裡要一起改 SideNav.CollapsedWidth 和 toggle -->
+  <Style Selector="ui|SideNav RadioButton.mini">
+    <Setter Property="Padding" Value="18,0" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.mini TextBlock.label">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.title TextBlock.label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- 群組的名稱是一行小標題。收合時變成和其他列一樣高的圖示 -->
+  <Style Selector="ui|SideNav RadioButton.group">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.group TextBlock.label">
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitSubtleBrush}" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.group.mini">
+    <Setter Property="Height" Value="36" />
   </Style>
   <!-- 數字的標籤最少 20 寬，一位數才是圓的，不會變成直的 -->
   <Style Selector="ui|SideNav Border.count">
@@ -441,12 +464,27 @@
     <Setter Property="FontSize" Value="11" />
     <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
-  <Style Selector="ui|SideNav Border.count.highlighted">
+  <Style Selector="ui|SideNav Border.count.highlighted, ui|SideNav Border.badge">
     <Setter Property="Background" Value="{DynamicResource DeskKitAccentBrush}" />
   </Style>
-  <Style Selector="ui|SideNav Border.count.highlighted TextBlock.caption">
+  <Style Selector="ui|SideNav Border.count.highlighted TextBlock.caption, ui|SideNav Border.badge TextBlock.caption">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource DeskKitBackgroundBrush}" />
+  </Style>
+  <!-- 收合時疊在圖示右上角的數字。伸到圖示外面，所以右邊和上面是負的 -->
+  <Style Selector="ui|SideNav Border.badge">
+    <Setter Property="MinWidth" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Padding" Value="3,0" />
+    <Setter Property="Margin" Value="0,-9,-9,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="ui|SideNav Border.badge TextBlock.caption">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
   <Style Selector="ui|SideNav RadioButton.chip Path">
     <Setter Property="Stroke" Value="{Binding $parent[RadioButton].Foreground}" />
@@ -454,11 +492,19 @@
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
   </Style>
-  <!-- 子項目前面也有一個一樣大的空位，文字才會和上層的對齊 -->
-  <Style Selector="ui|SideNav :is(Control).icon">
+  <!-- 沒有圖示的列也留位置，文字才會對齊 -->
+  <Style Selector="ui|SideNav Panel.front">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
     <Setter Property="Margin" Value="0,0,10,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.group Panel.front">
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+  <!-- 收合時只剩圖示那麼寬，留了間距的話圖示會被擠到左邊 -->
+  <Style Selector="ui|SideNav RadioButton.mini Panel.front">
+    <Setter Property="Margin" Value="0" />
   </Style>
   <!--
     整個 24x24 的格子一起縮成 20x20，對準 16x16 這一格的中間，每個圖示在格子裡的位置和大小才保留得住。Stretch 會把每個圖示自己的範圍撐滿，窄的會變大又靠左。
@@ -466,16 +512,28 @@
     縮放連線條一起縮，所以先畫粗一點，縮完是 1.35，和箭頭一樣
   -->
   <Style Selector="ui|SideNav Path.icon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
     <Setter Property="Stretch" Value="None" />
     <Setter Property="StrokeThickness" Value="1.62" />
     <Setter Property="RenderTransformOrigin" Value="0,0" />
     <Setter Property="RenderTransform" Value="matrix(0.833333,0,0,0.833333,-2,-2)" />
   </Style>
+  <!-- 群組展開時是箭頭，收合時是圖示 -->
+  <Style Selector="ui|SideNav RadioButton.group Path.icon">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.group.mini Path.icon">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.mini Border.expander">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
   <!-- 箭頭只有 12 寬。按的範圍伸到這一列左邊和上下的內距，至少 24x24 才好按 -->
   <Style Selector="ui|SideNav Border.expander">
-    <Setter Property="Width" Value="28" />
-    <Setter Property="Margin" Value="-10,-7,0,-7" />
-    <Setter Property="Padding" Value="10,7,6,7" />
+    <Setter Property="Margin" Value="-10,-6,-4,-6" />
+    <Setter Property="Padding" Value="12,8,6,8" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <!-- 箭頭固定畫向右，展開時轉成向下，有動畫時看得到轉過去 -->
@@ -488,10 +546,81 @@
   <Style Selector="ui|SideNav Path.expander.open">
     <Setter Property="RenderTransform" Value="rotate(90deg)" />
   </Style>
-  <Style Selector="ui|SideNav Border.group">
+  <Style Selector="ui|SideNav Border.line">
     <Setter Property="Height" Value="1" />
-    <Setter Property="Margin" Value="0,4,0,8" />
+    <Setter Property="Margin" Value="0,6" />
     <Setter Property="Background" Value="{DynamicResource DeskKitLineBrush}" />
+  </Style>
+  <!-- 收合的按鈕，圖示和每一列的對齊 -->
+  <Style Selector="ui|SideNav Button.toggle">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="20,0,0,2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ui|SideNav Button.toggle.mini">
+    <Setter Property="Margin" Value="10,0,0,2" />
+  </Style>
+  <Style Selector="ui|SideNav Path.toggle">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Data" Value="M2 4.5h12 M2 8h12 M2 11.5h12" />
+    <Setter Property="Stroke" Value="{DynamicResource DeskKitTextBrush}" />
+    <Setter Property="StrokeThickness" Value="1.35" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+  </Style>
+  <!-- 右邊拖動改寬度的地方，滑過去才看得到線 -->
+  <Style Selector="ui|SideNav Panel &gt; Border.grip">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="ui|SideNav Border.grip &gt; Border.grip">
+    <Setter Property="Width" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Background" Value="{DynamicResource DeskKitAccentBrush}" />
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ui|SideNav Border.grip:pointerover &gt; Border.grip, ui|SideNav Border.grip:focus-visible &gt; Border.grip">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <!-- 選起來的列。現在這一頁是灰底，這個是主題色，才分得出來 -->
+  <Style Selector="ui|SideNav RadioButton.picked">
+    <Setter Property="Background" Value="{DynamicResource DeskKitAccentBackgroundBrush}" />
+  </Style>
+  <!-- 拖動中的列，和會放進去的群組 -->
+  <Style Selector="ui|SideNav RadioButton.dragging">
+    <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.drop">
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+  </Style>
+  <Style Selector="ui|SideNav RadioButton.drop TextBlock.label">
+    <Setter Property="Foreground" Value="{DynamicResource DeskKitAccentBrush}" />
+  </Style>
+  <!-- 改名的輸入框疊在名稱上，原本的名稱藏起來 -->
+  <Style Selector="ui|SideNav RadioButton.renaming TextBlock.label">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ui|SideNav TextBox.rename">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- 收合時，點群組打開的小視窗 -->
+  <Style Selector="ui|SideNav Border.flyout">
+    <Setter Property="Width" Value="232" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="ui|SideNav Border.flyout Border.line">
+    <Setter Property="Margin" Value="4" />
   </Style>
 
   <Style Selector="Button.item">
@@ -632,6 +761,32 @@
       <Transitions>
         <look:BackgroundTransition Property="Background" Duration="0:0:0.083" />
         <BrushTransition Property="Foreground" Duration="0:0:0.083" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- 收合和展開時，圖示和收合的按鈕跟著寬度一起滑，時間和 SideNav.ExpandTime 一樣。轉場整組換掉，所以顏色的也要再寫一次 -->
+  <Style Selector=":is(Window).motion ui|SideNav RadioButton.chip">
+    <Setter Property="Transitions">
+      <Transitions>
+        <look:BackgroundTransition Property="Background" Duration="0:0:0.083" />
+        <BrushTransition Property="Foreground" Duration="0:0:0.083" />
+        <ThicknessTransition Property="Padding" Duration="0:0:0.25" Easing="0,0,0,1" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=":is(Window).motion ui|SideNav Button.toggle">
+    <Setter Property="Transitions">
+      <Transitions>
+        <look:BackgroundTransition Property="Background" Duration="0:0:0.083" />
+        <BrushTransition Property="Foreground" Duration="0:0:0.083" />
+        <ThicknessTransition Property="Margin" Duration="0:0:0.25" Easing="0,0,0,1" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=":is(Window).motion ui|SideNav TextBlock.label, :is(Window).motion ui|SideNav RadioButton.group Path.icon, :is(Window).motion ui|SideNav Border.expander, :is(Window).motion ui|SideNav Border.grip &gt; Border.grip">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>

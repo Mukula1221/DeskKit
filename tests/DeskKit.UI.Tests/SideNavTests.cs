@@ -14,7 +14,7 @@ using MyApp;
 
 namespace DeskKit.UI.Tests;
 
-public sealed class SideNavTests
+public sealed partial class SideNavTests
 {
     private const string LongName = "很長的資料夾名稱，長到一行放不下，結尾會被截掉";
 
@@ -56,8 +56,8 @@ public sealed class SideNavTests
         window.Press(PhysicalKey.Enter);
         window.Press(PhysicalKey.Space);
 
-        Assert.Same(notes.Work, window.Nav.SelectedItem);
-        Assert.Equal(["工作", "工作"], invoked);
+        Assert.Same(notes.Folders, window.Nav.SelectedItem);
+        Assert.Equal(["資料夾", "資料夾"], invoked);
     });
 
     [Fact]
@@ -65,13 +65,13 @@ public sealed class SideNavTests
     {
         window.Nav.SelectedItem = notes.Archive;
 
-        window.Click(window.Arrow("全部筆記"));
-        Assert.False(notes.All.IsExpanded);
+        window.Click(window.Arrow("資料夾"));
+        Assert.False(notes.Folders.IsExpanded);
         Assert.False(window.IsShown("工作"));
         Assert.Same(notes.Archive, window.Nav.SelectedItem);
 
-        window.Click(window.Arrow("全部筆記"));
-        Assert.True(notes.All.IsExpanded);
+        window.Click(window.Arrow("資料夾"));
+        Assert.True(notes.Folders.IsExpanded);
         Assert.True(window.IsShown("工作"));
         Assert.Same(notes.Archive, window.Nav.SelectedItem);
     });
@@ -79,10 +79,10 @@ public sealed class SideNavTests
     [Fact]
     public Task Arrow_TurnsDown_WhenExpanded() => OnNav((window, notes) =>
     {
-        var arrow = (Path)((Border)window.Arrow("全部筆記")).Child!;
+        var arrow = (Path)((Border)window.Arrow("資料夾")).Child!;
         Assert.Equal(90, Angle(arrow));
 
-        notes.All.IsExpanded = false;
+        notes.Folders.IsExpanded = false;
         window.UpdateLayout();
         Assert.Equal(0, Angle(arrow));
 
@@ -100,16 +100,16 @@ public sealed class SideNavTests
     public Task Children_FadeIn_OnlyWithMotion(bool motion) => OnNav((window, notes) =>
     {
         window.Look.Motion = motion;
-        notes.All.IsExpanded = false;
+        notes.Folders.IsExpanded = false;
         window.UpdateLayout();
 
-        notes.All.IsExpanded = true;
+        notes.Folders.IsExpanded = true;
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(motion, window.Row("工作").Opacity < 1);
+        Assert.Equal(motion, SlotOf(window.Row("工作")).Opacity < 1);
         Assert.Equal(1, window.Row("全部筆記").Opacity);
-        HeadlessApp.PlayAnimationsUntil(() => window.Row("工作").Opacity == 1);
+        HeadlessApp.PlayAnimationsUntil(() => SlotOf(window.Row("工作")).Opacity == 1);
     });
 
     // 換到別的列時，左邊的直條從原本那一列滑過去，看得出是從哪裡換到哪裡
@@ -143,26 +143,7 @@ public sealed class SideNavTests
         Assert.Empty(shifts);
     });
 
-    // 收合時改選上層，展開時選到剛出現的子項目：原本那一列或新的那一列還不在畫面上，不知道從哪裡滑
-    [Fact]
-    public Task Indicator_JustAppears_WhenARowComesOrGoes() => OnNav((window, notes) =>
-    {
-        window.Click(window.Row("工作"));
-        window.Look.Motion = true;
-        var shifts = RecordShifts(IndicatorOf(window.Row("全部筆記")));
-
-        window.Click(window.Arrow("全部筆記"));
-
-        Assert.Same(notes.All, window.Nav.SelectedItem);
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        Assert.Empty(shifts);
-
-        notes.All.IsExpanded = false;
-        window.Nav.SelectedItem = notes.Life;
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        Assert.True(IndicatorOf(window.Row("生活")).IsVisible);
-        Assert.Equal(0, ShiftOf(IndicatorOf(window.Row("生活"))));
-    });
+    private static Control SlotOf(RadioButton row) => (Control)row.GetVisualParent()!.GetVisualParent()!;
 
     private static Border IndicatorOf(RadioButton row) => row.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Indicator");
 
@@ -182,28 +163,33 @@ public sealed class SideNavTests
         return shifts;
     }
 
+    // 收合只是看不到，右邊還是原本那一頁，所以選到的不變，由群組顯示
     [Fact]
-    public Task Collapse_WhileAChildIsSelected_SelectsTheParent() => OnNav((window, notes) =>
+    public Task SelectedRowInAClosedGroup_IsShownByTheGroup() => OnNav((window, notes) =>
     {
         window.Click(window.Row("工作"));
 
-        window.Click(window.Arrow("全部筆記"));
+        window.Click(window.Arrow("資料夾"));
 
-        Assert.Same(notes.All, window.Nav.SelectedItem);
-        Assert.True(window.Row("全部筆記").IsChecked);
+        Assert.Same(notes.Work, window.Nav.SelectedItem);
+        Assert.True(window.Row("資料夾").IsChecked);
+
+        notes.Folders.IsExpanded = true;
+        Assert.True(window.Row("工作").IsChecked);
+        Assert.False(window.Row("資料夾").IsChecked);
     });
 
-    // 程式選了看不到的子項目，選到的那一列也要看得到，所以展開上層，不是改選上層
+    // 程式自己決定改選哪一列，選單不會先跳到別的地方
     [Fact]
-    public Task SelectingAHiddenChild_ExpandsItsParent() => OnNav((window, notes) =>
+    public Task RemovedRow_KeepsTheSelection() => OnNav((window, notes) =>
     {
-        notes.All.IsExpanded = false;
+        window.Nav.SelectedItem = notes.Archive;
 
-        window.Nav.SelectedItem = notes.Life;
+        notes.Items.Remove(notes.Archive);
 
-        Assert.True(notes.All.IsExpanded);
-        Assert.Same(notes.Life, window.Nav.SelectedItem);
-        Assert.True(window.Row("生活").IsChecked);
+        Assert.Same(notes.Archive, window.Nav.SelectedItem);
+        Assert.DoesNotContain(window.Rows(), r => r.IsChecked == true);
+        Assert.False(window.IsShown("封存"));
     });
 
     [Fact]
@@ -227,22 +213,27 @@ public sealed class SideNavTests
         window.Press(PhysicalKey.Tab);
 
         window.Press(PhysicalKey.ArrowDown);
+        ExpectFocusedAndSelected(window, notes.Folders, "資料夾");
+        window.Press(PhysicalKey.ArrowDown);
         ExpectFocusedAndSelected(window, notes.Work, "工作");
         window.Press(PhysicalKey.ArrowDown);
         ExpectFocusedAndSelected(window, notes.Life, "生活");
         window.Press(PhysicalKey.ArrowDown);
         ExpectFocusedAndSelected(window, notes.Archive, "封存");
+        window.Press(PhysicalKey.ArrowDown);
+        ExpectFocusedAndSelected(window, notes.Settings, "設定");
+        window.Press(PhysicalKey.ArrowUp);
         window.Press(PhysicalKey.ArrowUp);
         ExpectFocusedAndSelected(window, notes.Life, "生活");
         window.Press(PhysicalKey.ArrowUp);
         window.Press(PhysicalKey.ArrowUp);
-        ExpectFocusedAndSelected(window, notes.All, "全部筆記");
+        ExpectFocusedAndSelected(window, notes.Folders, "資料夾");
 
-        notes.All.IsExpanded = false;
+        notes.Folders.IsExpanded = false;
         window.Press(PhysicalKey.ArrowDown);
         ExpectFocusedAndSelected(window, notes.Archive, "封存");
         window.Press(PhysicalKey.ArrowUp);
-        ExpectFocusedAndSelected(window, notes.All, "全部筆記");
+        ExpectFocusedAndSelected(window, notes.Folders, "資料夾");
     });
 
     [Fact]
@@ -265,25 +256,25 @@ public sealed class SideNavTests
         window.Press(PhysicalKey.Tab);
 
         window.Press(PhysicalKey.ArrowLeft);
-        ExpectFocusedAndSelected(window, notes.All, "全部筆記");
-        Assert.True(notes.All.IsExpanded);
+        ExpectFocusedAndSelected(window, notes.Folders, "資料夾");
+        Assert.True(notes.Folders.IsExpanded);
 
         window.Press(PhysicalKey.ArrowLeft);
-        ExpectFocusedAndSelected(window, notes.All, "全部筆記");
-        Assert.False(notes.All.IsExpanded);
+        ExpectFocusedAndSelected(window, notes.Folders, "資料夾");
+        Assert.False(notes.Folders.IsExpanded);
         Assert.False(window.IsShown("工作"));
 
         window.Press(PhysicalKey.ArrowRight);
-        ExpectFocusedAndSelected(window, notes.All, "全部筆記");
-        Assert.True(notes.All.IsExpanded);
+        ExpectFocusedAndSelected(window, notes.Folders, "資料夾");
+        Assert.True(notes.Folders.IsExpanded);
         Assert.True(window.IsShown("工作"));
 
-        // 沒有子項目的列，左右鍵什麼都不做
+        // 不是群組的列，左右鍵什麼都不做
         window.Press(PhysicalKey.End);
         window.Press(PhysicalKey.ArrowLeft);
         window.Press(PhysicalKey.ArrowRight);
         ExpectFocusedAndSelected(window, notes.Settings, "設定");
-        Assert.True(notes.All.IsExpanded);
+        Assert.True(notes.Folders.IsExpanded);
     });
 
     [Theory]
@@ -299,7 +290,7 @@ public sealed class SideNavTests
     [Fact]
     public Task Count_SitsInARoundLabel() => OnNav((window, notes) =>
     {
-        notes.Items.Insert(0, new SideNavItem("inbox", "收件夾") { Count = 128, HighlightsCount = true });
+        notes.Items.Insert(0, new SideNavItem("inbox", "收件夾") { Count = 128, HighlightsCount = true, Area = SideNavArea.Top });
         foreach (var look in Looks.All)
         {
             window.Look.Apply(look);
@@ -336,7 +327,7 @@ public sealed class SideNavTests
         notes.Work.Text = "專案";
         notes.Work.Count = 1000;
         notes.Archive.Icon = icon;
-        notes.All.Children.Add(new SideNavItem("travel", "旅行"));
+        notes.Folders.Children.Add(new SideNavItem("travel", "旅行"));
 
         Assert.False(window.IsShown("工作"));
         Assert.True(window.IsShown("專案"));
@@ -345,60 +336,97 @@ public sealed class SideNavTests
         Assert.Contains(window.Row("封存").GetVisualDescendants().OfType<Path>(), p => p.IsEffectivelyVisible && p.Data == icon);
     });
 
+    // 上、中、下三塊之間各一條線，群組後面接著不在群組裡的列也有一條，才不會看起來像同一組
     [Fact]
-    public Task RemovedSelectedChild_SelectsItsParent() => OnNav((window, notes) =>
+    public Task Lines_SeparateTheAreasAndTheUngroupedRows() => OnNav((window, notes) =>
     {
-        window.Nav.SelectedItem = notes.Work;
+        ExpectLines(("全部筆記", "資料夾"), ("生活", "封存"), ("封存", "設定"));
 
-        notes.All.Children.Remove(notes.Work);
+        notes.Items.Move(notes.Items.IndexOf(notes.Archive), 1);
+        ExpectLines(("全部筆記", "封存"), ("生活", "設定"));
 
-        Assert.Same(notes.All, window.Nav.SelectedItem);
-        Assert.True(window.Row("全部筆記").IsChecked);
-        Assert.False(window.IsShown("工作"));
+        notes.Items.Remove(notes.Settings);
+        ExpectLines(("全部筆記", "封存"));
+
+        void ExpectLines(params (string Above, string Below)[] expected)
+        {
+            window.UpdateLayout();
+            var lines = window.Nav.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("line") && Shown.IsOnScreen(b)).Select(Shown.Area).OrderBy(a => a.Top).ToList();
+            Assert.Equal(expected.Length, lines.Count);
+            foreach (var (line, (above, below)) in lines.Zip(expected))
+            {
+                Assert.True(line.Top >= Shown.Area(window.Row(above)).Bottom, $"線在「{above}」上面：{line}");
+                Assert.True(line.Bottom <= Shown.Area(window.Row(below)).Top, $"線在「{below}」下面：{line}");
+            }
+        }
     });
 
     [Fact]
-    public Task RemovedSelectedTopRow_SelectsNothing() => OnNav((window, notes) =>
+    public Task RowsInAGroup_AreNotIndented() => OnNav((window, notes) =>
     {
-        window.Nav.SelectedItem = notes.Archive;
-
-        notes.Items.Remove(notes.Archive);
-
-        Assert.Null(window.Nav.SelectedItem);
-        Assert.DoesNotContain(window.Rows(), r => r.IsChecked == true);
-        Assert.False(window.IsShown("封存"));
-    });
-
-    [Fact]
-    public Task StartsGroup_DrawsALineAbove() => OnNav((window, notes) =>
-    {
-        var lines = window.Nav.GetVisualDescendants().OfType<Border>()
-            .Where(b => Shown.IsOnScreen(b) && !b.Classes.Contains("count") && b.Background == window.FindResource("DeskKitLineBrush")).ToList();
-
-        var line = Shown.Area(Assert.Single(lines));
-        Assert.True(line.Top >= Shown.Area(window.Row("封存")).Bottom, $"線在「封存」上面：{line}");
-        Assert.True(line.Bottom <= Shown.Area(window.Row("設定")).Top, $"線在「設定」下面：{line}");
-    });
-
-    [Fact]
-    public Task Children_LineUpWithTheParentText() => OnNav((window, notes) =>
-    {
-        notes.All.Icon = Geometry.Parse("M6 3h9l4 4v14H6z");
         notes.Work.Icon = Geometry.Parse("M4 7h16v12H4z");
         notes.Archive.Icon = Geometry.Parse("M3 4h18v4H3z");
 
-        var parentText = Left(NavWindow.TextOf(window.Row("全部筆記")));
-        Assert.Equal(parentText, Left(NavWindow.TextOf(window.Row("生活"))), 0.5);
-        Assert.Equal(parentText, SlotLeft(Icon(window.Row("工作"))), 0.5);
-
-        // 沒有子項目的列，圖示也和有箭頭的那一列對齊
-        Assert.Equal(SlotLeft(Icon(window.Row("全部筆記"))), SlotLeft(Icon(window.Row("封存"))), 0.5);
+        var text = Left(NavWindow.TextOf(window.Row("全部筆記")));
+        Assert.Equal(text, Left(NavWindow.TextOf(window.Row("工作"))), 0.5);
+        Assert.Equal(text, Left(NavWindow.TextOf(window.Row("生活"))), 0.5);
+        Assert.Equal(text, Left(NavWindow.TextOf(window.Row("封存"))), 0.5);
 
         static double Left(Visual visual) => Shown.WholeArea(visual).Left;
+    });
 
-        // 圖示畫的時候，24x24 格子四邊的留白會伸出這一格，所以量排版的位置
-        double SlotLeft(Path icon) => ((Visual)icon.GetVisualParent()!).TranslatePoint(icon.Bounds.Position, window)!.Value.X;
-        static Path Icon(RadioButton row) => Assert.Single(row.GetVisualDescendants().OfType<Path>(), p => p.IsEffectivelyVisible && p.Classes.Contains("icon"));
+    // 展開時底下各列已經有數字了
+    [Fact]
+    public Task GroupCount_ShowsOnlyWhenClosed() => OnNav((window, notes) =>
+    {
+        notes.Folders.Count = 7;
+        Assert.False(window.IsShown("7"));
+
+        notes.Folders.IsExpanded = false;
+        Assert.True(window.IsShown("7"));
+    });
+
+    // 放不下時只捲動中間，上面和下面的一直看得到
+    [Fact]
+    public Task OnlyTheMiddleScrolls() => HeadlessApp.Run(() =>
+    {
+        var items = new ObservableCollection<SideNavItem>(Enumerable.Range(1, 30).Select(i => new SideNavItem($"{i}", $"第 {i} 本")));
+        items.Insert(0, new SideNavItem("all", "全部") { Area = SideNavArea.Top });
+        items.Add(new SideNavItem("settings", "設定") { Area = SideNavArea.Bottom });
+        using var window = new NavWindow(items, items[0], height: 300);
+
+        window.Nav.SelectedItem = items[30];
+        window.Row("第 30 本").BringIntoView();
+        window.UpdateLayout();
+
+        Assert.True(Shown.IsOnScreen(window.Row("第 30 本")));
+        Assert.True(Shown.IsOnScreen(window.Row("全部")));
+        Assert.True(Shown.IsOnScreen(window.Row("設定")));
+        Assert.False(Shown.IsOnScreen(window.Row("第 1 本")));
+    });
+
+    // 收合群組時，底下的列從原本的地方往上滑
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ClosingAGroup_SlidesTheRowsBelow(bool motion) => OnNav((window, notes) =>
+    {
+        var old = TopOf(window, "封存");
+        window.Look.Motion = motion;
+        var shifts = RecordShifts(SlotOf(window.Row("封存")));
+
+        notes.Folders.IsExpanded = false;
+
+        Dispatcher.UIThread.RunJobs();
+        if (!motion)
+        {
+            Assert.Empty(shifts);
+            return;
+        }
+
+        HeadlessApp.PlayAnimationsUntil(() => shifts.Count > 1 && shifts[^1] == 0);
+        Assert.Equal(old - TopOf(window, "封存"), shifts.Max(), 1);
+        Assert.All(shifts, s => Assert.True(s >= 0));
     });
 
     // 整個 24x24 的格子一起縮成 20x20、對準 16x16 那一格的中間，不是把每個圖示各自撐滿：窄的插頭還在中間，比圓圈小
@@ -434,6 +462,7 @@ public sealed class SideNavTests
             return new Rect(((Visual)icon.GetVisualParent()!).TranslatePoint(icon.Bounds.Position, window)!.Value, icon.Bounds.Size);
         }
     });
+
     [Fact]
     public Task AutomationName_HasTextAndCount() => OnNav((window, notes) =>
     {
@@ -524,7 +553,7 @@ public sealed class SideNavTests
         window.Click(window.Row("封存"));
         Assert.Equal("archive", menu.Selected?.Key);
 
-        menu.Selected = menu.All.Children[1];
+        menu.Selected = menu.Folders.Children[1];
         Assert.True(window.Row("生活").IsChecked);
 
         menu.ShowCounts(new Dictionary<string, int> { ["work"] = 3 });
@@ -548,24 +577,26 @@ public sealed class SideNavTests
         test(window, notes);
     });
 
-    /// <summary>筆記程式的選單：全部筆記（底下是工作和生活）、封存，設定的上面有分隔線。</summary>
+    /// <summary>筆記程式的選單：上面是全部筆記，中間是資料夾群組（工作和生活）和封存，下面是設定。</summary>
     private sealed class Notes
     {
         public Notes()
         {
-            All = new SideNavItem("all", "全部筆記") { Count = 12, Children = { Work, Life } };
-            Items = [All, Archive, Settings];
+            Folders = new SideNavItem("folders", "資料夾") { IsGroup = true, CanDrag = true, Children = { Work, Life } };
+            Items = [All, Folders, Archive, Settings];
         }
 
-        public SideNavItem Work { get; } = new("work", "工作") { Count = 3 };
+        public SideNavItem All { get; } = new("all", "全部筆記") { Count = 12, Area = SideNavArea.Top };
 
-        public SideNavItem Life { get; } = new("life", "生活");
+        public SideNavItem Work { get; } = new("work", "工作") { Count = 3, CanDrag = true };
 
-        public SideNavItem All { get; }
+        public SideNavItem Life { get; } = new("life", "生活") { CanDrag = true };
 
-        public SideNavItem Archive { get; } = new("archive", "封存");
+        public SideNavItem Folders { get; }
 
-        public SideNavItem Settings { get; } = new("settings", "設定") { StartsGroup = true };
+        public SideNavItem Archive { get; } = new("archive", "封存") { CanDrag = true };
+
+        public SideNavItem Settings { get; } = new("settings", "設定") { Area = SideNavArea.Bottom };
 
         public ObservableCollection<SideNavItem> Items { get; }
     }

@@ -2,6 +2,26 @@
 
 五個套件用同一個版本號。1.0 之前，次版本號增加（例如 0.1 到 0.2）代表可能有不相容的改動，會寫在這裡。
 
+## 0.14.0 - 2027-01-02
+
+git 的 tag 是 `v0.14.0`。
+
+### DeskKit.UI
+
+- `SideNav` 分成上、中、下三塊，用 `SideNavItem.Area` 決定，只有中間會捲動。中間可以有群組（`IsGroup`），名稱是一行小標題，底下不縮排。
+- `SideNav.CanCollapse`：選單可以收成只剩圖示，也可以拖右邊改寬度。收合時點群組的圖示，打開小視窗選底下的列。
+- `SideNav.Dropped`：使用者把列拖到別的地方，可以一次好幾列。拖動像瀏覽器的分頁：拖的列跟著滑鼠，別的列馬上滑開，放開後滑進空位。拖到展開的群組裡就是放進去。
+- `SideNav.PickedItems`、`ClearPicked`：按 Ctrl（macOS 是 ⌘）或 Shift 選起來好幾列，不會換頁。能選的是 `CanDrag` 而且不是群組的。
+- `SideNav.MenuRequested`：按右鍵、選單鍵或用手指長按。`Items` 是要對哪些列做事，在選起來的其中一列打開時是全部。
+- `SideNav.Rename`、`Renamed`：直接在那一列改名稱。按 Enter，或點視窗裡別的任何地方都算改好。
+- 換了位置的列會滑過去，收合群組時底下的列也是。
+
+不相容的改動：
+
+- 拿掉 `SideNavItem.StartsGroup`，改用 `Area`，塊和塊之間自動畫線。
+- `Children` 只有 `IsGroup` 的會顯示，而且不再縮排。
+- `SideNav` 不再自己改 `SelectedItem`。收合時選到的不變，由群組顯示。選到的那一列被拿掉時，程式要自己改選。
+
 ## 0.13.0 - 2027-01-01
 
 git 的 tag 是 `v0.13.0`。

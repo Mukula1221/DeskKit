@@ -15,24 +15,27 @@ internal sealed class NotesMenu : ObservableObject
         // 圖示是線條，照 24x24 的座標畫
         All = new SideNavItem("all", "全部筆記")
         {
-            Icon = Geometry.Parse("M6 3h9l4 4v14H6z M9 11h7 M9 15h7"),
-            Children = { new("work", "工作"), new("life", "生活") },
+            Icon = Geometry.Parse("M6 3h9l4 4v14H6z M9 11h7 M9 15h7"), Area = SideNavArea.Top,
         };
+        Folders = new SideNavItem("folders", "資料夾") { IsGroup = true, Children = { new("work", "工作"), new("life", "生活") } };
         Items =
         [
             All,
+            Folders,
             new("archive", "封存") { Icon = Geometry.Parse("M3 4h18v4H3z M5 8v12h14V8 M10 12h4") },
-            new("settings", "設定") { Icon = Geometry.Parse("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3"), StartsGroup = true },
+            new("settings", "設定") { Icon = Geometry.Parse("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3"), Area = SideNavArea.Bottom },
         ];
         _selected = All;
     }
 
     public SideNavItem All { get; }
 
+    public SideNavItem Folders { get; }
+
     // 要用 ObservableCollection，加減列才會馬上顯示
     public ObservableCollection<SideNavItem> Items { get; }
 
-    // 使用者點了別的列、收合了上層，或選到的那一列被拿掉，選單都會改這裡
+    // 使用者點了別的列，或用鍵盤移動，選單都會改這裡
     public SideNavItem? Selected
     {
         get => _selected;
@@ -42,8 +45,8 @@ internal sealed class NotesMenu : ObservableObject
     // 數字是 0 的資料夾不顯示數字
     public void ShowCounts(IReadOnlyDictionary<string, int> notesInFolder)
     {
-        foreach (var folder in All.Children)
+        foreach (var folder in Folders.Children)
             folder.Count = notesInFolder.GetValueOrDefault(folder.Key);
-        All.Count = notesInFolder.Values.Sum();
+        All.Count = Folders.Count = notesInFolder.Values.Sum();
     }
 }

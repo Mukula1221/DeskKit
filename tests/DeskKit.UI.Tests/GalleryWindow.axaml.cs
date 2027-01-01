@@ -16,9 +16,10 @@ internal sealed partial class GalleryWindow : Window, IDisposable
         var work = new SideNavItem("work", "工作") { Count = 3 };
         Nav.Items =
         [
-            new SideNavItem("all", "全部筆記") { Icon = (Geometry?)Resources["NotesIcon"], Count = 12, HighlightsCount = true, Children = { work, new("life", "生活") } },
+            new SideNavItem("all", "全部筆記") { Icon = (Geometry?)Resources["NotesIcon"], Count = 12, HighlightsCount = true, Area = SideNavArea.Top },
+            new SideNavItem("folders", "資料夾") { IsGroup = true, Children = { work, new("life", "生活") } },
             new SideNavItem("archive", "封存") { Icon = (Geometry?)Resources["ArchiveIcon"] },
-            new SideNavItem("chat", "聊天紀錄") { Icon = (Geometry?)Resources["ChatIcon"], StartsGroup = true },
+            new SideNavItem("chat", "聊天紀錄") { Icon = (Geometry?)Resources["ChatIcon"], Area = SideNavArea.Bottom },
         ];
         Nav.SelectedItem = work;
 

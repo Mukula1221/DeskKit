@@ -5,8 +5,21 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace DeskKit.UI;
 
+/// <summary>放在 <see cref="SideNav"/> 的哪一塊。塊和塊之間有一條線。</summary>
+public enum SideNavArea
+{
+    /// <summary>中間，放不下時只有這一塊會捲動。</summary>
+    Middle,
+
+    /// <summary>固定在上面。</summary>
+    Top,
+
+    /// <summary>固定在下面。</summary>
+    Bottom,
+}
+
 /// <summary>
-/// <see cref="SideNav"/> 的一列：圖示、文字、右邊的數字，底下可以有子項目。
+/// <see cref="SideNav"/> 的一列：圖示、文字和右邊的數字。也可以是群組，底下有好幾列。
 /// 屬性和 <see cref="Children"/> 改了，選單會馬上跟著變。不能跨執行緒：只在畫面執行緒建立和修改。
 /// </summary>
 public sealed class SideNavItem : ObservableObject
@@ -53,14 +66,17 @@ public sealed class SideNavItem : ObservableObject
         set => SetProperty(ref _icon, value);
     }
 
-    /// <summary>右邊的數字，放在圓角標籤裡。0 和負數不顯示，看 <see cref="CountText"/>。</summary>
+    /// <summary>右邊的數字，放在圓角標籤裡。0 和負數不顯示，看 <see cref="CountText"/>。群組展開的時候也不顯示，底下各列已經有了。</summary>
     public int Count
     {
         get => _count;
         set
         {
             if (SetProperty(ref _count, value))
+            {
                 OnPropertyChanged(nameof(CountText));
+                OnPropertyChanged(nameof(BadgeText));
+            }
         }
     }
 
@@ -72,19 +88,33 @@ public sealed class SideNavItem : ObservableObject
         _ => Count.ToString(CultureInfo.InvariantCulture),
     };
 
+    /// <summary>疊在圖示上的數字，位置小，超過 99 是 <c>99+</c>。</summary>
+    internal string? BadgeText => Count > 99 ? "99+" : CountText;
+
     /// <summary>true 的話，右邊的數字是主題色底，不是灰底。給選單裡最重要的那個數字用，例如全部未讀的數量。</summary>
     public bool HighlightsCount { get; init; }
 
-    /// <summary>子項目有沒有展開。預設是 true。沒有子項目時沒有作用。</summary>
+    /// <summary>放在選單的哪一塊，預設是中間。群組底下的跟著群組。</summary>
+    public SideNavArea Area { get; init; }
+
+    /// <summary>
+    /// true 的話是群組：名稱是一行小標題，<see cref="Children"/> 列在底下，不縮排。選單收成只剩圖示時，底下的不顯示，點群組的圖示打開小視窗來選。
+    /// </summary>
+    public bool IsGroup { get; init; }
+
+    /// <summary>
+    /// true 的話，使用者可以拖動，看 <see cref="SideNav.Dropped"/>。不是群組的也可以按 Ctrl 或 Shift 選起來，看 <see cref="SideNav.PickedItems"/>。
+    /// 只有中間那一塊的有用，群組底下的也要自己設。
+    /// </summary>
+    public bool CanDrag { get; init; }
+
+    /// <summary>群組有沒有展開。預設是 true。不是群組的沒有作用。</summary>
     public bool IsExpanded
     {
         get => _isExpanded;
         set => SetProperty(ref _isExpanded, value);
     }
 
-    /// <summary>true 的話，這一列上面畫一條分隔線。</summary>
-    public bool StartsGroup { get; init; }
-
-    /// <summary>底下的子項目。<see cref="SideNav"/> 只畫一層，子項目自己的 <see cref="Children"/> 不會顯示。</summary>
+    /// <summary>群組底下的列。只畫一層，裡面的群組不會再展開。不是群組的不會顯示。</summary>
     public ObservableCollection<SideNavItem> Children { get; } = [];
 }

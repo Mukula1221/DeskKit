@@ -157,11 +157,29 @@ public static class Entrance
         }
     }
 
+    /// <summary>從 <paramref name="from"/> 的高度滑回原本的位置，停在那裡。</summary>
+    internal static Task Settle(Visual visual, int milliseconds, double from)
+    {
+        Stop(visual);
+        Put(visual, (1, 0, from));
+        return Run(visual, milliseconds, Decelerating, (1, 0, from), (1, 0, 0), staysAtTheEnd: true);
+    }
+
+    /// <summary>停掉動畫，回到原本的樣子。</summary>
+    internal static void Reset(Visual visual)
+    {
+        Stop(visual);
+        Put(visual, (1, 0, 0));
+    }
+
+    /// <summary>現在往下移了多少。</summary>
+    internal static double ShiftOf(Visual visual) => Now(visual).Y;
+
     private static (double Opacity, double X, double Y) Now(Visual visual) =>
         visual.RenderTransform is TranslateTransform shift ? (visual.Opacity, shift.X, shift.Y) : (visual.Opacity, 0, 0);
 
     // 動畫要到下一格才套用第一個值，所以起點要先直接寫進去
-    private static void Put(Visual visual, (double Opacity, double X, double Y) at)
+    internal static void Put(Visual visual, (double Opacity, double X, double Y) at)
     {
         visual.Opacity = at.Opacity;
         if (visual.RenderTransform is null && (at.X, at.Y) != (0, 0))

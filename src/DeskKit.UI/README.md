@@ -331,9 +331,9 @@ internal sealed partial class SettingsWindow : Window
 
 ## 側邊選單
 
-`SideNav` 是視窗左邊切換頁面的選單，顏色和 `RadioButton.chip` 一樣。每一列是一個 `SideNavItem`，有圖示、文字和右邊的數字標籤，底下可以再有一層子項目。
+`SideNav` 是視窗左邊切換頁面的選單，顏色和 `RadioButton.chip` 一樣。每一列是一個 `SideNavItem`，有圖示、文字和右邊的數字標籤。分成上、中、下三塊，中間可以有群組。整個選單可以收成只剩圖示。
 
-下面是筆記程式的選單：「全部筆記」底下有「工作」和「生活」，接著是「封存」，「設定」上面有一條分隔線。
+下面是筆記程式的選單：「全部筆記」固定在上面，中間是「資料夾」群組（底下有「工作」和「生活」）和「封存」，「設定」固定在下面。
 
 ```csharp
 using System.Collections.ObjectModel;
@@ -353,24 +353,27 @@ internal sealed class NotesMenu : ObservableObject
         // 圖示是線條，照 24x24 的座標畫
         All = new SideNavItem("all", "全部筆記")
         {
-            Icon = Geometry.Parse("M6 3h9l4 4v14H6z M9 11h7 M9 15h7"),
-            Children = { new("work", "工作"), new("life", "生活") },
+            Icon = Geometry.Parse("M6 3h9l4 4v14H6z M9 11h7 M9 15h7"), Area = SideNavArea.Top,
         };
+        Folders = new SideNavItem("folders", "資料夾") { IsGroup = true, Children = { new("work", "工作"), new("life", "生活") } };
         Items =
         [
             All,
+            Folders,
             new("archive", "封存") { Icon = Geometry.Parse("M3 4h18v4H3z M5 8v12h14V8 M10 12h4") },
-            new("settings", "設定") { Icon = Geometry.Parse("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3"), StartsGroup = true },
+            new("settings", "設定") { Icon = Geometry.Parse("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3"), Area = SideNavArea.Bottom },
         ];
         _selected = All;
     }
 
     public SideNavItem All { get; }
 
+    public SideNavItem Folders { get; }
+
     // 要用 ObservableCollection，加減列才會馬上顯示
     public ObservableCollection<SideNavItem> Items { get; }
 
-    // 使用者點了別的列、收合了上層，或選到的那一列被拿掉，選單都會改這裡
+    // 使用者點了別的列，或用鍵盤移動，選單都會改這裡
     public SideNavItem? Selected
     {
         get => _selected;
@@ -380,9 +383,9 @@ internal sealed class NotesMenu : ObservableObject
     // 數字是 0 的資料夾不顯示數字
     public void ShowCounts(IReadOnlyDictionary<string, int> notesInFolder)
     {
-        foreach (var folder in All.Children)
+        foreach (var folder in Folders.Children)
             folder.Count = notesInFolder.GetValueOrDefault(folder.Key);
-        All.Count = notesInFolder.Values.Sum();
+        All.Count = Folders.Count = notesInFolder.Values.Sum();
     }
 }
 ```
@@ -391,28 +394,44 @@ XAML 裡要先加 `xmlns:ui="using:DeskKit.UI"`。`SelectedItem` 不用指定 `M
 
 **選到哪一列**
 
-- 使用者點了或用鍵盤移動，`SelectedItem` 會跟著變。按箭頭只收合或展開，不會改選。
+- 使用者點了或用鍵盤移動，`SelectedItem` 會跟著變。點群組的名稱是選取群組，按箭頭只收合或展開。
 - 使用者點了一列、或在一列上按 Enter 或空白鍵，會觸發 `ItemInvoked`，點已經選到的那一列也會。用上下鍵移動不會。例如右邊開著一封信的內文時，再點一次「收件匣」要回到清單，就接這個事件。
-- 收合上層時，選到的是它的子項目，會改選這個上層。
-- 選到的那一列從 `Items` 或 `Children` 拿掉，有上層就改選上層，沒有就變成 null。
-- 程式選了收合起來的子項目，上層會自己展開。
+- 選到的列在收合的群組裡時，`SelectedItem` 不變，由群組顯示成選到的樣子。
+- 選單不會自己改選別的列。選到的那一列從選單拿掉時，由程式決定改選哪一列。
+
+**區塊和群組**
+
+- `Area` 決定放在上、中、下哪一塊，塊和塊之間自動畫一條線。列多到放不下時，只有中間會捲動。選單要放在有高度限制的地方，例如 `DockPanel` 的左邊。
+- `IsGroup = true` 的是群組：名稱是一行小標題，`Children` 列在底下，不縮排。只畫一層。
+- 群組的 `Count` 只在收合時顯示，要自己加總。
+- 群組後面接著不在群組裡的列時，中間會有一條線。
+
+**收成只剩圖示**
+
+- 設 `CanCollapse="True"`，左上角會有收合的按鈕，右邊可以拖動改寬度。寬度由選單自己決定，外面不要設 `Width`，左右也不要留空白。
+- `IsCollapsed` 和 `PaneWidth` 都是雙向綁定，直接存起來就能記住。`PaneWidth` 在使用者放開之後才變。
+- 視窗變窄時，用 `WidthLimit` 讓選單暫時讓出位置，`PaneWidth` 不會變。
+- 收合時群組只剩圖示，所以群組也要設 `Icon`。點了打開小視窗，列出底下的每一列。小視窗畫在同一個視窗裡。
+
+**拖動、改名和選單**
+
+- `CanDrag = true` 的列，使用者按住 0.3 秒之後可以拖。放開時觸發 `Dropped`，寫著放在哪一列的前面、後面或裡面。選單自己不會改資料，由程式改 `Items` 和 `Children`。
+- 呼叫 `Rename(item)` 讓使用者直接在那一列打字，改好觸發 `Renamed`。
+- 按右鍵、選單鍵或用手指長按時觸發 `MenuRequested`，由程式打開選單。拖動做得到的事，選單裡也要有，只用鍵盤的人才做得到。
 
 **畫面**
 
 - `Text`、`Count`、`Icon` 和 `Children` 改了，畫面馬上跟著變。要在畫面執行緒改。
-- `Count` 是 0 或負數不顯示，超過 999 顯示 `999+`。數字放在灰底的圓角標籤裡，最重要的那一列可以設 `HighlightsCount = true` 換成主題色底。
-- 只畫一層子項目。子項目自己的 `Children` 不會顯示。
-- 子項目會縮排，和上層的文字對齊。
+- `Count` 是 0 或負數不顯示，超過 999 顯示 `999+`。數字放在灰底的圓角標籤裡，最重要的那一列可以設 `HighlightsCount = true` 換成主題色底。收合時數字疊在圖示的右上角，超過 99 顯示 `99+`。
 - 圖示用這一列的文字顏色畫，等比例縮放到 16x16。線的粗細固定，所以圖示要是線條，不要填滿。
-- 文字太長會用 … 截掉，滑鼠移上去看得到全名。
-- 選到別的列時，左邊的主題色直條從原本那一列滑過去。沒開 `Motion` 時直接顯示在新的那一列。
-- 列多到放不下時可以捲動。選單要放在有高度限制的地方，例如 `DockPanel` 的左邊。
+- 文字太長會用 … 截掉，滑鼠移上去看得到全名。收合時滑鼠移上去看得到名稱和數字。
+- 選到別的列時，左邊的主題色直條從原本那一列滑過去。換了位置的列也是滑過去。沒開 `Motion` 時直接顯示在新的位置。
 
 **鍵盤和螢幕報讀**
 
-- 整個選單只是一個 Tab 停留點，按 Tab 進來會停在選到的那一列。
+- 整個選單只是一個 Tab 停留點，按 Tab 進來會停在選到的那一列。有收合的按鈕和右邊的邊線時，那兩個各是一個，在邊線上用左右鍵改寬度。
 - 上下鍵在看得到的列之間移動並選取，Home 和 End 到第一列和最後一列。
-- 左鍵收合展開的上層，在子項目上按會回到上層。右鍵展開收合的上層。
+- 左鍵收合群組，在群組底下的列上按會回到群組。右鍵展開群組。收合時右鍵和 Enter 打開小視窗，Esc 和左鍵關掉。
 - 螢幕報讀程式念的是文字加數字，例如「工作 3」。
 
 ## 內文
