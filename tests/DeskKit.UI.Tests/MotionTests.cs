@@ -139,6 +139,33 @@ public sealed class MotionTests
         Assert.Equal([-16], starts);
     });
 
+    // 藏著的時候換了按鈕，視窗的高度也改過。Avalonia 只重新量、不重新排，按鈕會疊在一起或跑到外面
+    [Fact]
+    public Task OpeningABar_LaysOutWhatChangedWhileItWasHidden() => HeadlessApp.Run(() =>
+    {
+        var (first, second) = (new Button { Content = "放棄修改", IsVisible = false }, new Button { Content = "儲存" });
+        var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { first, second } };
+        DockPanel.SetDock(buttons, Dock.Right);
+        var bar = new Border { IsVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom, Child = new DockPanel { Children = { buttons, new TextBlock { Text = "還沒儲存" } } } };
+        var outer = new Panel { Height = 400, Width = 500, Children = { bar } };
+        var window = new Window { Content = outer };
+        window.Show();
+        Entrance.SetIsOpen(bar, true);
+        window.UpdateLayout();
+        Entrance.SetIsOpen(bar, false);
+        window.UpdateLayout();
+
+        first.IsVisible = true;
+        outer.Height = 300;
+        window.UpdateLayout();
+        Entrance.SetIsOpen(bar, true);
+        window.UpdateLayout();
+
+        Assert.Equal(first.Bounds.Width + second.Bounds.Width, buttons.Bounds.Width);
+        Assert.Equal(500, Shown.WholeArea(second).Right - Shown.WholeArea(outer).Left);
+        window.Close();
+    });
+
     [Fact]
     public Task IsOpen_ShowsAndHidesAtOnce_WithoutMotion() => HeadlessApp.OnGallery(gallery =>
     {

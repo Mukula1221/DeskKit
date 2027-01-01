@@ -2,9 +2,11 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace DeskKit.UI.Look;
 
@@ -120,6 +122,10 @@ public static class Entrance
         var moves = HasMotion(visual);
         Put(visual, moves ? from : (1, 0, 0));
         visual.IsVisible = true;
+
+        // 藏著的時候內容變了、外面的大小也變了的話，Avalonia 只會重新量，不會重新排
+        foreach (var inside in visual.GetVisualDescendants().OfType<Layoutable>())
+            inside.InvalidateArrange();
         if (moves)
             _ = Run(visual, 167, Decelerating, from, (1, 0, 0), staysAtTheEnd: true);
     }
