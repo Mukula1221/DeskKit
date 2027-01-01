@@ -114,7 +114,12 @@ public sealed partial class SideNav
                 Button.Focus(NavigationMethod.Tab);
                 e.Handled = true;
             };
-            input.LostFocus += (_, _) => End(keeps: true);
+            input.LostFocus += (_, _) =>
+            {
+                // 打開輸入框的右鍵選單也會失去焦點，那是要貼上，不是改好了
+                if (input.ContextFlyout is not { IsOpen: true })
+                    End(keeps: true);
+            };
             TopLevel.GetTopLevel(input)?.UpdateLayout();
             input.Focus();
             input.SelectAll();

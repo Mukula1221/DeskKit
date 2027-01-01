@@ -117,6 +117,10 @@ public sealed partial class SideNav
             _count.IsVisible = !isMini && (!Item.IsGroup || _isInFlyout || !Item.IsExpanded);
             _badge.IsVisible = isMini;
             _arrow.Classes.Set("open", Item.IsExpanded);
+
+            // 收成只剩圖示和在小視窗裡時，展開沒有作用
+            if (Item.IsGroup)
+                AutomationProperties.SetHelpText(Button, $"群組，{Item.Children.Count} 項{(isMini || _isInFlyout ? "" : Item.IsExpanded ? "，已展開" : "，已收合")}");
             ShowTip();
         }
 

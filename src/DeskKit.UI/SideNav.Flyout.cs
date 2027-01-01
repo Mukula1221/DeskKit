@@ -160,6 +160,7 @@ public sealed partial class SideNav
             }
 
             Arrange(_panel, [.. wanted.Select(item => _rows[item])]);
+            _title.ShowState(isMini: false);
             Mark(_nav.SelectedItem);
         }
 

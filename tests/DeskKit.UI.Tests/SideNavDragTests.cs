@@ -363,6 +363,67 @@ public sealed partial class SideNavTests
         Assert.NotNull(InputOf(window));
     });
 
+    // 在輸入框按右鍵是要貼上，不是改好了
+    [Fact]
+    public Task Rename_StaysOpen_WhileItsMenuIsOpen() => OnNav((window, notes) =>
+    {
+        window.Nav.Rename(notes.Folders);
+        var input = InputOf(window);
+        var at = Shown.Area(input).Center;
+        window.MouseDown(at, MouseButton.Right);
+        window.MouseUp(at, MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(input.ContextFlyout is { IsOpen: true });
+        Assert.Same(input, InputOf(window));
+        input.ContextFlyout!.Hide();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(input, window.Focused);
+    });
+
+    // 在小視窗裡改的時候也一樣，小視窗不能關掉，也不能跳出群組的選單
+    [Fact]
+    public Task Rename_WhenCollapsed_StaysOpen_WhileItsMenuIsOpen() => OnCollapsed((window, notes) =>
+    {
+        var requests = new List<SideNavMenuRequest>();
+        window.Nav.MenuRequested += (_, request) => requests.Add(request);
+        window.Nav.Rename(notes.Folders);
+        window.UpdateLayout();
+        var input = InputOf(window);
+        foreach (var x in new[] { 0.1, 0.5, 0.9 })
+        {
+            // 畫出來之後才知道滑鼠按到的是哪一個
+            _ = Picture.Of(window);
+            var area = Shown.Area(input);
+            var at = new Point(area.Left + area.Width * x, area.Center.Y);
+            window.MouseDown(at, MouseButton.Right);
+            window.MouseUp(at, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Empty(requests);
+            Assert.True(input.ContextFlyout is { IsOpen: true });
+            Assert.Same(input, InputOf(window));
+            Assert.NotNull(window.Flyout);
+            input.ContextFlyout!.Hide();
+            Dispatcher.UIThread.RunJobs();
+        }
+    });
+
+    // 看不到畫面的人也要知道這是群組、裡面有幾個、有沒有展開
+    [Fact]
+    public Task Group_TellsScreenReaders_WhatItIs() => OnNav((window, notes) =>
+    {
+        string? Help() => Avalonia.Automation.AutomationProperties.GetHelpText(window.Row("資料夾"));
+        var count = notes.Folders.Children.Count;
+        Assert.Equal($"群組，{count} 項，已展開", Help());
+        notes.Folders.IsExpanded = false;
+        window.UpdateLayout();
+        Assert.Equal($"群組，{count} 項，已收合", Help());
+        notes.Folders.Children.RemoveAt(0);
+        window.UpdateLayout();
+        Assert.Equal($"群組，{count - 1} 項，已收合", Help());
+    });
+
     // 收合時在小視窗裡改，左側欄不會跟著展開
     [Fact]
     public Task Rename_WhenCollapsed_HappensInTheFlyout() => OnCollapsed((window, notes) =>

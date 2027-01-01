@@ -14,6 +14,7 @@ git 的 tag 是 `v0.14.0`。
 - `SideNav.PickedItems`、`ClearPicked`：按 Ctrl（macOS 是 ⌘）或 Shift 選起來好幾列，不會換頁。能選的是 `CanDrag` 而且不是群組的。
 - `SideNav.MenuRequested`：按右鍵、選單鍵或用手指長按。`Items` 是要對哪些列做事，在選起來的其中一列打開時是全部。
 - `SideNav.Rename`、`Renamed`：直接在那一列改名稱。按 Enter，或點視窗裡別的任何地方都算改好。
+- 群組的無障礙說明會講裡面有幾項、展開還是收合。
 - 換了位置的列會滑過去，收合群組時底下的列也是。
 - 設定表單（`FormView`）重新設計：一個欄位一列，名稱在左、控制項在右，勾選改成開關。多選的選項是兩欄開關。要載入或有上下層的是清單，一行一個開關。選項的名稱只有一行，放不下用「…」，提示顯示全名。
 - `FormModel` 多一個可以不給的參數 `sectionOf`，把欄位分成好幾張有標題的卡片。`FormView.Footer`、`FooterTemplate` 在第一張卡片下面放按鈕。
