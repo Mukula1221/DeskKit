@@ -14,7 +14,7 @@ DeskKit 是一組給 .NET 桌面程式用的函式庫。第一個使用者是 [D
 | 套件 | 負責什麼 | 依賴 |
 |---|---|---|
 | `DeskKit.Forms` | 用一份欄位清單描述「需要填哪些設定」，並檢查填得對不對 | 無 |
-| `DeskKit.Core` | 安全存檔、加密存檔、log、背景工作的重試和停止、載入插件、共用介面 | 無 |
+| `DeskKit.Core` | 安全存檔、加密存檔、log、背景工作的重試和停止、載入插件、用瀏覽器登入別的服務、共用介面 | 無 |
 | `DeskKit.Platform` | 作業系統功能：存密碼、開機啟動、只開一個、電腦喚醒時通知 | `DeskKit.Core`、`Microsoft.Win32.SystemEvents` |
 | `DeskKit.UI` | 三種風格和配色、依欄位清單產生設定表單、系統通知、常駐圖示 | `DeskKit.Core`、`DeskKit.Forms`、Avalonia、CommunityToolkit.Mvvm |
 | `DeskKit.Updates` | 程式自己更新：抓簽過章的主程式索引、在背景下載、交給 Velopack 換版本 | `DeskKit.Core`、Velopack |
@@ -83,6 +83,7 @@ DeskKit 會保管密碼、解密檔案、載入別人寫的 DLL，所以安全�
 | 把連結的主機寫成很像的外文字母 | `RichLinks.Display` 顯示 `xn--` 開頭的寫法，轉不了的不當成連結 |
 | 關進沙箱的程式偷看畫面、剪貼簿、別的視窗，或監聽鍵盤 | Windows 的 `AppContainerSandbox` 把程式放在自己的桌面，接不回使用者的桌面。macOS 的 `SeatbeltSandbox` 不開放這些系統服務 |
 | 改掉設定檔裡的伺服器網址，騙走存過的密碼 | 網址不接受帳號和密碼。使用的程式把密碼綁著伺服器的主機和 port，範例有示範 |
+| 別的程式攔截瀏覽器登入的結果，或假裝成瀏覽器 | `BrowserSignIn` 暫時開的 port 只收自己電腦的連線。每次登入都產生新的 `state` 和 PKCE 驗證值，對不上的不理會，攔到一次性的代碼也換不到通行碼 |
 | 在程式旁邊放假的系統 DLL | DeskKit 自己呼叫系統功能時，只從系統資料夾載入。Avalonia 沒有這個限制 |
 | 第三方套件有已知漏洞 | 版本寫死，只從 nuget.org 下載，編譯時檢查漏洞，有就編譯失敗 |
 

@@ -36,6 +36,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 | 在 macOS 只在視窗打開時出現在 Dock | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 請使用者選檔案 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
 | 顯示一篇有連結、可以選取文字的內文 | [`DeskKit.UI`](src/DeskKit.UI/README.md) |
+| 讓使用者用瀏覽器登入別的服務 | [`DeskKit.Core`](src/DeskKit.Core/README.md) |
 | 讓程式自己下載新版，下次啟動時換上去 | [`DeskKit.Updates`](src/DeskKit.Updates/README.md) |
 
 [Avalonia](https://avaloniaui.net/) 是畫視窗的函式庫，Windows 和 macOS 用同一份程式碼。沒有畫面的程式只裝 `DeskKit.Core` 就好，不會帶進 Avalonia。

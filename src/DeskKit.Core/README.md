@@ -1,6 +1,6 @@
 # DeskKit.Core
 
-桌面程式都會用到的基本功能：安全存檔、設定檔、加密檔、log、背景工作的重試和停止，以及載入插件。沒有依賴其他套件，也不需要畫面。
+桌面程式都會用到的基本功能：安全存檔、設定檔、加密檔、log、背景工作的重試和停止，載入插件，以及用瀏覽器登入別的服務。沒有依賴其他套件，也不需要畫面。
 
 ## 安裝
 
@@ -21,6 +21,7 @@
 | 兩支程式之間傳一則則訊息 | `MessageChannel` |
 | 把外面來的文字顯示給使用者看 | `DisplayText` |
 | 把外面來的整篇內文分段、找出網址 | `MultilineText`、`PlainTextBlocks`、`RichLinks` |
+| 讓使用者在瀏覽器登入別的服務，不用經手密碼 | `BrowserSignIn` |
 | 下載更新，確認是自己發的 | `Downloader`、`SignatureCheck`、`SignedIndex` |
 | 把下載或寫檔失敗換成給使用者看的原因 | `DownloadErrors`、`WriteErrors` |
 
@@ -401,6 +402,49 @@ Windows 會鎖住載入過的 DLL，要先關掉程式才能更新插件。
 
 `RichLinks.TryCreate` 檢查一個網址能不能當連結：只接受完整的 http 和 https 網址，不能帶帳號密碼，長度最多 2000 字，主機名稱要轉得成 `xn--` 的寫法。`RichLinks.Display` 把網址轉成要給使用者看的樣子，中文網域會顯示成 `xn--` 開頭的寫法，看得出是不是假冒的網站。
 
+
+## 用瀏覽器登入別的服務
+
+有些服務不收密碼，要使用者在它的網頁登入，同意你的程式用他的資料。`BrowserSignIn` 打開瀏覽器，等使用者登入完，拿到通行碼。密碼只打在那個服務的網頁上，你的程式看不到。
+
+```csharp
+using System.Diagnostics;
+using DeskKit.Core.Secrets;
+using DeskKit.Core.SignIn;
+
+// 程式編號是在那個服務的網站註冊之後拿到的，轉址的網址註冊 http://localhost
+var service = new SignInService(
+    new Uri("https://login.example.com/authorize"), new Uri("https://login.example.com/token"), "your-client-id", ["files.read", "offline_access"]);
+using var signIn = new BrowserSignIn(service, "MyApp", TimeProvider.System);
+ISecretStore secrets = new MemorySecretStore(); // 換成 DeskKit.Platform 的 WindowsSecretStore 或 MacSecretStore
+
+try
+{
+    // 存過的話直接換新，使用者不用再登入一次
+    var tokens = secrets.Read("sign-in") is { } saved
+        ? await signIn.RenewAsync(saved)
+        : await signIn.SignInAsync(address => Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true })?.Dispose());
+    if (tokens.RefreshToken is not null) secrets.Write("sign-in", tokens.RefreshToken);
+    Console.WriteLine($"登入好了，通行碼 {tokens.ExpiresAt:HH:mm} 失效");
+}
+catch (SignInException ex) when (ex.Failure == SignInFailure.Expired)
+{
+    secrets.Delete("sign-in");
+    Console.WriteLine("要重新登入");
+}
+catch (SignInException ex) when (ex.Failure == SignInFailure.Network)
+{
+    Console.WriteLine("連不上，之後再試");
+}
+```
+
+- 先到那個服務的網站註冊你的程式，種類選桌面程式或公開用戶端，轉址的網址填 `http://localhost`。拿到的程式編號不是秘密，可以寫在程式裡。**不要放密鑰**，裝在別人電腦上的程式藏不住東西。
+- 登入時在這台電腦上開一個暫時的 port 等瀏覽器回來，只收自己電腦的連線。登入完、時間到（預設 5 分鐘，`Patience` 可以改）或取消就關掉。別的程式連進來不理它，繼續等。
+- `AccessToken` 是通行碼，通常一小時左右失效。`RefreshToken` 是長期的登入資料，用 `RenewAsync` 換新的通行碼。兩個都和密碼一樣，`RefreshToken` 存在 `ISecretStore`，不要寫進設定檔或 log。
+- **換新之後要把 `RefreshToken` 存回去。** 很多服務每次都給新的，舊的過一陣子就不能用。
+- 失敗丟 `SignInException`。`Failure` 是 `Expired` 才要請使用者重新登入，`Network` 之後再試就好。`Description` 是服務給的說明，可能有使用者的帳號，可以顯示，不要寫進 log。
+- 使用者可以在網頁上換成別的帳號，所以登入完要自己確認是不是同一個。
+- 認證管理員一筆最多 2,560 bytes，有的服務給的登入資料比較長，存不進去時 `Write` 會丟例外。
 
 ## 下載更新
 
