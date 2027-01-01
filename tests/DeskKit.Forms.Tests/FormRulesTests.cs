@@ -28,6 +28,22 @@ public class FormRulesTests
         Assert.Equal("必填", problem.Message);
     }
 
+    // 沒有輸入框的欄位說「必填」，使用者不知道要填什麼
+    [Fact]
+    public void Check_SaysToSignIn_WhenThePasswordComesFromTheBrowser()
+    {
+        SettingField[] fields =
+        [
+            new("signIn", "範例帳號", FieldKind.Secret)
+            {
+                IsRequired = true, SignIn = new(new Uri("https://login.example.com/authorize"), new Uri("https://login.example.com/token"), ["mail.read"], "client"),
+            },
+        ];
+
+        Assert.Equal("還沒登入", Assert.Single(FormRules.Check(fields, Dict(), _ => false)).Message);
+        Assert.Empty(FormRules.Check(fields, Dict(), _ => true));
+    }
+
     [Fact]
     public void Check_IgnoresHiddenFields()
     {

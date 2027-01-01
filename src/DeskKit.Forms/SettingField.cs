@@ -22,6 +22,9 @@ public enum FieldKind
 /// <param name="Label">畫面上顯示的文字。</param>
 public sealed record FieldChoice(string Value, string Label)
 {
+    /// <summary>選了這個選項時，那個服務的網頁，例如信箱的網頁版。沒有的話是 null。表單不顯示，給使用的程式拿來放「打開網頁」這種按鈕。</summary>
+    public Uri? Website { get; init; }
+
     /// <summary>上層選項的 <see cref="Value"/>。null 或找不到上層時當成最上層。只有多選欄位會縮排。</summary>
     public string? Parent { get; init; }
 }
@@ -31,6 +34,19 @@ public sealed record FieldChoice(string Value, string Label)
 /// <param name="Value">條件欄位要等於的值。</param>
 public sealed record FieldCondition(string Key, string Value);
 
+/// <summary>
+/// 密碼不是使用者打的，是在瀏覽器登入某個服務之後拿到的。要哪些資料、怎麼登入，看 DeskKit.Core 的 <c>BrowserSignIn</c>。
+/// </summary>
+/// <param name="AuthorizeAddress">登入網頁的網址，要是 https。</param>
+/// <param name="TokenAddress">換通行碼的網址，要是 https。</param>
+/// <param name="Scopes">要哪些權限。</param>
+/// <param name="ClientIdKey">哪一個欄位填的是程式編號。你自己註冊好的話，把編號放在那個欄位的 <see cref="SettingField.Default"/>。</param>
+public sealed record FieldSignIn(Uri AuthorizeAddress, Uri TokenAddress, IReadOnlyList<string> Scopes, string ClientIdKey)
+{
+    /// <summary>哪一個欄位填的是帳號，登入的網頁會先幫使用者填好。null 是不填。</summary>
+    public string? AccountKey { get; init; }
+}
+
 /// <summary>描述一個設定欄位。物件不可變，可以從多個執行緒讀取。</summary>
 /// <param name="Key">欄位的識別名稱，在同一份欄位清單裡不能重複。</param>
 /// <param name="Label">畫面上顯示的欄位名稱。</param>
@@ -39,6 +55,14 @@ public sealed record SettingField(string Key, string Label, FieldKind Kind)
 {
     /// <summary>欄位下方的說明文字。</summary>
     public string? Help { get; init; }
+
+    /// <summary>填這一欄之前要先做的事，照順序，一項一步，例如要先到哪個網站打開什麼。顯示在欄位下面，前面加上 1.、2.。預設是空的。</summary>
+    public IReadOnlyList<string> Steps { get; init; } = [];
+
+    /// <summary>
+    /// 這個密碼要在瀏覽器登入才拿得到，不是用打的。表單會畫成「用瀏覽器登入」的按鈕。只有 <see cref="FieldKind.Secret"/> 有用，null 就是一般的密碼。
+    /// </summary>
+    public FieldSignIn? SignIn { get; init; }
 
     /// <summary>欄位沒有值時使用的預設值。</summary>
     public string Default { get; init; } = "";

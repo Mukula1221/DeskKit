@@ -249,24 +249,9 @@ internal abstract class ChoicesFieldModel(
         return arranged;
     }
 
-    // 沒有人看的例外會觸發 TaskScheduler.UnobservedTaskException，很多程式會當成錯誤記下來。取消之後的錯誤不用管，讀過就不會觸發
-    private static void IgnoreLateError(Task task) => task.ContinueWith(
-        static t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-
     private static string ReasonOf(Exception error)
     {
-        string? message;
-        try
-        {
-            message = error.Message;
-        }
-        catch (Exception)
-        {
-            // 例外可能是插件自己寫的，連讀 Message 都可能丟例外
-            message = null;
-        }
-
-        var reason = Readable(message, whenEmpty: "");
+        var reason = Readable(MessageOf(error), whenEmpty: "");
         return reason.Length == 0 ? "載入失敗，沒有說明原因。" : $"載入失敗：{reason}";
     }
 

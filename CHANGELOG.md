@@ -11,6 +11,18 @@ git 的 tag 是 `v0.13.0`。
 - `BrowserSignIn`：讓使用者在自己的瀏覽器登入別的服務，拿到通行碼和長期的登入資料。程式看不到使用者的密碼，也不用密鑰。
 - `BrowserSignIn.RenewAsync`：用長期的登入資料換新的通行碼，不用使用者再登入一次。
 
+### DeskKit.Forms
+
+- `SettingField.SignIn`：密碼要在瀏覽器登入才拿得到。
+- `SettingField.Steps`：填那一欄之前要先做的事，一項一步。
+- `FieldChoice.Website`：選了那個選項時，那個服務的網頁。
+
+### DeskKit.UI
+
+- 有 `SignIn` 的欄位畫成「用瀏覽器登入」的按鈕，`FormModel` 多一個可以不給的參數 `signIn`。登入之後改了帳號這類欄位，會請使用者再登入一次。
+- `FormModel.RefreshSavedSecrets`：表單打開之後，存著的密碼不能用了時呼叫，「已儲存」和「已登入」才會跟著消失。
+- `Steps` 顯示在欄位下面，前面有編號。
+
 ## 0.12.0 - 2026-12-31
 
 git 的 tag 是 `v0.12.0`。

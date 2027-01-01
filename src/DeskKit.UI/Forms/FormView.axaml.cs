@@ -14,7 +14,7 @@ namespace DeskKit.UI.Forms;
 /// 通常和按鈕一起放進 <see cref="ScrollViewer"/>。寬度 400 以上都放得下。
 /// </para>
 /// <para>
-/// 從畫面上拿掉、視窗關閉，或 <c>DataContext</c> 換掉的時候，會取消正在載入的清單。只能在畫面執行緒（UI thread）上使用。
+/// 從畫面上拿掉、視窗關閉，或 <c>DataContext</c> 換掉的時候，會取消正在載入的清單和正在等的登入。只能在畫面執行緒（UI thread）上使用。
 /// </para>
 /// <para>
 /// 這些時候不會清掉輸入過的密碼，因為表單可能只是暫時拿掉。存好或放棄修改之後，要自己呼叫 <see cref="FormModel.ForgetTypedSecrets"/>。
@@ -59,4 +59,22 @@ public partial class FormView : UserControl
         if (TopLevel.GetTopLevel(button)?.FocusManager is { } focus && focus.GetFocusedElement() is null)
             button.Focus(method);
     }
+
+    // 登入中按鈕換成「取消」，登入完再換回來，焦點要跟著換
+    private async void OnSignInClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: SignInFieldModel field, Parent: Panel panel } button)
+            return;
+
+        var method = button.Classes.Contains(":focus-visible") ? NavigationMethod.Tab : NavigationMethod.Unspecified;
+        var cancel = panel.Children.OfType<Button>().Last();
+        var signingIn = field.SignInAsync();
+        if (field.IsSigningIn)
+            cancel.Focus(method);
+        await signingIn;
+        if (TopLevel.GetTopLevel(button)?.FocusManager is { } focus && (focus.GetFocusedElement() is null || focus.GetFocusedElement() == cancel))
+            button.Focus(method);
+    }
+
+    private void OnCancelSignInClick(object? sender, RoutedEventArgs e) => ((sender as Control)?.DataContext as SignInFieldModel)?.CancelSignIn();
 }

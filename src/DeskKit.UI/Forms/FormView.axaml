@@ -62,6 +62,17 @@
                AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
     </DataTemplate>
 
+    <!-- 要放在 SecretFieldModel 前面：這也是一種 SecretFieldModel，先符合的先用 -->
+    <DataTemplate DataType="forms:SignInFieldModel">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button Content="{Binding ButtonText}" IsVisible="{Binding !IsSigningIn}" Click="OnSignInClick"
+                AutomationProperties.Name="{Binding ButtonName}" AutomationProperties.HelpText="{Binding Description}" />
+        <TextBlock Text="{Binding StatusText}" IsVisible="{Binding StatusText, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button Content="取消" IsVisible="{Binding IsSigningIn}" Click="OnCancelSignInClick" AutomationProperties.Name="{Binding CancelName}" />
+      </StackPanel>
+    </DataTemplate>
+
     <!--
       PasswordChar 讓密碼不能複製，螢幕報讀程式也只讀得到 ●。
       IsUndoEnabled 要關掉，不然刪掉的密碼按 Ctrl+Z 又會出現，存檔之後也一樣。
@@ -142,6 +153,22 @@
                   <TextBlock Classes="problem" Text="{Binding Problem}" AutomationProperties.LiveSetting="Assertive" />
                 </DockPanel>
                 <TextBlock Classes="caption" Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <ItemsControl ItemsSource="{Binding Steps}" IsVisible="{Binding Steps.Count}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="4" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="forms:StepModel">
+                      <!-- 數字自己一欄，換行之後的字才會和第一行對齊 -->
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                        <TextBlock Classes="caption" Text="{Binding Number}" />
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Text}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </Border>
           </DataTemplate>

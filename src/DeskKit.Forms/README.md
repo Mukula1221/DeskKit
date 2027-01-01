@@ -58,6 +58,8 @@ Console.WriteLine(settings.Toggle("sound")); // True
 
 ## 要注意的事
 
+- **不是用打的密碼**，例如要在瀏覽器登入某個服務才拿得到，用 `Secret` 加上 `SignIn`。表單會畫成「用瀏覽器登入」的按鈕，存的時候和一般的密碼一樣。
+- 填之前要先做別的事，例如先到某個網站打開什麼，寫在 `Steps`，一項一步。簡短的說明用 `Help` 就好。
 - **隱藏的欄位不檢查。** `VisibleWhen` 的條件不成立時，欄位看不到，必填也不會報問題。
 - **沒有「數字」這一種。** 要限制範圍就自己檢查，再把 `FieldProblem` 加進 `FormRules.Check` 的結果。[範例程式](https://github.com/Mukula1221/DeskKit/blob/HEAD/samples/DeskKitSample/SampleSettings.cs)的門檻就是這樣做。
 - **有些選項不檢查。** 單選的 `LoadsChoices` 是 true 時，以及所有的多選，`FormRules` 不檢查選的值在不在選項裡。

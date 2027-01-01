@@ -14,7 +14,7 @@ public static class FormRules
     /// 檢查所有看得到的欄位。隱藏的欄位不檢查。可以從多個執行緒呼叫。
     /// 檢查項目：
     /// <list type="bullet">
-    /// <item>必填的要有填。多選一個都沒選（空的陣列、JSON 的 null 或空字串）算沒有填。</item>
+    /// <item>必填的要有填。多選一個都沒選（空的陣列、JSON 的 null 或空字串）算沒有填。要用瀏覽器登入的欄位說「還沒登入」。</item>
     /// <item>網址要是 https，而且不能包含帳號或密碼，例如 <c>https://ming:1234@example.com</c>。密碼要用 <see cref="FieldKind.Secret"/> 欄位。</item>
     /// <item>單選的值要在選項裡，<see cref="SettingField.LoadsChoices"/> 為 true 時不檢查。</item>
     /// <item>多選的值要是 JSON 字串陣列，不管是不是必填，不然 <see cref="FieldValues.List"/> 會讀不出來。</item>
@@ -54,7 +54,7 @@ public static class FormRules
 
             if (isEmpty)
             {
-                if (field.IsRequired) problems.Add(new(field.Key, "必填"));
+                if (field.IsRequired) problems.Add(new(field.Key, field is { Kind: FieldKind.Secret, SignIn: not null } ? "還沒登入" : "必填"));
                 continue;
             }
 

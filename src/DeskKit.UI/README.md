@@ -285,6 +285,7 @@ internal sealed partial class SettingsWindow : Window
 |---|---|---|
 | `hasSavedSecret` | 告訴表單某個密碼欄位，在現在填的內容下有沒有存過密碼 | `(_, _) => false` |
 | `loadChoices` | 取得 `LoadsChoices` 欄位的選項 | `(_, _) => throw new NotSupportedException()`，不會被呼叫 |
+| `signIn` | 讓使用者用瀏覽器登入 `SignIn` 欄位的服務，回傳要存起來的登入資料 | 不用給 |
 
 ### 密碼要跟著伺服器
 
@@ -297,6 +298,15 @@ internal sealed partial class SettingsWindow : Window
 - 換了伺服器並存好之後，刪掉舊伺服器的密碼。匯入設定檔的程式也要記得刪，不然舊密碼會一直留在密碼庫。
 - 連線的程式也要呼叫 `SecretName`，拿存好的設定去找密碼。讀不到就請使用者輸入，不要改用別的名稱找。
 - 同一台伺服器可以用不同帳號登入的話，把帳號也放進名稱。
+
+### 用瀏覽器登入的密碼
+
+欄位有 `SignIn` 時，表單畫的是「用瀏覽器登入」的按鈕，按了呼叫 `signIn`。你在裡面用 DeskKit.Core 的 `BrowserSignIn` 登入，回傳 `RefreshToken`。
+
+- 回傳的東西和使用者打的密碼一樣，放在 `TypedSecrets`，按儲存才存。
+- 等的時候可以取消。表單從畫面上拿掉也會取消。
+- 登入之後改了帳號、網址或程式編號，表單會丟掉登入資料，請使用者再登入一次。
+- 沒有登入成功時丟例外，訊息直接顯示在欄位下面，所以要寫給使用者看。
 
 ### 載入的選項要記住名稱
 

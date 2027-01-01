@@ -51,12 +51,16 @@ public sealed class FormModel : ObservableObject
     /// 在畫面執行緒上呼叫，所以不能在裡面等待，可以在任何執行緒完成。丟例外時，表單會把例外的訊息顯示在那個欄位下面。
     /// 表單從畫面上拿掉，或換成別的 <see cref="FormModel"/> 時，<see cref="CancellationToken"/> 會取消。
     /// </param>
-    /// <exception cref="ArgumentNullException">任何參數是 null。</exception>
-    /// <exception cref="ArgumentException"><paramref name="fields"/> 裡有兩個欄位的 key 一樣。</exception>
+    /// <param name="signIn">
+    /// 使用者按「用瀏覽器登入」時，讓他登入 <see cref="SettingField.SignIn"/> 的那個服務，回傳要當成密碼存起來的登入資料，例如用 DeskKit.Core 的 <c>BrowserSignIn</c>。
+    /// 呼叫、取消和丟例外的規則和 <paramref name="loadChoices"/> 一樣。使用者之後改了帳號、網址這類欄位，表單會丟掉登入資料，請他再登入一次。
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="signIn"/> 以外的參數是 null。</exception>
+    /// <exception cref="ArgumentException"><paramref name="fields"/> 裡有兩個欄位的 key 一樣，或有欄位要用瀏覽器登入但沒有給 <paramref name="signIn"/>。</exception>
     public FormModel(
         IReadOnlyList<SettingField> fields, IReadOnlyDictionary<string, string> values,
         Func<string, IReadOnlyDictionary<string, string>, bool> hasSavedSecret,
-        Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices)
+        Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices, Func<string, CancellationToken, Task<string>>? signIn = null)
     {
         ArgumentNullException.ThrowIfNull(fields);
         ArgumentNullException.ThrowIfNull(values);
@@ -64,6 +68,8 @@ public sealed class FormModel : ObservableObject
         ArgumentNullException.ThrowIfNull(loadChoices);
         if (fields.CountBy(f => f.Key).FirstOrDefault(c => c.Value > 1) is { Key: { } key })
             throw new ArgumentException($"有兩個欄位的 key 都是 {key}。", nameof(fields));
+        if (signIn is null && fields.FirstOrDefault(NeedsBrowser) is { } browser)
+            throw new ArgumentException($"欄位 {browser.Key} 要用瀏覽器登入，但是沒有給 {nameof(signIn)}。", nameof(signIn));
 
         _hasSavedSecret = hasSavedSecret;
         Fields = [.. fields.Select(Create)];
@@ -77,6 +83,7 @@ public sealed class FormModel : ObservableObject
             var value = values.GetValueOrDefault(field.Key, field.Default);
             return field.Kind switch
             {
+                FieldKind.Secret when NeedsBrowser(field) => new SignInFieldModel(field, signIn!, () => Who(field.SignIn!)),
                 FieldKind.Secret => new SecretFieldModel(field),
                 FieldKind.Toggle => new ToggleFieldModel(field, value),
                 FieldKind.Choice => new ChoiceFieldModel(field, value, loadChoices),
@@ -130,6 +137,12 @@ public sealed class FormModel : ObservableObject
     }
 
     /// <summary>
+    /// 重新問一次有沒有存過密碼，更新「已儲存」和「已登入」。表單打開之後，存著的密碼不能用了或被刪掉時呼叫。
+    /// </summary>
+    /// <remarks>如果 <c>hasSavedSecret</c> 丟例外，例外會直接丟出來。</remarks>
+    public void RefreshSavedSecrets() => AskForSavedSecrets();
+
+    /// <summary>
     /// 把問題顯示在欄位下面，取代上一次的。使用者改了那個欄位，問題就會消失。
     /// 找不到欄位，或欄位現在是隱藏的，會顯示在表單最上面。隱藏的欄位後來出現的話，問題會移到欄位下面。
     /// 問題的說明可以直接放外面來的文字。
@@ -147,12 +160,21 @@ public sealed class FormModel : ObservableObject
         PlaceProblems();
     }
 
-    /// <summary>表單不在畫面上了，正在載入的清單都不用了。</summary>
+    /// <summary>表單不在畫面上了，正在載入的清單和正在等的登入都不用了。</summary>
     internal void CancelLoading()
     {
         foreach (var field in Fields.OfType<ChoicesFieldModel>())
             field.CancelLoading();
+        foreach (var field in Fields.OfType<SignInFieldModel>())
+            field.CancelSignIn();
     }
+
+    private static bool NeedsBrowser(SettingField field) => field is { Kind: FieldKind.Secret, SignIn: not null };
+
+    // 決定登入的是誰的那幾欄。前後的空白不算，存檔時也不算
+    private string Who(FieldSignIn signIn) => string.Join('\n', Fields.OfType<ValueFieldModel>()
+        .Where(f => f.Definition.IsIdentity || f.Definition.Kind == FieldKind.Url || f.Key == signIn.ClientIdKey || f.Key == signIn.AccountKey)
+        .Select(f => $"{f.Key}={f.Value.Trim()}"));
 
     private void PlaceProblems()
     {
@@ -182,6 +204,8 @@ public sealed class FormModel : ObservableObject
     // 最後才問：問的時候丟例外的話，其他的都已經更新好了
     private void OnValueEdited()
     {
+        foreach (var field in Fields.OfType<SignInFieldModel>())
+            field.ForgetIfSomeoneElse();
         OnEdited();
         AskForSavedSecrets();
     }

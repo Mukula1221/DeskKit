@@ -6,7 +6,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 >
 > 現在要用的話，照[用自己打包的套件](#用自己打包的套件)做。
 >
-> 目前是 0.12.0，介面還可能改變。只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。
+> 目前是 0.13.0，介面還可能改變。只在 Windows 11 上執行過。macOS 只跑過自動測試，還沒有人實際用過。Windows 10 還沒有試過。
 
 ## 要用哪一個
 
@@ -78,7 +78,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 3. 從那個資料夾安裝：
 
    ```bash
-   dotnet add package DeskKit.Core --version 0.12.0
+   dotnet add package DeskKit.Core --version 0.13.0
    ```
 
    找不到套件的話，代表第 2 步的路徑不對。不要改成從 nuget.org 安裝。
@@ -89,7 +89,7 @@ DeskKit 是五個給 .NET 10 桌面程式用的函式庫，處理常駐程式都
 
 下面的[範例](#先看範例)也是 `dotnet new` 的範本。用範本開的專案已經放好 `nuget.config`，不用照上面第 2 步自己複製。
 
-把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.12.0`。然後在 `deskkit` 的上一層執行：
+把 `deskkit` 放在新專案的旁邊，照上面第 1 步打包。要用固定的版本的話，打包前先 `git checkout v0.13.0`。然後在 `deskkit` 的上一層執行：
 
 ```bash
 dotnet new install deskkit/samples/DeskKitSample

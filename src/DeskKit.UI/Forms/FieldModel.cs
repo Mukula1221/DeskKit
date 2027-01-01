@@ -4,6 +4,9 @@ using DeskKit.Forms;
 
 namespace DeskKit.UI.Forms;
 
+/// <summary>填欄位之前要做的一步。</summary>
+internal sealed record StepModel(string Number, string Text);
+
 /// <summary>表單的一個欄位：使用者現在填了什麼、看不看得到、有沒有問題。</summary>
 internal abstract class FieldModel(SettingField definition) : ObservableObject
 {
@@ -23,6 +26,9 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
     public string Label => definition.IsRequired ? $"{definition.Label}（必填）" : definition.Label;
 
     public string? Help => definition.Help;
+
+    /// <summary>填之前要先做的事，前面有 1.、2.。</summary>
+    public IReadOnlyList<StepModel> Steps { get; } = [.. definition.Steps.Select((text, i) => new StepModel($"{i + 1}.", text))];
 
     /// <summary>勾選欄位的名稱在勾選框旁邊，不用另外放在上面。</summary>
     public virtual bool HasLabelAbove => true;
@@ -52,7 +58,7 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
     }
 
     /// <summary>螢幕報讀程式讀完名稱之後讀的說明。先讀問題，使用者才不用聽完說明。</summary>
-    public string Description => string.Join("\n", new[] { Problem, Note, Help }.Where(t => !string.IsNullOrEmpty(t)));
+    public string Description => string.Join("\n", new[] { Problem, Note, Help }.Concat(Steps.Select(s => $"{s.Number} {s.Text}")).Where(t => !string.IsNullOrEmpty(t)));
 
     /// <summary>把外面來的說明整理成可以顯示的文字，沒有內容時換成 <paramref name="whenEmpty"/>。</summary>
     public static string Readable(string? text, string whenEmpty)
@@ -60,6 +66,23 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
         var clean = DisplayText.Clean(text ?? "", MaxProblem);
         return string.IsNullOrWhiteSpace(clean) ? whenEmpty : clean;
     }
+
+    /// <summary>讀例外的說明。例外可能是插件自己寫的，連讀 Message 都可能丟例外，讀不到就是 null。</summary>
+    protected static string? MessageOf(Exception error)
+    {
+        try
+        {
+            return error.Message;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // 沒有人看的例外會觸發 TaskScheduler.UnobservedTaskException，很多程式會當成錯誤記下來。取消之後的錯誤不用管，讀過就不會觸發
+    protected static void IgnoreLateError(Task task) => task.ContinueWith(
+        static t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
     protected void OnEdited()
     {
@@ -125,7 +148,7 @@ internal sealed class ToggleFieldModel(SettingField field, string value) : Value
 }
 
 /// <summary>密碼。只知道有沒有存過，不會拿到存過的密碼。</summary>
-internal sealed class SecretFieldModel(SettingField field) : FieldModel(field)
+internal class SecretFieldModel(SettingField field) : FieldModel(field)
 {
     private string _typed = "";
     private bool _isSaved;
@@ -135,8 +158,10 @@ internal sealed class SecretFieldModel(SettingField field) : FieldModel(field)
         get => _typed;
         set
         {
-            if (SetProperty(ref _typed, value ?? ""))
-                OnEdited();
+            if (!SetProperty(ref _typed, value ?? ""))
+                return;
+            OnStateChanged();
+            OnEdited();
         }
     }
 
@@ -151,8 +176,7 @@ internal sealed class SecretFieldModel(SettingField field) : FieldModel(field)
                 if (value)
                     Problem = null;
 
-                OnPropertyChanged(nameof(Placeholder));
-                OnPropertyChanged(nameof(Description));
+                OnStateChanged();
             }
         }
     }
@@ -164,5 +188,16 @@ internal sealed class SecretFieldModel(SettingField field) : FieldModel(field)
     /// <summary>看不到的密碼不會被存起來，所以不算有改。</summary>
     public override bool HasChanges => IsVisible && _typed.Length > 0;
 
-    public void Forget() => SetProperty(ref _typed, "", nameof(Typed));
+    public void Forget()
+    {
+        if (SetProperty(ref _typed, "", nameof(Typed)))
+            OnStateChanged();
+    }
+
+    /// <summary>有沒有打過、有沒有存過變了。</summary>
+    protected virtual void OnStateChanged()
+    {
+        OnPropertyChanged(nameof(Placeholder));
+        OnPropertyChanged(nameof(Description));
+    }
 }
