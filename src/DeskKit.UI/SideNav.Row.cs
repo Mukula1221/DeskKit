@@ -45,7 +45,7 @@ public sealed partial class SideNav
 
             var icon = new Path { Classes = { "icon" } };
             icon.Bind(Path.DataProperty, CompiledBinding.Create((SideNavItem i) => i.Icon));
-            _text = new TrimmedText(this) { Classes = { "label" }, TextTrimming = TextTrimming.CharacterEllipsis };
+            _text = new TrimmedText(_ => ShowTip()) { Classes = { "label" } };
             _text.Bind(TextBlock.TextProperty, CompiledBinding.Create((SideNavItem i) => i.Text));
             _count = new Panel { Children = { NewCount("count", CompiledBinding.Create((SideNavItem i) => i.CountText)) } };
             _badge = new Panel { Children = { NewCount("badge", CompiledBinding.Create((SideNavItem i) => i.BadgeText)) }, IsVisible = false };
@@ -192,22 +192,6 @@ public sealed partial class SideNav
                 return;
             Item.IsExpanded = !Item.IsExpanded;
             e.Handled = true;
-        }
-
-        // Avalonia 12.2.1 的 TextBlock 沒有屬性說文字有沒有被截掉，只能排好之後看每一行有沒有收起來的部分
-        private sealed class TrimmedText(Row owner) : TextBlock
-        {
-            public bool IsTrimmed { get; private set; }
-
-            protected override Type StyleKeyOverride => typeof(TextBlock);
-
-            protected override Size ArrangeOverride(Size finalSize)
-            {
-                var size = base.ArrangeOverride(finalSize);
-                IsTrimmed = TextLayout.TextLines.Any(line => line.HasCollapsed);
-                owner.ShowTip();
-                return size;
-            }
         }
     }
 

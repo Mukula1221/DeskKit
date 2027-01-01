@@ -24,6 +24,8 @@ internal sealed class SignInFieldModel(SettingField field, Func<string, Cancella
 
     public string CancelName => $"{Definition.Label}：取消登入";
 
+    public override bool FillsWidth => false;
+
     public override string? Placeholder => null;
 
     protected override string? Note => StatusText;

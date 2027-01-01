@@ -66,7 +66,7 @@ public sealed class SettingsWindowTests : IDisposable
             Click(window, "儲存");
             Click(window, "載入清單");
 
-            AssertExplained(window, "必填", partOfThePassword: OldPassword);
+            AssertExplained(window, "還沒填", partOfThePassword: OldPassword);
             AssertExplained(window, "要先填好伺服器網址和密碼", partOfThePassword: OldPassword);
             Assert.Contains("password@evil.example:443", _secrets.Reads);
             Assert.DoesNotContain(OldName, _secrets.Reads);

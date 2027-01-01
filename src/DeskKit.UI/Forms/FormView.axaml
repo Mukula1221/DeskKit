@@ -1,10 +1,68 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:forms="using:DeskKit.UI.Forms"
+             xmlns:ui="using:DeskKit.UI"
              x:Class="DeskKit.UI.Forms.FormView"
              x:DataType="forms:FormModel">
 
   <UserControl.Resources>
+    <!-- 多選的選項，在那一列下面 -->
+    <DataTemplate x:Key="ListTemplate" DataType="forms:MultiChoiceFieldModel">
+      <StackPanel Margin="0,2,0,0">
+        <TextBlock Classes="preview" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <forms:SwitchGrid ItemsSource="{Binding Options}" IsVisible="{Binding ShowsGrid}" Margin="0,4" ClipToBounds="False"
+                          AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
+        <!--
+          可能有幾千個，要限制高度，後面的欄位才不會跑到很遠的地方。最後露出半列，才看得出下面還有。
+          左右伸到卡片的邊，捲軸才不會蓋到開關。四周都要留空間：ScrollViewer 會切掉超出的焦點外框
+        -->
+        <ScrollViewer MaxHeight="310" HorizontalScrollBarVisibility="Disabled" Margin="-16,0" IsVisible="{Binding ShowsList}">
+          <forms:SwitchList ItemsSource="{Binding Options}" Margin="32,4,16,4" ClipToBounds="False"
+                            AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
+        </ScrollViewer>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 一個欄位一列 -->
+    <DataTemplate x:Key="Row" DataType="forms:FieldModel">
+      <Border Classes="setting" Classes.first="{Binding IsFirst}" IsVisible="{Binding IsVisible}">
+        <StackPanel VerticalAlignment="Center">
+          <forms:FieldRow FillsWidth="{Binding FillsWidth}" StaysOnTheRight="{Binding StaysOnTheRight}">
+            <StackPanel Classes="label">
+              <TextBlock Text="{Binding Title}" />
+              <TextBlock Classes="caption" Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <ItemsControl ItemsSource="{Binding Steps}" IsVisible="{Binding Steps.Count}" Margin="0,4,0,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Spacing="4" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="forms:StepModel">
+                    <!-- 數字自己一欄，換行之後的字才會和第一行對齊 -->
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                      <TextBlock Classes="caption" Text="{Binding Number}" />
+                      <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Text}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <!-- 焦點外框會超出控制項 4 個單位，預設會被切掉 -->
+              <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch" ClipToBounds="False" />
+              <DockPanel IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+                <Path Classes="problem" DockPanel.Dock="Left" />
+                <TextBlock Classes="problem" Text="{Binding Problem}" AutomationProperties.LiveSetting="Assertive" />
+              </DockPanel>
+            </StackPanel>
+          </forms:FieldRow>
+          <ContentControl Content="{Binding List}" ContentTemplate="{StaticResource ListTemplate}" IsVisible="{Binding List, Converter={x:Static ObjectConverters.IsNotNull}}"
+                          Focusable="False" HorizontalContentAlignment="Stretch" ClipToBounds="False" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+
     <StreamGeometry x:Key="ProblemIcon">M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7.5v5.5 M12 16.4v0.2</StreamGeometry>
   </UserControl.Resources>
 
@@ -27,32 +85,45 @@
       <Setter Property="VerticalAlignment" Value="Top" />
       <Setter Property="Margin" Value="0,2,6,0" />
     </Style>
-    <Style Selector="TextBox, ComboBox">
+    <Style Selector="TextBox">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
-    <!-- 卡片：整份表單一張卡片，欄位之間 16。分隔線、緊密和 Button.item 一樣 -->
-    <Style Selector="Border.field">
-      <Setter Property="Padding" Value="4,10" />
+    <!-- 兩欄開關的一個選項：開關在左、名稱在右，靠在一起 -->
+    <Style Selector="ToggleSwitch.cell">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="32" />
     </Style>
-    <Style Selector=":is(Window).cards Border.fields">
-      <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="12,8" />
+    <Style Selector="ToggleSwitch.cell /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Margin" Value="52,4,0,4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <!-- 欄位左右留 4：ItemsControl 會切掉超出的勾選框焦點外框 -->
-    <Style Selector=":is(Window).cards Border.field">
-      <Setter Property="Padding" Value="4,8" />
+    <Style Selector="ToggleSwitch.cell /template/ Grid > Grid:not(#SwitchAreaGrid)">
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector=":is(Window).lines Border.field">
-      <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="Padding" Value="4,12" />
+    <!-- 焦點外框圍著這一塊。內建的右邊多 12 放「開」「關」，這裡沒有，不縮回來外框會碰到名稱 -->
+    <Style Selector="ToggleSwitch.cell /template/ Grid#SwitchAreaGrid">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
-    <Style Selector=":is(Window).compact Border.field">
-      <Setter Property="Padding" Value="4,5" />
+
+    <!-- 清單的一個選項：名稱在左、開關在右。內建的樣板是名稱在上、開關在下，要有 class 才蓋得過樣板裡直接寫的值 -->
+    <Style Selector="ToggleSwitch.option">
+      <!-- 有底色，按名稱和開關中間空的地方才有用 -->
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="ToggleSwitch.option /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Margin" Value="0,6,82,6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleSwitch.option /template/ Grid > Grid:not(#SwitchAreaGrid)">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
   </UserControl.Styles>
 
@@ -64,13 +135,14 @@
 
     <!-- 要放在 SecretFieldModel 前面：這也是一種 SecretFieldModel，先符合的先用 -->
     <DataTemplate DataType="forms:SignInFieldModel">
-      <StackPanel Orientation="Horizontal" Spacing="12">
+      <!-- 放不下時按鈕換到下一行 -->
+      <WrapPanel ItemSpacing="12" LineSpacing="6">
         <Button Content="{Binding ButtonText}" IsVisible="{Binding !IsSigningIn}" Click="OnSignInClick"
                 AutomationProperties.Name="{Binding ButtonName}" AutomationProperties.HelpText="{Binding Description}" />
         <TextBlock Text="{Binding StatusText}" IsVisible="{Binding StatusText, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"
                    AutomationProperties.LiveSetting="Polite" />
         <Button Content="取消" IsVisible="{Binding IsSigningIn}" Click="OnCancelSignInClick" AutomationProperties.Name="{Binding CancelName}" />
-      </StackPanel>
+      </WrapPanel>
     </DataTemplate>
 
     <!--
@@ -86,15 +158,13 @@
     </DataTemplate>
 
     <DataTemplate DataType="forms:ToggleFieldModel">
-      <CheckBox IsChecked="{Binding IsOn}" HorizontalAlignment="Left"
-                AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
-        <TextBlock Text="{Binding Label}" />
-      </CheckBox>
+      <ToggleSwitch IsChecked="{Binding IsOn}" OnContent="開" OffContent="關" HorizontalAlignment="Right"
+                    AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
     </DataTemplate>
 
     <DataTemplate DataType="forms:ChoiceFieldModel">
       <StackPanel Spacing="4">
-        <forms:ChoiceBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" PlaceholderText="{Binding Placeholder}"
+        <forms:ChoiceBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" PlaceholderText="{Binding Placeholder}" HorizontalAlignment="Stretch" MinWidth="120"
                          AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
           <forms:ChoiceBox.ItemTemplate>
             <DataTemplate DataType="forms:OptionModel">
@@ -117,17 +187,12 @@
     </DataTemplate>
 
     <DataTemplate DataType="forms:MultiChoiceFieldModel">
-      <StackPanel Spacing="4">
-        <TextBlock Classes="preview" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <Border BorderBrush="{DynamicResource DeskKitLineBrush}" BorderThickness="1" CornerRadius="6" IsVisible="{Binding Options.Count}">
-          <ScrollViewer MaxHeight="230" HorizontalScrollBarVisibility="Disabled">
-            <forms:CheckList ItemsSource="{Binding Options}" Margin="6,4" ClipToBounds="False"
-                             AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}" />
-          </ScrollViewer>
-        </Border>
-        <Button Classes="flat accent" Content="{Binding LoadText}" IsVisible="{Binding LoadsChoices}" IsEnabled="{Binding CanLoad}" Click="OnLoadClick"
-                AutomationProperties.Name="{Binding LoadName}" />
-      </StackPanel>
+      <!-- 選項在這一列下面，看 ListTemplate。沒有按鈕的時候這裡是空的，名稱也要和其他列一樣高 -->
+      <Panel MinHeight="32" ClipToBounds="False">
+        <!-- 字和其他列的控制項靠右對齊 -->
+        <Button Classes="flat accent" Content="{Binding LoadText}" Padding="12,6" Margin="0,-3,-12,-3" HorizontalAlignment="Right" IsVisible="{Binding LoadsChoices}"
+                IsEnabled="{Binding CanLoad}" Click="OnLoadClick" AutomationProperties.Name="{Binding LoadName}" />
+      </Panel>
     </DataTemplate>
   </UserControl.DataTemplates>
 
@@ -138,42 +203,25 @@
       <TextBlock Classes="problem" Text="{Binding OtherProblems}" AutomationProperties.LiveSetting="Assertive" />
     </DockPanel>
 
-    <!-- 沒有欄位時不畫，不然卡片風格會多一個空的框 -->
-    <Border Classes="fields" IsVisible="{Binding Fields.Count}">
-      <ItemsControl ItemsSource="{Binding Fields}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="forms:FieldModel">
-            <Border Classes="field" IsVisible="{Binding IsVisible}">
-              <StackPanel Spacing="6">
-                <TextBlock Text="{Binding Label}" IsVisible="{Binding HasLabelAbove}" />
-                <!-- 勾選框的焦點外框會超出 4 個單位，預設會被切掉 -->
-                <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch" ClipToBounds="False" />
-                <DockPanel IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
-                  <Path Classes="problem" DockPanel.Dock="Left" />
-                  <TextBlock Classes="problem" Text="{Binding Problem}" AutomationProperties.LiveSetting="Assertive" />
-                </DockPanel>
-                <TextBlock Classes="caption" Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <ItemsControl ItemsSource="{Binding Steps}" IsVisible="{Binding Steps.Count}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <StackPanel Spacing="4" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="forms:StepModel">
-                      <!-- 數字自己一欄，換行之後的字才會和第一行對齊 -->
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                        <TextBlock Classes="caption" Text="{Binding Number}" />
-                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Text}" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+    <ItemsControl ItemsSource="{Binding Sections}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="forms:FormSection">
+          <!-- 沒有看得到的欄位時不畫，不然會多一個空的框 -->
+          <StackPanel IsVisible="{Binding IsVisible}">
+            <ui:EvenTextBlock Classes="subheading" Text="{Binding Title}" Margin="0,8,0,8" IsVisible="{Binding Title, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Border Classes="settings" Margin="0,0,0,8">
+              <StackPanel>
+                <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource Row}" ClipToBounds="False" />
+                <!-- 使用的程式放在第一張卡片下面的東西，例如「測試連線」 -->
+                <Border Classes="setting" Classes.first="{Binding !HasLineAboveFooter}" IsVisible="{Binding HasFooter}">
+                  <ContentControl Content="{Binding $parent[forms:FormView].Footer}" ContentTemplate="{Binding $parent[forms:FormView].FooterTemplate}"
+                                  HorizontalContentAlignment="Stretch" Focusable="False" ClipToBounds="False" />
+                </Border>
               </StackPanel>
             </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </Border>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
   </StackPanel>
 </UserControl>

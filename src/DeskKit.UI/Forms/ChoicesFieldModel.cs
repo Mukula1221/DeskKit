@@ -38,7 +38,7 @@ internal sealed class OptionModel(string value, string label) : ObservableObject
     {
         (0, null) => null,
         (_, null) => $"第 {Depth + 1} 層",
-        _ => $"第 {Depth + 1} 層，上層「{CoveringParentLabel}」已勾選，不能單獨取消",
+        _ => $"第 {Depth + 1} 層，上層「{CoveringParentLabel}」打開了，不能單獨關掉",
     };
 
     /// <summary>勾了的上層。有好幾層都勾的時候是最上面那一個。</summary>
@@ -94,7 +94,7 @@ internal abstract class ChoicesFieldModel(
 
     private IReadOnlyList<OptionModel> _options = [];
     private CancellationTokenSource? _loading;
-    private int? _loadedCount;
+    private IReadOnlyList<FieldChoice>? _loaded;
 
     public IReadOnlyList<OptionModel> Options
     {
@@ -106,10 +106,12 @@ internal abstract class ChoicesFieldModel(
 
     public bool CanLoad => _loading is null;
 
-    public string LoadText => (_loading, _loadedCount) switch
+    protected bool IsLoaded => _loaded is not null;
+
+    public string LoadText => (_loading, _loaded) switch
     {
         (not null, _) => "載入中…",
-        (_, { } count) => $"重新載入（共 {count} 個）",
+        (_, { Count: var count }) => $"重新載入（共 {count} 個）",
         _ => "載入清單",
     };
 
@@ -139,7 +141,7 @@ internal abstract class ChoicesFieldModel(
                     throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"清單有 {choices.Count:N0} 個，最多只能有 {MaxChoices:N0} 個。"));
 
                 ShowOptions(choices);
-                _loadedCount = choices.Count;
+                _loaded = choices;
             }
         }
         catch (Exception e) when (_loading == loading)
@@ -155,6 +157,16 @@ internal abstract class ChoicesFieldModel(
             if (_loading == loading)
                 SetLoading(null);
         }
+    }
+
+    /// <summary>用另一份表單同一個欄位載入過的選項，不用再載入一次。那一份還沒載入過的話不做任何事。</summary>
+    public void TakeLoaded(ChoicesFieldModel other)
+    {
+        if (other._loaded is not { } choices)
+            return;
+        ShowOptions(choices);
+        _loaded = choices;
+        OnLoadStateChanged();
     }
 
     /// <summary>取消載入。之後才回來的結果和錯誤都不理會，所以就算插件不管取消也沒關係。</summary>
@@ -258,9 +270,15 @@ internal abstract class ChoicesFieldModel(
     private void SetLoading(CancellationTokenSource? loading)
     {
         _loading = loading;
+        OnLoadStateChanged();
+    }
+
+    private void OnLoadStateChanged()
+    {
         OnPropertyChanged(nameof(CanLoad));
         OnPropertyChanged(nameof(LoadText));
         OnPropertyChanged(nameof(LoadName));
+        OnPropertyChanged(nameof(MultiChoiceFieldModel.EmptyText));
     }
 }
 
@@ -322,13 +340,25 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
         SettingField field, string value, Func<string, CancellationToken, Task<IReadOnlyList<FieldChoice>>> loadChoices)
         : base(field, value, loadChoices)
     {
+        ShowsGrid = !field.LoadsChoices && field.Choices.Count > 0 && field.Choices.All(c => c.Parent is null);
         _original = value;
         _saved = Parse(value);
         _selected = [.. _saved ?? []];
         ShowOptions([]);
     }
 
-    public string? EmptyText => Options.Count > 0 ? null : LoadsChoices ? "還沒有選項，要先載入清單。" : "沒有選項。";
+    /// <summary>欄位自己給的選項都不多，排成兩欄開關，全部列出來。要載入的可能有幾千個，有上下層的要縮排，用 <see cref="ShowsList"/>。</summary>
+    public bool ShowsGrid { get; }
+
+    /// <summary>一列一個開關的清單。還沒載入、也沒有選過的時候沒有東西可以列。</summary>
+    public bool ShowsList => !ShowsGrid && Options.Count > 0;
+
+    public override bool StaysOnTheRight => true;
+
+    public override MultiChoiceFieldModel List => this;
+
+    /// <summary>還沒載入的不用說，名稱旁邊就是「載入清單」。</summary>
+    public string? EmptyText => Options.Count > 0 || !CanLoad || (LoadsChoices && !IsLoaded) ? null : "沒有選項。";
 
     protected override void ShowOptions(IReadOnlyList<FieldChoice> loaded)
     {
@@ -353,6 +383,7 @@ internal sealed class MultiChoiceFieldModel : ChoicesFieldModel
             old.Toggled -= OnToggled;
         Options = options;
         OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(ShowsList));
     }
 
     // 上層一定排在子項目前面，所以由上往下算一遍就夠了

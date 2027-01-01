@@ -29,11 +29,15 @@ public sealed class FormViewTests
         Assert.Equal("ming", window.Input<TextBox>("帳號（必填）").Text);
         Assert.NotEqual(default, window.Input<TextBox>("密碼").PasswordChar);
         Assert.Equal("帳號和密碼", window.Input<ComboBox>("登入方式（必填）").SelectedItem?.ToString());
-        Assert.True(window.Input<CheckBox>("有新訊息時播放音效").IsChecked);
+        Assert.True(window.Input<ToggleSwitch>("有新訊息時播放音效").IsChecked);
         Assert.False(window.Option("哪幾天要通知", "星期一到星期五").IsChecked);
         Assert.True(window.Option("哪幾天要通知", "星期六和星期日").IsChecked);
         Assert.Equal("載入清單", window.LoadButton("預設頻道").Content);
-        Assert.Equal("載入清單", window.LoadButton("要通知的頻道").Content);
+        Assert.Equal(["星期六和星期日"], window.Chosen("哪幾天要通知"));
+
+        // 還沒載入，也沒有選過的
+        Assert.False(window.HasInput("要通知的頻道"));
+        Assert.Empty(window.Options("要通知的頻道"));
         foreach (var field in FormWindow.Fields.Where(f => f.Help is not null))
             Assert.True(window.IsShown(field.Help!));
 
@@ -47,7 +51,7 @@ public sealed class FormViewTests
     {
         var model = FormWindow.Model(fields: []);
         using var window = new FormWindow(model);
-        var card = Assert.Single(window.View.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("fields"));
+        var card = Assert.Single(window.View.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("settings"));
 
         Assert.False(card.IsEffectivelyVisible);
         Assert.Equal(0, window.View.DesiredSize.Height);
@@ -91,7 +95,7 @@ public sealed class FormViewTests
         using var window = new FormWindow(model);
 
         window.Type(window.Input<TextBox>("伺服器網址（必填）"), "https://example.com");
-        window.Click(window.Input<CheckBox>("有新訊息時播放音效"));
+        window.Click(window.Input<ToggleSwitch>("有新訊息時播放音效"));
         window.Type(window.Input<TextBox>("音量"), "80");
         window.Click(window.Option("哪幾天要通知", "星期六和星期日"));
         window.Input<ComboBox>("登入方式（必填）").SelectedIndex = 1;
@@ -155,13 +159,13 @@ public sealed class FormViewTests
         Assert.True(Problems()[1].Top >= Shown.Area(user).Bottom && Problems()[1].Bottom <= Shown.Area(password).Top);
 
         // 螢幕報讀程式讀到輸入框時，也會讀到問題
-        Assert.Contains("必填", HelpTextOf(server));
+        Assert.Contains("還沒填", HelpTextOf(server));
         Assert.Contains(FormWindow.Fields[0].Help!, HelpTextOf(server));
 
         window.Type(server, "h");
         Assert.Single(Problems());
-        Assert.DoesNotContain("必填", HelpTextOf(server));
-        Assert.Contains("必填", HelpTextOf(user));
+        Assert.DoesNotContain("還沒填", HelpTextOf(server));
+        Assert.Contains("還沒填", HelpTextOf(user));
 
         model.ShowProblems([]);
         Assert.Empty(Problems());
@@ -169,7 +173,7 @@ public sealed class FormViewTests
         List<Avalonia.Rect> Problems()
         {
             window.UpdateLayout();
-            return [.. Shown.Texts(window).Where(t => t.Control is TextBlock { Text: "必填" }).Select(t => Shown.Area(t.Control)).OrderBy(a => a.Top)];
+            return [.. Shown.Texts(window).Where(t => t.Control is TextBlock { Text: "還沒填" }).Select(t => Shown.Area(t.Control)).OrderBy(a => a.Top)];
         }
     });
 
@@ -256,17 +260,21 @@ public sealed class FormViewTests
             new() { ["room"] = "old-room", ["rooms"] = """["old-1","2"]""" },
             loadChoices: (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("1", "一般"), new("2", "測試")]));
         using var window = new FormWindow(model);
-        Expect("2");
+        Assert.Equal(["old-1", "2"], window.Chosen("要通知的頻道"));
+        Assert.Equal("old-room", window.Input<ComboBox>("預設頻道").SelectedItem?.ToString());
 
         window.Click(window.LoadButton("預設頻道"));
         window.Click(window.LoadButton("要通知的頻道"));
         await HeadlessApp.Until(() => window.LoadButton("要通知的頻道").IsEffectivelyEnabled);
         Expect("測試");
 
+        Assert.Equal(["old-1", "測試"], window.Chosen("要通知的頻道"));
+
         // 使用者可以拿掉
         window.Click(window.Option("要通知的頻道", "old-1"));
         window.Input<ComboBox>("預設頻道").SelectedIndex = 0;
         Assert.Equal(("", """["2"]"""), (model.Values["room"], model.Values["rooms"]));
+        Assert.Equal(["測試"], window.Chosen("要通知的頻道"));
 
         void Expect(string second)
         {
@@ -338,6 +346,32 @@ public sealed class FormViewTests
         Assert.False(next.HasChanges);
     });
 
+    // 存好之後程式會換一份新的表單，不能要使用者再按一次「載入清單」
+    [Fact]
+    public Task ReplacedForm_KeepsTheLoadedChoices() => HeadlessApp.RunAsync(async () =>
+    {
+        var old = FormWindow.Model(
+            new() { ["rooms"] = """["gone"]""" }, loadChoices: (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("1", "一般"), new("2", "測試")]));
+        using var window = new FormWindow(old);
+        window.Click(window.LoadButton("要通知的頻道"));
+        await HeadlessApp.Until(() => window.Options("要通知的頻道").Count == 3);
+        window.Click(window.Option("要通知的頻道", "gone"));
+        window.Click(window.Option("要通知的頻道", "測試"));
+
+        var next = FormWindow.Model(new(old.Values.ToDictionary()));
+        next.TakeLoadedChoices(old);
+        window.View.DataContext = next;
+        window.UpdateLayout();
+
+        // 已經拿掉的不用再列出來
+        Assert.Equal(["一般", "測試"], window.Options("要通知的頻道").Select(o => o.DataContext!.ToString()));
+        Assert.Equal(["測試"], window.Chosen("要通知的頻道"));
+        Assert.Equal("重新載入（共 2 個）", window.LoadButton("要通知的頻道").Content);
+        Assert.Equal("載入清單", window.LoadButton("預設頻道").Content);
+        Assert.False(next.HasChanges);
+        Assert.Throws<ArgumentNullException>(() => next.TakeLoadedChoices(null!));
+    });
+
     [Fact]
     public Task FormWithoutAModel_IsEmpty() => HeadlessApp.Run(() =>
     {
@@ -352,7 +386,7 @@ public sealed class FormViewTests
         ExpectEmpty();
 
         var model = FormWindow.Model();
-        model.ShowProblems([new("server", "必填"), new("", "連不上伺服器")]);
+        model.ShowProblems([new("server", "還沒填"), new("", "連不上伺服器")]);
         view.DataContext = model;
         window.UpdateLayout();
         Assert.Equal(2, Shown.Glyphs(view).Count(g => g.Shape.Classes.Contains("problem")));
@@ -430,7 +464,10 @@ public sealed class FormViewTests
         Assert.Equal(0, window.Scroll.Offset.Y);
 
         // 打開的時候捲的是選單
+        // 選單是另一層，要再排一次才有位置
         login.IsDropDownOpen = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var item = login.GetRealizedContainers().First();
         var list = item.FindAncestorOfType<ScrollViewer>()!;
@@ -459,7 +496,7 @@ public sealed class FormViewTests
         var model = FormWindow.Model(new() { ["user"] = "ming", ["login"] = "password" });
         using var window = new FormWindow(model);
         var user = window.Input<TextBox>("帳號（必填）");
-        var sound = window.Input<CheckBox>("有新訊息時播放音效");
+        var sound = window.Input<ToggleSwitch>("有新訊息時播放音效");
         var weekend = window.Option("哪幾天要通知", "星期六和星期日");
         var login = window.Input<ComboBox>("登入方式（必填）");
         Assert.False(model.HasChanges);
@@ -511,10 +548,11 @@ public sealed class FormViewTests
         window.Press(PhysicalKey.ArrowDown);
         window.Press(PhysicalKey.Tab);
 
-        // 要通知的頻道：還沒載入時沒有東西可以停，所以直接就是按鈕
+        // 要通知的頻道：按鈕在名稱旁邊，清單在後面
         window.Press(PhysicalKey.Tab);
         await LoadWithTheFocusedButton();
-        window.Press(PhysicalKey.Tab, RawInputModifiers.Shift);
+        window.UpdateLayout();
+        window.Press(PhysicalKey.Tab);
         Assert.Contains(":focus-visible", ((Control)window.FocusManager!.GetFocusedElement()!).Classes);
         window.Press(PhysicalKey.Home);
         window.Press(PhysicalKey.Space);
@@ -523,15 +561,16 @@ public sealed class FormViewTests
         window.Press(PhysicalKey.Space);
         window.Press(PhysicalKey.Tab);
 
-        // 哪幾天要通知
-        window.Press(PhysicalKey.Tab);
+        // 哪幾天要通知：在裡面也是用方向鍵換
+        window.Press(PhysicalKey.Space);
+        window.Press(PhysicalKey.ArrowRight);
         window.Press(PhysicalKey.Space);
 
         Assert.Equal(
             new Dictionary<string, string>
             {
                 ["server"] = "https://example.com", ["user"] = "ming", ["login"] = "token", ["sound"] = "true", ["volume"] = "80",
-                ["room"] = "2", ["rooms"] = """["1","3"]""", ["days"] = """["weekday"]""",
+                ["room"] = "2", ["rooms"] = """["1","3"]""", ["days"] = """["weekday","weekend"]""",
             },
             model.Values);
         Assert.Equal(new Dictionary<string, string> { ["password"] = "CorrectHorse42", ["token"] = "T0ken" }, model.TypedSecrets);
@@ -569,7 +608,7 @@ public sealed class FormViewTests
         window.Press(PhysicalKey.Space);
         Assert.Equal("""["p"]""", model.Values["folders"]);
 
-        // 客戶A 被蓋住，方向鍵直接跳到電子報，按空白鍵勾的是電子報
+        // 客戶A 被蓋住，方向鍵直接跳到電子報，按空白鍵打開的是電子報
         window.Press(PhysicalKey.ArrowDown);
         Assert.Same(window.Option("資料夾", "電子報"), window.FocusManager!.GetFocusedElement());
         window.Press(PhysicalKey.Space);
@@ -608,9 +647,9 @@ public sealed class FormViewTests
         window.UpdateLayout();
 
         // 只做出看得到的那幾列。高度也有限制，後面的欄位才不會跑到很遠的地方
-        var list = window.Input<CheckList>("要通知的頻道");
+        var list = window.Input<SwitchList>("要通知的頻道");
         Assert.InRange(Rows().Count, 3, 40);
-        Assert.InRange(list.FindAncestorOfType<ScrollViewer>()!.Bounds.Height, 100, 300);
+        Assert.InRange(list.FindAncestorOfType<ScrollViewer>()!.Bounds.Height, 200, 340);
 
         // 清單只是一個 Tab 停留點，在裡面用方向鍵、Home 和 End 移動
         Rows()[0].Focus(NavigationMethod.Tab);
@@ -621,13 +660,13 @@ public sealed class FormViewTests
         PressAndWait(PhysicalKey.Space);
         Assert.Equal("""["5","2000","1999"]""", model.Values["rooms"]);
 
-        // 捲出去再捲回來，勾選不能跑到別的選項上
+        // 捲出去再捲回來，開著的不能跑到別的選項上
         PressAndWait(PhysicalKey.Home);
         Assert.Equal(["頻道 5"], Rows().Where(c => c.IsChecked == true).Select(c => c.DataContext!.ToString()));
         Assert.Equal("""["5","2000","1999"]""", model.Values["rooms"]);
 
         PressAndWait(PhysicalKey.Tab);
-        Assert.Same(window.LoadButton("要通知的頻道"), window.FocusManager!.GetFocusedElement());
+        Assert.Same(window.Option("哪幾天要通知", "星期一到星期五"), window.FocusManager!.GetFocusedElement());
 
         // 單選的選單也一樣
         window.Click(window.LoadButton("預設頻道"));
@@ -640,7 +679,7 @@ public sealed class FormViewTests
         // 正常不到 1 秒
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
 
-        List<CheckBox> Rows() => [.. list.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsEffectivelyVisible).OrderBy(c => c.Bounds.Top)];
+        List<ToggleSwitch> Rows() => [.. list.GetVisualDescendants().OfType<ToggleSwitch>().Where(c => c.IsEffectivelyVisible).OrderBy(c => c.Bounds.Top)];
 
         void PressAndWait(PhysicalKey key)
         {
@@ -667,7 +706,7 @@ public sealed class FormViewTests
         Assert.Equal(
             [
                 "伺服器網址（必填）", "帳號（必填）", "密碼", "登入方式（必填）", "Token", "有新訊息時播放音效", "音量",
-                "預設頻道", "預設頻道：重新載入（共 2 個）", "一般", "測試", "要通知的頻道：重新載入（共 2 個）", "星期一到星期五", "星期六和星期日",
+                "預設頻道", "預設頻道：重新載入（共 2 個）", "要通知的頻道：重新載入（共 2 個）", "一般", "測試", "星期一到星期五", "星期六和星期日",
             ],
             inputs.Select(p => p.GetName()));
         Assert.Equal("一般", inputs.Single(p => p.GetName() == "預設頻道").GetProvider<IValueProvider>()!.Value);
@@ -675,8 +714,8 @@ public sealed class FormViewTests
 
         // 已經選了，不能再說「請選擇」
         Assert.DoesNotContain("請選擇", HelpTextOf(window.Input<ComboBox>("預設頻道")));
-        Assert.Contains("電腦設成靜音", HelpTextOf(window.Input<CheckBox>("有新訊息時播放音效")));
-        Assert.Equal("要通知的頻道", ControlAutomationPeer.CreatePeerForElement(window.Input<CheckList>("要通知的頻道")).GetName());
+        Assert.Contains("電腦設成靜音", HelpTextOf(window.Input<ToggleSwitch>("有新訊息時播放音效")));
+        Assert.Equal("要通知的頻道", ControlAutomationPeer.CreatePeerForElement(window.Input<SwitchList>("要通知的頻道")).GetName());
     });
 
     private static string HelpTextOf(Control control) => ControlAutomationPeer.CreatePeerForElement(control).GetHelpText();

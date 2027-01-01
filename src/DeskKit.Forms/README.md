@@ -34,7 +34,7 @@ var values = new Dictionary<string, string> { ["server"] = "http://example.com",
 foreach (var problem in FormRules.Check(fields, values, hasSecret: key => true))
     Console.WriteLine($"{problem.FieldKey}：{problem.Message}");
 // server：只接受 https 開頭的網址
-// volume：必填
+// volume：還沒填
 
 values["server"] = "https://example.com";
 values["volume"] = "low";
@@ -53,8 +53,8 @@ Console.WriteLine(settings.Toggle("sound")); // True
 | `Url` | 輸入框 | 網址，只接受 https，不能包含帳號或密碼 |
 | `Secret` | 密碼輸入框 | 不放在值裡，要另外存進密碼庫 |
 | `Choice` | 下拉選單 | 選項的 `Value` |
-| `Toggle` | 勾選框 | `"true"` 或 `"false"` |
-| `MultiChoice` | 勾選清單 | JSON 字串陣列，例如 `["a","b"]` |
+| `Toggle` | 開關 | `"true"` 或 `"false"` |
+| `MultiChoice` | 兩欄開關，要載入或有上下層的是一行一個開關 | JSON 字串陣列，例如 `["a","b"]` |
 
 ## 要注意的事
 

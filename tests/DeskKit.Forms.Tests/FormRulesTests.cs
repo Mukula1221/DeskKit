@@ -25,10 +25,10 @@ public class FormRulesTests
 
         var problem = Assert.Single(problems);
         Assert.Equal("account", problem.FieldKey);
-        Assert.Equal("必填", problem.Message);
+        Assert.Equal("還沒填", problem.Message);
     }
 
-    // 沒有輸入框的欄位說「必填」，使用者不知道要填什麼
+    // 沒有輸入框的欄位說「還沒填」，使用者不知道要填什麼
     [Fact]
     public void Check_SaysToSignIn_WhenThePasswordComesFromTheBrowser()
     {
@@ -61,7 +61,7 @@ public class FormRulesTests
         Assert.Empty(Check(values, hasSecret: true));
         var missing = Assert.Single(Check(values, hasSecret: false));
         Assert.Equal("token", missing.FieldKey);
-        Assert.Equal("必填", missing.Message);
+        Assert.Equal("還沒填", missing.Message);
     }
 
     [Theory, InlineData("http://example.com"), InlineData("example"), InlineData("ftp://example.com")]
@@ -134,7 +134,7 @@ public class FormRulesTests
         var problem = Assert.Single(CheckRooms(nothing, isRequired: true));
 
         Assert.Equal("rooms", problem.FieldKey);
-        Assert.Equal("必填", problem.Message);
+        Assert.Equal("還沒填", problem.Message);
         Assert.Empty(CheckRooms(nothing, isRequired: false));
     }
 

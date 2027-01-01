@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
@@ -10,29 +9,30 @@ using Avalonia.Input;
 namespace DeskKit.UI.Forms;
 
 /// <summary>
-/// 一列一個勾選框的清單，項目是 <see cref="OptionModel"/>。要放在有高度限制的 <see cref="ScrollViewer"/> 裡，只會做出看得到的那幾列，
-/// 所以幾千個選項也不會慢。整個清單只是一個 Tab 停留點，在裡面用方向鍵、Home 和 End 移動。
-/// 巢狀的選項每一層縮排 <see cref="IndentPerLevel"/>。被上層蓋住的勾選框是 disabled，方向鍵會跳過。
+/// 一列一個開關的清單，項目是 <see cref="OptionModel"/>，名稱在左、開關在右，按整列都可以。
+/// 要放在有高度限制的 <see cref="ScrollViewer"/> 裡，只會做出看得到的那幾列，所以幾千個選項也不會慢。
+/// 整個清單只是一個 Tab 停留點，在裡面用方向鍵、Home 和 End 移動。
+/// 巢狀的選項每一層縮排 <see cref="IndentPerLevel"/>。被上層蓋住的開關是 disabled，方向鍵會跳過。
 /// </summary>
-internal sealed class CheckList : ItemsControl
+internal sealed class SwitchList : ItemsControl
 {
     private const double IndentPerLevel = 20;
 
-    public CheckList()
+    public SwitchList()
     {
         ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel());
+        ItemTemplate = OptionSwitch.Name;
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Once);
     }
 
     protected override Type StyleKeyOverride => typeof(ItemsControl);
 
     protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey) =>
-        NeedsContainer<CheckBox>(item, out recycleKey);
+        NeedsContainer<ToggleSwitch>(item, out recycleKey);
 
     protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey)
     {
-        var box = new CheckBox();
-        box.Bind(ToggleButton.IsCheckedProperty, CompiledBinding.Create((OptionModel option) => option.IsChecked, mode: BindingMode.TwoWay));
+        var box = OptionSwitch.Create("option", on: "開", off: "關");
         box.Bind(InputElement.IsEnabledProperty, CompiledBinding.Create((OptionModel option) => option.IsCoveredByParent, converter: BoolConverters.Not));
         box.Bind(AutomationProperties.HelpTextProperty, CompiledBinding.Create((OptionModel option) => option.HelpText));
         return box;

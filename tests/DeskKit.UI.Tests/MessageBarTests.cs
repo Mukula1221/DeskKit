@@ -32,6 +32,24 @@ public sealed class MessageBarTests
         Assert.True(Shown.IsOnScreen(window.Action));
     });
 
+    // 只是告訴使用者做完了，沒有可以反悔的事
+    [Fact]
+    public Task Show_WithoutAnAction_HidesTheButton() => OnBar((window, time) =>
+    {
+        window.Bar.Show("已封存", "復原", () => { });
+        window.Bar.Show("已儲存");
+        window.UpdateLayout();
+
+        Assert.Equal("已儲存", window.Bar.Text);
+        Assert.False(window.Action.IsVisible);
+        window.Wait(Almost + Rest);
+        Assert.False(window.Bar.IsOpen);
+
+        window.Bar.Show("已封存", "復原", () => { });
+        window.UpdateLayout();
+        Assert.True(Shown.IsOnScreen(window.Action));
+    });
+
     [Fact]
     public Task ClosesAfterShowFor() => OnBar((window, time) =>
     {

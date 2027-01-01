@@ -61,8 +61,15 @@ internal sealed class FormWindow : Window, IDisposable
     public Button LoadButton(string field) =>
         Assert.Single(VisibleInputs().OfType<Button>(), b => b.Content is string && b.DataContext is FieldModel f && f.Definition.Label == field);
 
-    public CheckBox Option(string field, string label) =>
-        Assert.Single(Input<CheckList>(field).GetVisualDescendants().OfType<CheckBox>(), c => c.DataContext is OptionModel o && o.Label == label);
+    /// <summary>多選的每一個開關，照畫面上的順序。</summary>
+    public IReadOnlyList<ToggleSwitch> Options(string field) =>
+        [.. VisibleInputs().OfType<ItemsControl>().Where(l => l is SwitchGrid or SwitchList && AutomationProperties.GetName(l) == field)
+            .SelectMany(l => l.GetRealizedContainers().OrderBy(l.IndexFromContainer)).Cast<ToggleSwitch>()];
+
+    public ToggleSwitch Option(string field, string label) => Assert.Single(Options(field), s => s.DataContext is OptionModel o && o.Label == label);
+
+    /// <summary>多選打開了哪些。</summary>
+    public IEnumerable<string> Chosen(string field) => Options(field).Where(s => s.IsChecked == true).Select(s => ((OptionModel)s.DataContext!).Label);
 
     public bool HasInput(string name) => VisibleInputs().Any(c => AutomationProperties.GetName(c) == name);
 

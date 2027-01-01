@@ -54,7 +54,7 @@ public static class FormRules
 
             if (isEmpty)
             {
-                if (field.IsRequired) problems.Add(new(field.Key, field is { Kind: FieldKind.Secret, SignIn: not null } ? "還沒登入" : "必填"));
+                if (field.IsRequired) problems.Add(new(field.Key, field is { Kind: FieldKind.Secret, SignIn: not null } ? "還沒登入" : "還沒填"));
                 continue;
             }
 

@@ -15,12 +15,25 @@ git 的 tag 是 `v0.14.0`。
 - `SideNav.MenuRequested`：按右鍵、選單鍵或用手指長按。`Items` 是要對哪些列做事，在選起來的其中一列打開時是全部。
 - `SideNav.Rename`、`Renamed`：直接在那一列改名稱。按 Enter，或點視窗裡別的任何地方都算改好。
 - 換了位置的列會滑過去，收合群組時底下的列也是。
+- 設定表單（`FormView`）重新設計：一個欄位一列，名稱在左、控制項在右，勾選改成開關。多選的選項是兩欄開關。要載入或有上下層的是清單，一行一個開關。選項的名稱只有一行，放不下用「…」，提示顯示全名。
+- `FormModel` 多一個可以不給的參數 `sectionOf`，把欄位分成好幾張有標題的卡片。`FormView.Footer`、`FooterTemplate` 在第一張卡片下面放按鈕。
+- 新的樣式 `Border.settings`、`Border.setting`、`StackPanel.label`：自己的設定畫面也可以畫成一樣的卡片。
+- `FormModel.TakeLoadedChoices`：換成新的表單時，載入過的清單留著。
+- `FormView.GoToFirstProblem`：表單很長時，捲到第一個有問題的欄位。
+- `MessageBar.Show(text)`：沒有按鈕的訊息，例如「已儲存」。
+- `CheckBox` 的方框從 20 改成 16。
+- 修正：`Entrance.IsOpen` 藏著的時候換了裡面的按鈕，再放出來時按鈕可能疊在一起或跑到外面。
 
 不相容的改動：
 
+- 表單的名稱後面不再寫「（必填）」，改成不是必填的才寫「（選填）」。卡片的 class 從 `fields` 改成 `settings`。
 - 拿掉 `SideNavItem.StartsGroup`，改用 `Area`，塊和塊之間自動畫線。
 - `Children` 只有 `IsGroup` 的會顯示，而且不再縮排。
 - `SideNav` 不再自己改 `SelectedItem`。收合時選到的不變，由群組顯示。選到的那一列被拿掉時，程式要自己改選。
+
+### DeskKit.Forms
+
+- `FormRules.Check` 對沒填的欄位，說明從「必填」改成「還沒填」。
 
 ## 0.13.0 - 2027-01-01
 

@@ -112,6 +112,14 @@
       </FocusAdornerTemplate>
     </Setter>
   </Style>
+  <!-- 方框比旁邊的字小一點。Fluent 是 20，按得到的範圍不變 -->
+  <Style Selector=":is(Window).deskkit CheckBox">
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector=":is(Window).deskkit CheckBox /template/ Border#NormalRectangle, :is(Window).deskkit CheckBox /template/ Viewbox">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
   <!-- 用滑鼠點進來的看得到游標，只有底下那條線變色。用鍵盤走進來的畫一整圈，才看得出停在哪裡 -->
   <Style Selector=":is(Window).deskkit TextBox:focus-visible /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource DeskKitAccentBrush}" />
@@ -406,9 +414,40 @@
     <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
     <Setter Property="BoxShadow" Value="0 4 12 0 #33000000" />
   </Style>
+  <!-- 照 Windows 11 的設定 app：一個區塊一張卡片，一個設定一列，列和列之間一條線。第一列加 first，或直接放在 StackPanel 的第一個 -->
+  <Style Selector="Border.settings">
+    <Setter Property="Background" Value="{DynamicResource DeskKitCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DeskKitCardCornerRadius}" />
+  </Style>
+  <Style Selector="Border.setting">
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="Padding" Value="16,8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DeskKitLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Border.setting.first, Border.settings > StackPanel > Border.setting:nth-child(1)">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <!-- 有說明的列比控制項高，右邊的輸入框和下拉選單不置中會被撐高 -->
+  <Style Selector="Border.setting > Grid > :is(Control)">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- 名稱下面一行小灰字說明，照 Windows 11 設定 app 的寫法 -->
+  <Style Selector="StackPanel.label">
+    <Setter Property="Spacing" Value="2" />
+  </Style>
+  <Style Selector="StackPanel.label > TextBlock">
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
   <!-- 底部訊息列：文字在左，按鈕在右 -->
   <Style Selector="ui|MessageBar Border.messagebar">
     <Setter Property="Padding" Value="16,6,8,6" />
+  </Style>
+  <Style Selector="ui|MessageBar Border.messagebar.textonly">
+    <Setter Property="Padding" Value="16,10" />
   </Style>
   <Style Selector="ui|MessageBar TextBlock.message">
     <Setter Property="VerticalAlignment" Value="Center" />

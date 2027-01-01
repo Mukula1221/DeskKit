@@ -279,13 +279,22 @@ internal sealed partial class SettingsWindow : Window
 - `ISecretStore` 存密碼，Windows 上用 [DeskKit.Platform](https://github.com/Mukula1221/DeskKit/blob/HEAD/src/DeskKit.Platform/README.md) 的 `WindowsSecretStore`，macOS 上用 `MacSecretStore`。
 - 向伺服器要聊天室清單的方法，這要自己寫。收到的密碼一定是那一台伺服器的。
 
-`FormModel` 的兩個函式：
+一個欄位一列，名稱和說明在左邊，輸入框、下拉選單或開關在右邊。窄於 420 時，輸入框和下拉選單換到名稱下面。多選的選項在名稱下面排成兩欄開關，窄於 420 時是一欄。要載入的（`LoadsChoices`）和有上下層的（`FieldChoice.Parent`）是清單，一行一個開關。要載入的在名稱右邊有「載入清單」，還沒載入時只列出選過的。清單太長時在裡面捲動。選項的名稱一行放不下就用「…」，滑鼠移上去看得到全名。
+
+- **分成好幾張卡片**：給 `FormModel` 的 `sectionOf`，回傳欄位所在卡片的標題，例如 `f => f.Key is "server" or "password" ? "連線" : "通知"`。不給的話是一張沒有標題的卡片。
+- **在卡片裡放按鈕**：`FormView.Footer` 放資料，`FooterTemplate` 決定怎麼畫，會出現在第一張卡片的最下面一列，例如「測試連線」。
+- **換成新的表單**：存好之後重新建立 `FormModel` 的話，先呼叫 `next.TakeLoadedChoices(old)`，載入過的清單會留著。
+- **必填**：畫面上只標「（選填）」，沒填的用 `FormRules.Check` 找出來，會在那一列寫「還沒填」。螢幕報讀程式念得到「（必填）」。
+- **自己的設定畫面**也可以用同樣的卡片：外面 `Border.settings`，裡面一項一個 `Border.setting`，名稱和說明放在 `StackPanel.label`。
+
+`FormModel` 的函式：
 
 | 參數 | 做什麼 | 沒有這種欄位的時候給 |
 |---|---|---|
 | `hasSavedSecret` | 告訴表單某個密碼欄位，在現在填的內容下有沒有存過密碼 | `(_, _) => false` |
 | `loadChoices` | 取得 `LoadsChoices` 欄位的選項 | `(_, _) => throw new NotSupportedException()`，不會被呼叫 |
 | `signIn` | 讓使用者用瀏覽器登入 `SignIn` 欄位的服務，回傳要存起來的登入資料 | 不用給 |
+| `sectionOf` | 欄位要放在哪一張卡片，回傳標題 | 不用給 |
 
 ### 密碼要跟著伺服器
 
@@ -293,7 +302,7 @@ internal sealed partial class SettingsWindow : Window
 
 範例的 `SecretName` 把伺服器的主機和 port 放進名稱，例如 `password@chat.example.com:443`。所以：
 
-- 表單、檢查、存檔和載入清單，都是用表單裡現在填的伺服器去找密碼。換了伺服器就找不到，會顯示「必填」。
+- 表單、檢查、存檔和載入清單，都是用表單裡現在填的伺服器去找密碼。換了伺服器就找不到，會顯示「還沒填」。
 - 使用者改網址的時候，「已儲存，要換才需要輸入」會跟著消失，改回來又會出現。使用者每次改了密碼以外的欄位，表單都會重新呼叫 `hasSavedSecret`，所以這個函式要很快返回，也不要丟例外。
 - 換了伺服器並存好之後，刪掉舊伺服器的密碼。匯入設定檔的程式也要記得刪，不然舊密碼會一直留在密碼庫。
 - 連線的程式也要呼叫 `SecretName`，拿存好的設定去找密碼。讀不到就請使用者輸入，不要改用別的名稱找。
@@ -325,7 +334,7 @@ internal sealed partial class SettingsWindow : Window
 - **存密碼失敗時，不要顯示 `ArgumentException` 的訊息。** 自己寫一句說明，畫面上才不可能出現密碼。
 - 密碼不會放進 `Values`，只有這次輸入的在 `TypedSecrets`。使用者沒有輸入，代表沿用以前存的。
 - 密碼欄位不能複製、不能復原，也不經過輸入法。
-- 表單自己不會捲動，通常放進 `ScrollViewer`。
+- 表單自己不會捲動，通常放進 `ScrollViewer`。表單很長的話，`ShowProblems` 之後呼叫 `FormView.GoToFirstProblem()`，捲到第一個有問題的欄位。
 - `loadChoices` 在畫面執行緒上呼叫，要等的事情用 `await` 或 `Task.Run`。
 - 載入的清單最多 10,000 個。超過的話表單會說明有幾個，選項維持原樣。
 
@@ -482,7 +491,7 @@ internal sealed class MessagePage
 
 ## 底部訊息列
 
-`MessageBar` 是視窗下方的一行訊息，右邊有一個按鈕，幾秒後自動關掉。常用在做完一個動作之後給使用者反悔的機會，例如「已封存　復原」。
+`MessageBar` 是視窗下方的一行訊息，右邊有一個按鈕，幾秒後自動關掉。常用在做完一個動作之後給使用者反悔的機會，例如「已封存　復原」。只要說做完了的話，用 `Show("已儲存")`，沒有按鈕。
 
 下面是筆記程式封存一則筆記之後的訊息列，按「復原」就把筆記放回去。
 

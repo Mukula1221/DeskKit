@@ -34,7 +34,7 @@ public class CheckSettings
         foreach (var problem in FormRules.Check(fields, values, hasSecret: key => true))
             Console.WriteLine($"{problem.FieldKey}：{problem.Message}");
         // server：只接受 https 開頭的網址
-        // volume：必填
+        // volume：還沒填
 
         values["server"] = "https://example.com";
         values["volume"] = "low";
@@ -45,6 +45,6 @@ public class CheckSettings
         Console.WriteLine(settings.Toggle("sound")); // True
         #endregion
 
-        Assert.Equal(["server：只接受 https 開頭的網址", "volume：必填", "example.com", "True"], _printed);
+        Assert.Equal(["server：只接受 https 開頭的網址", "volume：還沒填", "example.com", "True"], _printed);
     }
 }

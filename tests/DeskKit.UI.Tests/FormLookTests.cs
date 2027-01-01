@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -33,15 +34,16 @@ public sealed class FormLookTests
         window.FocusManager!.Focus(null);
         model.ShowProblems([.. FormRules.Check(FormWindow.Fields, model.Values, _ => true), new("", "連不上伺服器，設定還沒有存起來。")]);
 
-        var drawn = new List<byte[]>();
+        // 三種風格的表單一樣，和程式自己的設定畫面一致，所以只比深淺色
+        var drawn = new Dictionary<ColorMode, byte[]>();
         foreach (var look in Looks.All.Where(l => l.Accent == AccentColor.Teal))
         {
             window.Look.Apply(look);
             window.UpdateLayout();
             var picture = Picture.Of(window, $"form-{look.Style}-{look.Mode}.png".ToLowerInvariant());
 
-            Assert.All(drawn, other => Assert.False(picture.Pixels.SequenceEqual(other), $"{look} 和前面的外觀一模一樣。"));
-            drawn.Add(picture.Pixels.ToArray());
+            Assert.All(drawn.Where(d => d.Key != look.Mode), other => Assert.False(picture.Pixels.SequenceEqual(other.Value), $"{look} 和前面的外觀一模一樣。"));
+            drawn[look.Mode] = picture.Pixels.ToArray();
 
             // 主題色是綠色，畫面上有藍色就是 Fluent 原本的顏色跑出來了
             var blue = picture.Points(new Rect(window.Bounds.Size)).Where(p => picture[p.X, p.Y] is var c && c.B > c.G + 30 && c.B > c.R + 30);
@@ -55,7 +57,7 @@ public sealed class FormLookTests
         var model = FormWindow.Model(
             new() { ["login"] = "token", ["sound"] = "true", ["days"] = """["weekday"]""" }, hasSavedSecret: _ => true);
         using var window = new FormWindow(model);
-        model.ShowProblems([new("server", "必填"), new("days", "必填"), new("", "連不上伺服器")]);
+        model.ShowProblems([new("server", "還沒填"), new("days", "還沒填"), new("", "連不上伺服器")]);
 
         foreach (var look in Looks.All)
         {
@@ -83,11 +85,11 @@ public sealed class FormLookTests
             ]);
         using var window = new FormWindow(model, width: 400, height: 450);
 
-        // 被蓋住的勾選框不能按，不算進對比
+        // 被蓋住的開關不能按，不算進對比
         string[] labels = ["專案", "客戶A", "報價單", "電子報", "廠商B"];
         Assert.Equal(new double[] { 0, 20, 40, 0, 20 }, labels.Select(l => window.Option("不用跳通知的資料夾", l).Margin.Left));
         Assert.Equal(new[] { true, false, false, true, true }, labels.Select(l => window.Option("不用跳通知的資料夾", l).IsEnabled));
-        Assert.Equal("第 3 層，上層「專案」已勾選，不能單獨取消", AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "報價單")));
+        Assert.Equal("第 3 層，上層「專案」打開了，不能單獨關掉", AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "報價單")));
         Assert.Equal("第 2 層", AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "廠商B")));
         Assert.Null(AutomationProperties.GetHelpText(window.Option("不用跳通知的資料夾", "專案")));
 
@@ -107,9 +109,9 @@ public sealed class FormLookTests
         var model = FormWindow.Model();
         using var window = new FormWindow(model);
 
-        // 必填寫在名稱裡，問題除了文字還有圖示
-        Assert.True(window.IsShown("伺服器網址（必填）"));
-        Assert.False(window.IsShown("密碼（必填）"));
+        // 大部分都必填，所以只標選填的。問題除了文字還有圖示
+        Assert.True(window.IsShown("密碼（選填）"));
+        Assert.False(window.IsShown("伺服器網址（選填）"));
         Assert.Empty(Icons());
         model.ShowProblems([new("server", "只接受 https 開頭的網址")]);
         window.UpdateLayout();
@@ -134,15 +136,18 @@ public sealed class FormLookTests
                {
                    Help = $"說明 {longText}", IsRequired = true, Choices = [new("a", $"選項 {longText}"), new("b", "短的")], LoadsChoices = true,
                },
+            new("grid", "兩欄", FieldKind.MultiChoice) { Choices = [new("a", $"兩欄 {longText}"), new("b", "短的"), new("c", "最後")] },
         ];
         var model = FormWindow.Model(
-            new() { ["Choice"] = "a", ["MultiChoice"] = """["a"]""" }, hasSavedSecret: _ => true, fields: fields,
+            new() { ["Choice"] = "a", ["MultiChoice"] = """["a"]""", ["grid"] = """["a"]""" }, hasSavedSecret: _ => true, fields: fields,
             loadChoices: (_, _) => Task.FromResult<IReadOnlyList<FieldChoice>>([new("c", longText)]));
         using var window = new FormWindow(model, width, height: 2100);
         window.SetRenderScaling(screenScaling);
         var load = window.LoadButton($"{FieldKind.Choice} {longText}");
         window.Click(load);
         await HeadlessApp.Until(() => load.IsEffectivelyEnabled);
+        window.Click(window.LoadButton($"{FieldKind.MultiChoice} {longText}"));
+        await HeadlessApp.Until(() => window.LoadButton($"{FieldKind.MultiChoice} {longText}").IsEffectivelyEnabled);
         model.ShowProblems([.. fields.Select(f => new FieldProblem(f.Key, $"問題 {longText}")), new("", $"問題 {longText}")]);
 
         foreach (var look in Looks.All.Where(l => l is { Accent: AccentColor.Teal, Mode: ColorMode.Light }))
@@ -163,7 +168,12 @@ public sealed class FormLookTests
                 {
                     Assert.True(block.Bounds.Height >= block.TextLayout.Height - 0.5, $"{where} 的高度不夠。");
                     Assert.True(block.TextLayout.Width <= block.Bounds.Width + 0.5, $"{where} 的寬度不夠。");
-                    Assert.DoesNotContain(block.TextLayout.TextLines, l => l.HasCollapsed);
+
+                    // 選項的名稱可以截掉，但是要有提示
+                    if (block.DataContext is OptionModel && block.FindAncestorOfType<ToggleSwitch>() is { } option && block.TextLayout.TextLines.Any(l => l.HasCollapsed))
+                        Assert.Equal(block.Text, ToolTip.GetTip(option));
+                    else
+                        Assert.DoesNotContain(block.TextLayout.TextLines, l => l.HasCollapsed);
                 }
             }
         }
@@ -196,7 +206,7 @@ public sealed class FormLookTests
     [Fact]
     public Task FocusOutlines_AreNotCutOff() => HeadlessApp.Run(() =>
     {
-        // 勾選框的焦點外框會超出 4 個單位。表單直接放進 ScrollViewer，使用的程式不用另外留空間
+        // 開關的焦點外框會超出 4 個單位。表單直接放進 ScrollViewer，使用的程式不用另外留空間
         var model = FormWindow.Model(fields:
         [
             new("a", "第一個", FieldKind.Toggle),
@@ -214,7 +224,7 @@ public sealed class FormLookTests
             window.FocusManager!.Focus(null);
             window.UpdateLayout();
             var before = Picture.Of(window);
-            foreach (var box in window.View.GetVisualDescendants().OfType<CheckBox>())
+            foreach (var box in window.View.GetVisualDescendants().OfType<ToggleButton>())
             {
                 box.Focus(NavigationMethod.Tab);
                 Outline.Expect(before, Picture.Of(window), Shown.WholeArea(box), $"{look}，{box.DataContext}");

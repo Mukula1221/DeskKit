@@ -13,6 +13,7 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
     private const int MaxProblem = 500;
 
     private bool _isVisible;
+    private bool _isFirst;
     private string? _problem;
 
     /// <summary>使用者改了這個欄位。載入清單和清掉密碼不算。</summary>
@@ -22,7 +23,10 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
 
     public string Key => definition.Key;
 
-    /// <summary>必填用文字標示，不是只靠顏色，螢幕報讀程式也讀得到。</summary>
+    /// <summary>畫面上的名稱。大部分的欄位都必填，所以只標選填的。</summary>
+    public virtual string Title => definition.Label;
+
+    /// <summary>螢幕報讀程式念的名稱，必填的會說。</summary>
     public string Label => definition.IsRequired ? $"{definition.Label}（必填）" : definition.Label;
 
     public string? Help => definition.Help;
@@ -30,8 +34,14 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
     /// <summary>填之前要先做的事，前面有 1.、2.。</summary>
     public IReadOnlyList<StepModel> Steps { get; } = [.. definition.Steps.Select((text, i) => new StepModel($"{i + 1}.", text))];
 
-    /// <summary>勾選欄位的名稱在勾選框旁邊，不用另外放在上面。</summary>
-    public virtual bool HasLabelAbove => true;
+    /// <summary>控制項固定寬，例如輸入框。看 <see cref="FieldRow.FillsWidth"/>。</summary>
+    public virtual bool FillsWidth => false;
+
+    /// <summary>不管多窄，控制項都在名稱右邊，例如開關。看 <see cref="FieldRow.StaysOnTheRight"/>。</summary>
+    public virtual bool StaysOnTheRight => false;
+
+    /// <summary>有清單要放在這一列下面的是自己，其他是 null。</summary>
+    public virtual MultiChoiceFieldModel? List => null;
 
     public abstract bool HasChanges { get; }
 
@@ -45,6 +55,13 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
     {
         get => _isVisible;
         set => SetProperty(ref _isVisible, value);
+    }
+
+    /// <summary>卡片裡看得到的第一列，上面沒有線。</summary>
+    public bool IsFirst
+    {
+        get => _isFirst;
+        set => SetProperty(ref _isFirst, value);
     }
 
     public string? Problem
@@ -84,6 +101,9 @@ internal abstract class FieldModel(SettingField definition) : ObservableObject
     protected static void IgnoreLateError(Task task) => task.ContinueWith(
         static t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
+    /// <summary>要自己打字的欄位：不是必填的標出來。</summary>
+    protected string TypedTitle => definition.IsRequired ? definition.Label : $"{definition.Label}（選填）";
+
     protected void OnEdited()
     {
         Problem = null;
@@ -113,6 +133,10 @@ internal abstract class ValueFieldModel(SettingField field, string value) : Fiel
 /// <summary>文字和網址。</summary>
 internal sealed class TextFieldModel(SettingField field, string value) : ValueFieldModel(field, value)
 {
+    public override string Title => TypedTitle;
+
+    public override bool FillsWidth => true;
+
     public override string? Placeholder => Definition.Kind == FieldKind.Url ? "https://" : null;
 
     public string? Text
@@ -134,7 +158,7 @@ internal sealed class ToggleFieldModel(SettingField field, string value) : Value
     private const string On = "true";
     private const string Off = "false";
 
-    public override bool HasLabelAbove => false;
+    public override bool StaysOnTheRight => true;
 
     public bool IsOn
     {
@@ -152,6 +176,10 @@ internal class SecretFieldModel(SettingField field) : FieldModel(field)
 {
     private string _typed = "";
     private bool _isSaved;
+
+    public override string Title => TypedTitle;
+
+    public override bool FillsWidth => true;
 
     public string? Typed
     {
@@ -172,7 +200,7 @@ internal class SecretFieldModel(SettingField field) : FieldModel(field)
         {
             if (SetProperty(ref _isSaved, value))
             {
-                // 找到存過的密碼了，上次按儲存時說的「必填」就不對了
+                // 找到存過的密碼了，上次按儲存時說的「還沒填」就不對了
                 if (value)
                     Problem = null;
 
