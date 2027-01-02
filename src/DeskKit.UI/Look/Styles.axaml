@@ -478,9 +478,10 @@
   <Style Selector="ui|SideNav RadioButton.title TextBlock.label">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <!-- 群組的名稱是一行小標題。收合時變成和其他列一樣高的圖示 -->
+  <!-- 群組的名稱是一行小標題。收合時變成和其他列一樣高的圖示。字放大時要跟著變高，不然 macOS 的中文字會被切掉 -->
   <Style Selector="ui|SideNav RadioButton.group">
-    <Setter Property="Height" Value="28" />
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MinHeight" Value="28" />
     <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="ui|SideNav RadioButton.group TextBlock.label">

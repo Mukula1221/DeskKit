@@ -429,6 +429,21 @@ public sealed partial class SideNavTests
         Assert.All(shifts, s => Assert.True(s >= 0));
     });
 
+    // macOS 的中文字型行高比較大，程式也可能自己把字放大。群組的標題比別的列矮，最容易被切掉
+    [Theory]
+    [InlineData(1, 28)]
+    [InlineData(2, 0)]
+    public Task GroupTitle_IsNotCutOff_WhenTheTextIsBigger(double textSize, double height) => OnNav((window, notes) =>
+    {
+        var row = window.Row("資料夾");
+        var text = NavWindow.TextOf(row);
+        text.FontSize *= textSize;
+        window.UpdateLayout();
+
+        Assert.True(text.Bounds.Height >= text.TextLayout.Height - 0.5, $"需要高度 {text.TextLayout.Height}，只有 {text.Bounds.Height}。");
+        if (height > 0) Assert.Equal(height, row.Bounds.Height);
+    });
+
     // 整個 24x24 的格子一起縮成 20x20、對準 16x16 那一格的中間，不是把每個圖示各自撐滿：窄的插頭還在中間，比圓圈小
     [Fact]
     public Task Icon_KeepsItsPlaceInThe24Grid() => OnNav((window, notes) =>
