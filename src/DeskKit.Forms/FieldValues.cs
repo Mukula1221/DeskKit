@@ -25,6 +25,12 @@ public sealed class FieldValues(IReadOnlyDictionary<string, string> values, Func
     public Uri Url(string key) =>
         HttpsAddress.FindProblem(Text(key), out var address) is { } problem ? throw new FormatException($"欄位 {key} 的內容不能用：{problem}。") : address!;
 
+    /// <summary>讀出標了 <see cref="SettingField.IsHost"/> 的主機。</summary>
+    /// <returns>主機名稱和 port，沒有寫 port 是 null。名稱是實際連線的寫法，一定是小寫的 ASCII，看起來像別的字母的主機會變成 <c>xn--</c> 開頭。</returns>
+    /// <exception cref="FormatException">沒有這個欄位，或不是主機名稱、IPv4 位址，後面可以加 port。例外訊息不含欄位的值。</exception>
+    public (string Name, int? Port) Host(string key) =>
+        HostAddress.FindProblem(Text(key), out var name, out var port) is { } problem ? throw new FormatException($"欄位 {key} 的內容不能用：{problem}。") : (name, port);
+
     /// <summary>用 <c>readSecret</c> 讀出密碼，沒有就回傳 null。</summary>
     public string? Secret(string key) => readSecret(key);
 

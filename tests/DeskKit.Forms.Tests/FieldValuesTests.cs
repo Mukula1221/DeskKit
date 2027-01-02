@@ -91,6 +91,33 @@ public class FieldValuesTests
 
     [Fact] public void Url_Throws_WhenMissing() => Assert.Throws<FormatException>(() => Values().Url("a"));
 
+    // 看起來像別的字母的主機，要變成實際連線的寫法，匯入前給使用者看的時候才分得出來
+    [Theory]
+    [InlineData("imap.example.com", "imap.example.com", null)]
+    [InlineData("  IMAP.example.com ", "imap.example.com", null)]
+    [InlineData("imap.example.com:1993", "imap.example.com", 1993)]
+    [InlineData("203.0.113.5", "203.0.113.5", null)]
+    [InlineData("nas", "nas", null)]
+    [InlineData("im\u0430p.example.com", "xn--imp-7cd.example.com", null)]
+    public void Host_ReadsTheNameAndPort(string text, string name, int? port) => Assert.Equal((name, port), Values(("a", text)).Host("a"));
+
+    public static TheoryData<string> NotHosts =>
+    [
+        "", "   ", "https://imap.example.com", "imap.example.com/mail", "imap example.com", "ming@example.com", "imap.example.com:", "imap.example.com:abc",
+        "imap.example.com:0", "imap.example.com:70000", "imap.example.com:+993", "imap.example.com:993:1", ":993", "\u202E", "ü-.example",
+    ];
+
+    [Theory, MemberData(nameof(NotHosts))]
+    public void Host_RefusesAnythingElse(string text) => Assert.Throws<FormatException>(() => Values(("a", text)).Host("a"));
+
+    [Fact] public void Host_TheMessageDoesNotShowTheValue()
+    {
+        var error = Assert.Throws<FormatException>(() => Values(("mail-host", "ming:hunter2@host")).Host("mail-host")).ToString();
+
+        Assert.DoesNotContain("hunter2", error);
+        Assert.Contains("mail-host", error);
+    }
+
     [Fact] public void Secret_ReadsFromTheSecretReader_NotFromValues()
     {
         var values = Values(("password", "plain-in-values"));

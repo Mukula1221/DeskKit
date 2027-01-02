@@ -105,6 +105,20 @@ public class FormRulesTests
         Assert.Equal("example.com", new FieldValues(Dict(("server", address)), _ => null).Url("server").Host);
     }
 
+    [Theory]
+    [InlineData("imap.example.com", true)]
+    [InlineData("imap.example.com:1993", true)]
+    [InlineData("", true)]
+    [InlineData("https://imap.example.com", false)]
+    [InlineData("imap.example.com:abc", false)]
+    public void Check_LooksAtTheHost_OnlyWhenTheFieldSaysSo(string text, bool isGood)
+    {
+        var host = new SettingField("host", "收信主機", FieldKind.Text) { IsHost = true };
+
+        Assert.Equal(isGood ? [] : [new FieldProblem("host", "主機的格式不對，例如 mail.example.com")], FormRules.Check([host], Dict(("host", text)), _ => false));
+        Assert.Empty(FormRules.Check([host with { IsHost = false }], Dict(("host", text)), _ => false));
+    }
+
     [Fact]
     public void Check_RejectsAChoiceThatDoesNotExist()
     {

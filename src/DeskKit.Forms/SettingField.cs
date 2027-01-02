@@ -73,6 +73,12 @@ public sealed record SettingField(string Key, string Label, FieldKind Kind)
     /// <summary>是否屬於個人身分。分享設定時可以拿掉這類欄位。</summary>
     public bool IsIdentity { get; init; }
 
+    /// <summary>
+    /// 這個文字欄位填的是伺服器的主機，例如 <c>mail.example.com</c> 或 <c>mail.example.com:993</c>，用 <see cref="FieldValues.Host"/> 讀。
+    /// 只有 <see cref="FieldKind.Text"/> 有用。使用的程式靠這個知道會連到哪一台，例如匯入設定前列給使用者確認。
+    /// </summary>
+    public bool IsHost { get; init; }
+
     /// <summary>單選或多選的選項，預設是空的。<see cref="LoadsChoices"/> 為 true 時，放載入之前就知道名稱的選項，看那裡的說明。</summary>
     public IReadOnlyList<FieldChoice> Choices { get; init; } = [];
 

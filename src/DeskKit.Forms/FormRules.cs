@@ -16,6 +16,7 @@ public static class FormRules
     /// <list type="bullet">
     /// <item>必填的要有填。多選一個都沒選（空的陣列、JSON 的 null 或空字串）算沒有填。要用瀏覽器登入的欄位說「還沒登入」。</item>
     /// <item>網址要是 https，而且不能包含帳號或密碼，例如 <c>https://ming:1234@example.com</c>。密碼要用 <see cref="FieldKind.Secret"/> 欄位。</item>
+    /// <item>標了 <see cref="SettingField.IsHost"/> 的文字要是主機名稱或 IPv4 位址，後面可以加 port。</item>
     /// <item>單選的值要在選項裡，<see cref="SettingField.LoadsChoices"/> 為 true 時不檢查。</item>
     /// <item>多選的值要是 JSON 字串陣列，不管是不是必填，不然 <see cref="FieldValues.List"/> 會讀不出來。</item>
     /// </list>
@@ -61,6 +62,9 @@ public static class FormRules
             switch (field.Kind)
             {
                 case FieldKind.Url when HttpsAddress.FindProblem(value, out _) is { } problem:
+                    problems.Add(new(field.Key, problem));
+                    break;
+                case FieldKind.Text when field.IsHost && HostAddress.FindProblem(value, out _, out _) is { } problem:
                     problems.Add(new(field.Key, problem));
                     break;
                 case FieldKind.Choice when !field.LoadsChoices && !field.Choices.Any(c => c.Value == value):
