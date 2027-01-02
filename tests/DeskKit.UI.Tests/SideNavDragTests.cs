@@ -276,7 +276,9 @@ public sealed partial class SideNavTests
         window.Press(window.Row("第 1 本"));
         var bottom = new Point(60, Shown.WholeArea(window.Nav).Bottom - 6);
         window.MoveTo(bottom);
-        for (var i = 0; i < 100 && Shown.Area(window.Row("第 30 本")).Height < 36; i++) HeadlessApp.RunDispatcherFor(TimeSpan.FromMilliseconds(40));
+
+        // 一格一格捲到最下面，平常 3 秒。GitHub 的 Mac 忙的時候會超過 6 秒
+        HeadlessApp.PlayAnimationsUntil(() => Shown.Area(window.Row("第 30 本")).Height >= 36, seconds: 30);
         window.MoveTo(bottom + new Point(0, 20));
         window.MouseUp(bottom + new Point(0, 20), MouseButton.Left);
 

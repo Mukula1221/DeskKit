@@ -55,20 +55,20 @@ internal sealed class HeadlessApp : Application
     }
 
     /// <summary>
-    /// 一直推動畫，直到條件成立，最多 5 秒。動畫的時間是真的時間，測試的電腦很忙時，固定推幾次可能還沒跑完。
+    /// 一直推動畫，直到條件成立，最多 <paramref name="seconds"/> 秒。動畫的時間是真的時間，測試的電腦很忙時，固定推幾次可能還沒跑完。
     /// 只能在 <see cref="Run"/> 裡面用。
     /// </summary>
-    public static void PlayAnimationsUntil(Func<bool> isDone)
+    public static void PlayAnimationsUntil(Func<bool> isDone, int seconds = 5)
     {
         var watch = Stopwatch.StartNew();
-        while (!isDone() && watch.Elapsed < TimeSpan.FromSeconds(5))
+        while (!isDone() && watch.Elapsed < TimeSpan.FromSeconds(seconds))
         {
             RunDispatcherFor(TimeSpan.FromMilliseconds(20));
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
         }
 
-        Assert.True(isDone(), "動畫 5 秒還沒跑完。");
+        Assert.True(isDone(), $"動畫 {seconds} 秒還沒跑完。");
     }
 
     /// <summary>
